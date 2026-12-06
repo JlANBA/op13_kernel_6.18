@@ -30,7 +30,7 @@ if [ "${USE_CCACHE:-1}" = 1 ] && command -v ccache > /dev/null; then
 fi
 export PATH
 export KBUILD_BUILD_HOST=build-host KBUILD_BUILD_USER=build-user KBUILD_BUILD_VERSION=1
-export KBUILD_BUILD_TIMESTAMP="Sat Nov 21 00:00:00 UTC 2026"
+export KBUILD_BUILD_TIMESTAMP="${KBUILD_BUILD_TIMESTAMP:-$(date -u)}"
 # LOCALVERSION= (set, empty): the release is 6.18.<n> + CONFIG_LOCALVERSION, nothing appended
 # KCPPFLAGS: what Android's own builds give every compile, the kernel and each vendor module
 # (Kleaf's COMMON_KCFLAGS; the SoC repo's build.config.common): vendor code chooses its Android
