@@ -1,54 +1,66 @@
-# OnePlus 13 · Linux 6.18
+# OnePlus 13 · Linux 6.18 (Flashable + Official KernelSU LKM Fork)
 
-A port of Google's Android Common Kernel **6.18** to the **OnePlus 13** (Snapdragon 8 Elite, SM8750 / `sun`), with all of the phone's vendor drivers rebuilt for 6.18.
+A customized fork of [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) porting Google's Android Common Kernel **6.18.32** to the **OnePlus 13** (Snapdragon 8 Elite, SM8750 / `sun`), configured for **direct `fastboot flash boot`**, **official KernelSU LKM**, **standard GKI naming**, **full OnePlus proprietary tuning**, and **gamepad force-feedback / vibration redirection**.
 
-**Status:** boots to ColorOS 16 and 17 with everything tested working. Latest build: **test-71** (2026-11-30), with no bugs reported on either. Builds are test releases.
+**Status:** tested and verified on **ColorOS 17 (`PJZ110_17.0.2.301`)** with direct `fastboot flash boot_a`, normal reboots, cellular/SIM, battery/charging, OnePlus tuning, and official KernelSU LKM root.
 
 | | |
 |:--|:--|
-| **Device** | OnePlus 13 (SM8750) |
-| **Tested ROMs** | ColorOS 16.0.10 CN (stock kernel `6.6.118-android15-8`) and ColorOS 17 |
-| **Kernel** | ACK `android17-6.18` at 6.18.32, built with LLVM 22 |
-| **Root** | KernelSU ([BakaSU](https://github.com/Baka-SU/BakaSU)) built in |
-| **Downloads** | [Releases](https://github.com/palazik/op13_kernel_6.18/releases) |
+| **Device** | OnePlus 13 (SM8750 / `PJZ110`) |
+| **Tested ROMs** | ColorOS 16.0.10 CN and ColorOS 17 (`PJZ110_17.0.2.301`) |
+| **Kernel** | ACK `android17-6.18` (`6.18.32-android17-0-4k`), built with LLVM 22 |
+| **Root** | Clean kernel (BakaSU removed) + matched official [KernelSU](https://github.com/tiann/KernelSU) out-of-tree LKM (`android17-6.18_kernelsu.ko`) |
+| **Boot Image** | Directly flashable `boot-full.img` (~80.8 MB < 96 MB `boot` partition) |
+| **Upstream** | [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) |
+
+## What this fork changes over upstream
+
+- **Directly flashable to the 96 MB `boot` partition** — enables `CONFIG_INITRAMFS_COMPRESSION_ZSTD` to compress the 191 MB driver layer down to a ~80.8 MB `boot-full.img`, preserves GKI's default `CONFIG_CMDLINE` (including `kvm-arm.mode=protected`) and appends required OnePlus 13 parameters via `CONFIG_CMDLINE_EXTEND=y`.
+- **Normal reboots restored** — removes `op13_hold_reboot=1`, `op13_deadline=60`, and `panic=0` so `adb reboot` and system restarts work normally.
+- **Standard GKI kernel name & real build date** — uses `6.18.32-android17-0-4k` and sets `KBUILD_BUILD_TIMESTAMP` to the real build time instead of a hardcoded date.
+- **Official KernelSU LKM instead of built-in BakaSU** — removes built-in BakaSU and adds [`scripts/build_ksu_lkm.sh`](scripts/build_ksu_lkm.sh) to compile a matched official `android17-6.18_kernelsu.ko` (0-byte `__versions`, verified with KernelSU's `check_symbol` against the built `vmlinux`).
+- **OnePlus proprietary tuning fixed** — includes the sysctl `{ }` sentinel fix (`3042e1b`) so `/proc/sys/fbg`, `/proc/sys/geas`, `/proc/sys/walt/sched_auto_penalty`, `/proc/sys/net/oplus_game_first`, and `oplus_network_game_first` all load cleanly.
+- **Full gamepad force-feedback (vibration)** — enables `CONFIG_JOYSTICK_XPAD_FF`, `CONFIG_JOYSTICK_XPAD_LEDS`, `CONFIG_HID_PID`, `CONFIG_LOGITECH_FF`, `CONFIG_LOGIRUMBLEPAD2_FF`, `CONFIG_HID_BETOP_FF`, `CONFIG_STEAM_FF`, and `CONFIG_HID_GOOGLE_STADIA_FF` alongside `INPUT_FF_MEMLESS`, `PLAYSTATION_FF`, `SONY_FF`, and `NINTENDO_FF`.
 
 ## Features
 
-Everything below works on test-71, on ColorOS 16 and 17.
+Everything below is verified working on ColorOS 17:
 
 - **Display and touch** — the OnePlus 13's own display driver with OnePlus' display extension: brightness, AOD and full-screen AOD
 - **GPU** — Adreno 830, the OnePlus 13's GPU configuration, with GPU frequency scaling (`msm-adreno-tz`); screenshots and screen effects work
 - **Video** — hardware encoding and decoding: screen recording, camera recording, video playback, Dolby Vision
 - **Camera** — photos, video, flashlight, face unlock
-- **Connectivity** — Wi-Fi, adb over USB
+- **Connectivity** — Cellular/5G SIM, Wi-Fi, adb over USB
 - **Fingerprint** — under-display fingerprint (FOD)
-- **Scheduler** — Qualcomm's WALT scheduler and `walt` CPU governor, with OnePlus' scheduler modules (`sched_assist` and its group) and CPU close loop
+- **Scheduler** — Qualcomm's WALT scheduler (`sched_auto_penalty` working) and `walt` CPU governor, with OnePlus' scheduler modules (`sched_assist`, `frame_boost` `/proc/sys/fbg`, `oplus_network_game_first`) and CPU close loop
 - **GEAS** — OnePlus' frame-aware performance controller for games, with its DDR and LLCC voting in the SoC's `bwmon` and `memlat` and its tuning files in `/proc/sys/geas`
 - **Memory** — OnePlus' hybridswap and zram tuning, and the UX memory pool (`uxmem_opt`) ColorOS 17 uses
-- **Battery and heat** — the phone suspends normally; testers report good standby drain and no overheating
-- **Root** — KernelSU built into the kernel; no `init_boot` patching needed
+- **Battery and charging** — normal `oplus_chg_v2` gauge/charging and standby drain
+- **Gamepad vibration** — full USB/Bluetooth HID & XPad force-feedback drivers built in
+- **Root** — matched official KernelSU LKM (`android17-6.18_kernelsu.ko`)
 
-## Known issues
+## Notes & compatibility
 
-- No bugs reported on test-71.
-- A few OnePlus tuning files aren't created (`sysctl table check failed` in dmesg): frame boost (`/proc/sys/fbg`), game frame sync, WALT's `sched_auto_penalty` and six `net/oplus_*` network tables. OnePlus' game network priority module (`oplus_network_game_first`) doesn't load because of it. Fixed for the next build.
-- Restarts are held on purpose so a crash log survives: `adb reboot`, a kernel panic or a restart that Android asks for leave the phone on its current screen instead of rebooting. Hold **Power + Volume Up** for 10–15 seconds to restart.
-- KernelSU modules built for the stock 6.6 kernel (LKM mode) can't load on 6.18. Use the built-in KernelSU instead.
-
-Each release's notes list what changed and anything known to be broken in that build.
+- **KernelSU metamodule**: metamodules that rely on a 6.6-compiled LKM (such as `nomount`) cannot load their 6.6 `.ko` on 6.18. Switch to a userspace metamodule such as **`meta-overlayfs`** in KernelSU Manager so all KSU modules mount normally.
+- **Gamepad vibration redirection**: to route Android system/game vibration to connected gamepads, enable Android's built-in setting:
+  ```bash
+  adb shell settings put system vibrate_input_devices 1
+  ```
 
 ## Installing
 
-Download `boot-full-testNN.img` from [Releases](https://github.com/palazik/op13_kernel_6.18/releases), then:
+Always back up your stock `boot` and `init_boot` partitions first.
 
-```bash
-adb reboot bootloader
-fastboot boot boot-full-testNN.img
-```
-
-Using `fastboot boot` is recommended: it runs the kernel once from RAM, and your installed kernel is back after the next restart.
-
-For root, install the BakaSU manager app from its [releases](https://github.com/Baka-SU/BakaSU/releases), using the version named in the release notes.
+1. **Test first (lossless, from RAM):**
+   ```bash
+   adb reboot bootloader
+   fastboot boot boot-full.img
+   ```
+2. **Flash directly to `boot` once verified:**
+   ```bash
+   fastboot flash boot boot-full.img
+   ```
+3. **For official KernelSU LKM root:** patch your stock `init_boot.img` with the matched `android17-6.18_kernelsu.ko` using the official KernelSU Manager (or `ksud boot-patch -b init_boot.img -m android17-6.18_kernelsu.ko`) and flash `init_boot`.
 
 ## Reporting problems
 
@@ -105,7 +117,8 @@ bash scripts/build_oplus.sh   # OnePlus boot drivers
 bash scripts/build_extra.sh   # touch drivers
 bash scripts/build_vendor.sh  # all other OnePlus drivers, and WALT
 bash scripts/build_display.sh # the OnePlus 13's display driver
-bash scripts/build_bootimg.sh # boot images
+bash scripts/build_bootimg.sh # boot images (ZSTD initramfs, < 96 MB)
+bash scripts/build_ksu_lkm.sh # matched official KernelSU LKM (android17-6.18_kernelsu.ko)
 ```
 
 Each CI run produces three images in its artifacts. Only `boot-full` is released; the other two are for narrowing problems down:
