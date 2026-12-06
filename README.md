@@ -21,6 +21,7 @@ A customized fork of [palazik/op13_kernel_6.18](https://github.com/palazik/op13_
 - **Official KernelSU LKM instead of built-in BakaSU** — removes built-in BakaSU and adds [`scripts/build_ksu_lkm.sh`](scripts/build_ksu_lkm.sh) to compile a matched official `android17-6.18_kernelsu.ko` (0-byte `__versions`, verified with KernelSU's `check_symbol` against the built `vmlinux`).
 - **OnePlus proprietary tuning fixed** — includes the sysctl `{ }` sentinel fix (`3042e1b`) so `/proc/sys/fbg`, `/proc/sys/geas`, `/proc/sys/walt/sched_auto_penalty`, `/proc/sys/net/oplus_game_first`, and `oplus_network_game_first` all load cleanly.
 - **Full gamepad force-feedback (vibration)** — enables `CONFIG_JOYSTICK_XPAD_FF`, `CONFIG_JOYSTICK_XPAD_LEDS`, `CONFIG_HID_PID`, `CONFIG_LOGITECH_FF`, `CONFIG_LOGIRUMBLEPAD2_FF`, `CONFIG_HID_BETOP_FF`, `CONFIG_STEAM_FF`, and `CONFIG_HID_GOOGLE_STADIA_FF` alongside `INPUT_FF_MEMLESS`, `PLAYSTATION_FF`, `SONY_FF`, and `NINTENDO_FF`.
+- **Built-in NoMount VFS path redirection (`CONFIG_NOMOUNT=y`)** — integrates [maxsteeel/nomount](https://github.com/maxsteeel/nomount) directly into the kernel so the NoMount KernelSU metamodule works natively on 6.18 without needing an external `.ko`.
 
 ## Features
 
@@ -41,7 +42,7 @@ Everything below is verified working on ColorOS 17:
 
 ## Notes & compatibility
 
-- **KernelSU metamodule**: metamodules that rely on a 6.6-compiled LKM (such as `nomount`) cannot load their 6.6 `.ko` on 6.18. Switch to a userspace metamodule such as **`meta-overlayfs`** in KernelSU Manager so all KSU modules mount normally.
+- **KernelSU metamodule**: [NoMount](https://github.com/maxsteeel/nomount) is built directly into the kernel (`CONFIG_NOMOUNT=y`), so both **NoMount** (zero-mount VFS redirection) and userspace metamodules like **`meta-overlayfs`** work natively on 6.18.32.
 - **Gamepad vibration redirection**: to route Android system/game vibration to connected gamepads, enable Android's built-in setting:
   ```bash
   adb shell settings put system vibrate_input_devices 1

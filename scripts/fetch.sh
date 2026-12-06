@@ -15,6 +15,8 @@ INPUTS=(
 	# Qualcomm's touch-drivers techpack, which OnePlus' release leaves out (qts, st_fts, focaltech_fts,
 	# Qualcomm's goodix_ts and atmel_mxt_ts): tag LA.VENDOR.15.4.0.r1-21700-pakala.QSSI16.0 (SM8750)
 	"src/touch-drivers|https://git.codelinaro.org/clo/la/platform/vendor/opensource/touch-drivers.git|f76c4b66c30efea9b43a604143bbbec6b75089c4"
+	# NoMount VFS path redirection subsystem (built into kernel, tools/prep_common.sh)
+	"src/nomount|https://github.com/maxsteeel/nomount.git|6849f00a342b80338fb4398765f75f014dbcd557"
 )
 
 fetch() {

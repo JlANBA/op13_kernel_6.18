@@ -835,6 +835,25 @@ rm -f "$C/drivers/kernelsu"
 sed -i '/kernelsu\//d' "$C/drivers/Makefile" "$C/drivers/Kconfig"
 echo "KernelSU: built-in BakaSU removed (LKM mode)"
 
+# NoMount built-in VFS path redirection (src/nomount/kernel/src -> fs/nomount)
+NM_SRC=$ROOT/src/nomount/kernel/src
+[ -f "$NM_SRC/Kconfig" ] || { echo "NoMount: $NM_SRC missing (scripts/fetch.sh)"; exit 1; }
+ln -sfn ../../nomount/kernel/src "$C/fs/nomount"
+grep -q 'CONFIG_NOMOUNT' "$C/fs/Makefile" || printf '\nobj-$(CONFIG_NOMOUNT) += nomount/\n' >> "$C/fs/Makefile"
+if ! grep -q 'source "fs/nomount/Kconfig"' "$C/fs/Kconfig"; then
+	awk '
+		/^endmenu/ { last_match = NR }
+		{ lines[NR] = $0 }
+		END {
+			for (i = 1; i <= NR; i++) {
+				if (i == last_match) print "source \"fs/nomount/Kconfig\""
+				print lines[i]
+			}
+		}
+	' "$C/fs/Kconfig" > "$C/fs/Kconfig.tmp" && mv "$C/fs/Kconfig.tmp" "$C/fs/Kconfig"
+fi
+echo "NoMount: built-in VFS redirection wired at fs/nomount"
+
 # built-in initramfs (our module layer) unpacked after the bootloader's ramdisks, so it wins
 python3 -I - "$REF" "$C" <<'PY'
 import sys
