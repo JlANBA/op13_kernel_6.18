@@ -9,8 +9,18 @@ J=${JOBS:-$(nproc)}
 # the compiler: Google's clang-r584948c (22.0.1) when scripts/get_clang.sh fetched it, else LLVM 22
 # from apt.llvm.org (what CI installs), else whatever clang is on PATH
 for CLANG_DIR in "$ROOT/toolchain/clang-r584948c/bin" /usr/lib/llvm-22/bin; do
-	[ -x "$CLANG_DIR/clang" ] && { PATH=$CLANG_DIR:$PATH; break; }
+	if [ -x "$CLANG_DIR/clang" ]; then
+		PATH=$CLANG_DIR:$PATH
+		[ -d "${CLANG_DIR%/bin}/lib" ] && export LIBCLANG_PATH="${CLANG_DIR%/bin}/lib"
+		break
+	fi
 done
+# isolated rustc 1.91.1 + bindgen 0.72.1 if installed under toolchain/
+if [ -d "$ROOT/toolchain/cargo/bin" ]; then
+	export RUSTUP_HOME="$ROOT/toolchain/rustup"
+	export CARGO_HOME="$ROOT/toolchain/cargo"
+	PATH="$ROOT/toolchain/cargo/bin:$ROOT/toolchain/host-tools/bin:$PATH"
+fi
 # ccache in front of clang only (as `clang` on PATH: ccache finds the real one behind it)
 if [ "${USE_CCACHE:-1}" = 1 ] && command -v ccache > /dev/null; then
 	mkdir -p "$ROOT/toolchain/ccache-bin"
