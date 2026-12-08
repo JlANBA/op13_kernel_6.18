@@ -52,11 +52,9 @@ Everything below is verified working on ColorOS 17:
 
 ## Installing
 
-> **⚠️ 重要提醒 / IMPORTANT — 刷入前务必关闭 AVB 验证（Disable AVB before flashing）**
+> **⚠️ IMPORTANT — Disable AVB before flashing**
 >
-> 刷入自定义 `boot-full.img` 或 AnyKernel3 刷机包前，**请务必先关闭 AVB（Android Verified Boot / `vbmeta` 校验）**，否则可能会触发校验失败无法开机。
->
-> Before flashing `boot-full.img` or the AnyKernel3 zip, **make sure AVB verification is disabled** (e.g. flash stock `vbmeta.img` with `--disable-verity --disable-verification`):
+> Before flashing `boot-full.img` or the AnyKernel3 zip, **make sure AVB (Android Verified Boot / `vbmeta` verification) is disabled**, otherwise the device may fail to boot:
 > ```bash
 > fastboot --disable-verity --disable-verification flash vbmeta vbmeta.img
 > ```
