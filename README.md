@@ -8,20 +8,22 @@ A customized fork of [palazik/op13_kernel_6.18](https://github.com/palazik/op13_
 |:--|:--|
 | **Device** | OnePlus 13 (SM8750 / `PJZ110`) |
 | **Tested ROMs** | ColorOS 16.0.10 CN and ColorOS 17 (`PJZ110_17.0.2.301`) |
-| **Kernel** | ACK `android17-6.18` (`6.18.32-android17-0-4k`), built with LLVM 22 |
+| **Kernel** | ACK `android17-6.18` (`6.18.32-android17-0-gff4a6c3bb0f4-ab20261207-4k`), built with LLVM 22 |
 | **Root** | Clean kernel (BakaSU removed) + matched official [KernelSU](https://github.com/tiann/KernelSU) out-of-tree LKM (`android17-6.18_kernelsu.ko`) |
-| **Boot Image** | Directly flashable `boot-full.img` (~80.8 MB < 96 MB `boot` partition) |
+| **Boot Image** | Directly flashable `boot-full.img` (~80.7 MB < 96 MB `boot` partition) & AnyKernel3 zip (`scripts/build_ak3.sh`) |
 | **Upstream** | [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) |
 
 ## What this fork changes over upstream
 
 - **Directly flashable to the 96 MB `boot` partition** — enables `CONFIG_INITRAMFS_COMPRESSION_ZSTD` to compress the 191 MB driver layer down to a ~80.8 MB `boot-full.img`, preserves GKI's default `CONFIG_CMDLINE` (including `kvm-arm.mode=protected`) and appends required OnePlus 13 parameters via `CONFIG_CMDLINE_EXTEND=y`.
 - **Normal reboots restored** — removes `op13_hold_reboot=1`, `op13_deadline=60`, and `panic=0` so `adb reboot` and system restarts work normally.
-- **Standard GKI kernel name & real build date** — uses `6.18.32-android17-0-4k` and sets `KBUILD_BUILD_TIMESTAMP` to the real build time instead of a hardcoded date.
+- **Standard GKI kernel name & real build date** — uses official GKI long format (`6.18.32-android17-0-gff4a6c3bb0f4-ab20261207-4k`) and sets `KBUILD_BUILD_TIMESTAMP` to the real English UTC build time instead of a hardcoded date.
 - **Official KernelSU LKM instead of built-in BakaSU** — removes built-in BakaSU and adds [`scripts/build_ksu_lkm.sh`](scripts/build_ksu_lkm.sh) to compile a matched official `android17-6.18_kernelsu.ko` (0-byte `__versions`, verified with KernelSU's `check_symbol` against the built `vmlinux`).
 - **OnePlus proprietary tuning fixed** — includes the sysctl `{ }` sentinel fix (`3042e1b`) so `/proc/sys/fbg`, `/proc/sys/geas`, `/proc/sys/walt/sched_auto_penalty`, `/proc/sys/net/oplus_game_first`, and `oplus_network_game_first` all load cleanly.
+- **Modem / IPA stability fixes** — raises `rmnet_ipa.c` `MAX_NUM_OF_MUX_CHANNEL` from `15` to `32` (fixes `Exceed mux_channel limit(15)` → `SETUP_DATA_CALL 0xffff` "SIM detected but no signal / VoLTE out of service" after long airplane mode on ColorOS 17) and adds GSI NULL error-callback protection in `msm/gsi/gsi.c`.
 - **Full gamepad force-feedback (vibration)** — enables `CONFIG_JOYSTICK_XPAD_FF`, `CONFIG_JOYSTICK_XPAD_LEDS`, `CONFIG_HID_PID`, `CONFIG_LOGITECH_FF`, `CONFIG_LOGIRUMBLEPAD2_FF`, `CONFIG_HID_BETOP_FF`, `CONFIG_STEAM_FF`, and `CONFIG_HID_GOOGLE_STADIA_FF` alongside `INPUT_FF_MEMLESS`, `PLAYSTATION_FF`, `SONY_FF`, and `NINTENDO_FF`.
-- **Built-in NoMount VFS path redirection (`CONFIG_NOMOUNT=y`)** — integrates [maxsteeel/nomount](https://github.com/maxsteeel/nomount) directly into the kernel so the NoMount KernelSU metamodule works natively on 6.18 without needing an external `.ko`.
+- **Built-in NoMount VFS + `tmpfs` xattr/ACL (`CONFIG_NOMOUNT=y`, `CONFIG_TMPFS_XATTR=y`, `CONFIG_TMPFS_POSIX_ACL=y`)** — integrates [maxsteeel/nomount](https://github.com/maxsteeel/nomount) and full `tmpfs` SELinux xattr/ACL support directly into the kernel so NoMount and overlayfs/tmpfs KernelSU metamodules work natively on 6.18.
+- **AnyKernel3 packaging** — adds [`scripts/build_ak3.sh`](scripts/build_ak3.sh) to package the full `Image` (with zstd driver layer + built-in cmdline) as a flashable AnyKernel3 zip.
 
 ## Features
 
@@ -50,6 +52,15 @@ Everything below is verified working on ColorOS 17:
 
 ## Installing
 
+> **⚠️ 重要提醒 / IMPORTANT — 刷入前务必关闭 AVB 验证（Disable AVB before flashing）**
+>
+> 刷入自定义 `boot-full.img` 或 AnyKernel3 刷机包前，**请务必先关闭 AVB（Android Verified Boot / `vbmeta` 校验）**，否则可能会触发校验失败无法开机。
+>
+> Before flashing `boot-full.img` or the AnyKernel3 zip, **make sure AVB verification is disabled** (e.g. flash stock `vbmeta.img` with `--disable-verity --disable-verification`):
+> ```bash
+> fastboot --disable-verity --disable-verification flash vbmeta vbmeta.img
+> ```
+
 Always back up your stock `boot` and `init_boot` partitions first.
 
 1. **Test first (lossless, from RAM):**
@@ -57,7 +68,7 @@ Always back up your stock `boot` and `init_boot` partitions first.
    adb reboot bootloader
    fastboot boot boot-full.img
    ```
-2. **Flash directly to `boot` once verified:**
+2. **Flash directly to `boot` once verified (or flash the AnyKernel3 zip via Kernel Flasher / Horizon Kernel Flasher):**
    ```bash
    fastboot flash boot boot-full.img
    ```

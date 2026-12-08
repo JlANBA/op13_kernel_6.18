@@ -112,6 +112,11 @@ for f in "$K"/*.ko; do HAVE[$(canon "$f")]=1; done
 gki_n=0
 while read -r f; do
 	[ -n "${HAVE[$(canon "$f")]}" ] && continue
+	# GKI 6.18.39+ adds in-tree coresight-* clients built against GKI's coresight.ko, which conflict
+	# with Qualcomm SoC's coresight.ko (different symbol CRCs and missing QCOM exports).
+	if [ -n "${HAVE[coresight]}" ]; then
+		case "$(basename "$f")" in coresight-*.ko) continue ;; esac
+	fi
 	cp "$f" "$K/" && gki_n=$((gki_n + 1))
 done < <(find "$ROOT/out/gki-staging" -name '*.ko')
 echo "build_bootimg: $vendor_n vendor modules, $gki_n of the kernel's own"

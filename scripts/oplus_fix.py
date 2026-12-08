@@ -861,6 +861,24 @@ EDITS = [
      "#if 0\nstatic int nxp_nfc_get_gpio_value(struct device_node *np, int *gpio_value)\n",
      "#if 1\t/* op13: OnePlus' ID-GPIO readers, used again (scripts/oplus_fix.py) */\n"
      "static int nxp_nfc_get_gpio_value(struct device_node *np, int *gpio_value)\n"),
+    # GSI (IPA's DMA engine): an error the hardware logs against a channel or event ring goes to the
+    # error callback of the one allocated there -- with none allocated, a call through NULL.
+    ("msm/gsi/gsi.c",
+     "\t\tch->props.err_cb(&chan_notify);\n",
+     "\t\tif (ch->props.err_cb)\t/* op13: none on a channel not allocated (scripts/oplus_fix.py) */\n"
+     "\t\t\tch->props.err_cb(&chan_notify);\n"
+     "\t\telse\n\t\t\tGSIERR(\"ch %u not allocated: error 0x%x ignored\\n\", log->virt_idx, err);\n"),
+    ("msm/gsi/gsi.c",
+     "\t\tev->props.err_cb(&evt_notify);\n",
+     "\t\tif (ev->props.err_cb)\t/* op13: none on a ring not allocated (scripts/oplus_fix.py) */\n"
+     "\t\t\tev->props.err_cb(&evt_notify);\n"
+     "\t\telse\n\t\t\tGSIERR(\"ev %u not allocated: error 0x%x ignored\\n\", log->virt_idx, err);\n"),
+    # IPA WAN mux_channel table: ColorOS 17 creates rmnet_data0..16 + r_rmnet_data0..3 (21 ifaces),
+    # and rmnet_index++ never recycles slots until SSR/reboot. With the default limit of 15,
+    # exiting long airplane mode hits "Exceed mux_channel limit(15)" -> -EFAULT -> SETUP_DATA_CALL 0xffff.
+    ("ipa_v3/rmnet_ipa.c",
+     "#define MAX_NUM_OF_MUX_CHANNEL  15 /* max mux channels */\n",
+     "#define MAX_NUM_OF_MUX_CHANNEL  32 /* op13: ColorOS 17 uses rmnet_data0..16 + r_rmnet_data0..3 (scripts/oplus_fix.py) */\n"),
 ]
 
 
