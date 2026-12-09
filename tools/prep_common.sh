@@ -6,6 +6,13 @@ set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 C=$ROOT/src/common
 REF=$ROOT/ref_8550/kernel-6.18
+# The bring-up logger -- the RAM log in the stock kernel's ramoops place (op13_ramoops=, its pinned
+# start), the failed-BPF-load report, the boot deadline's task dump and the held restarts
+# (op13_hold_reboot) -- only with OP13_LOGGER=1 (the workflow's "logger" input): it kept a failed
+# boot's log for the next one, and with test-75 booting it is not built in by default. Without it
+# restarts and panics restart the phone as on the stock kernel (scripts/build_bootimg.sh).
+LOGGER=${OP13_LOGGER:-0}
+echo "logger: $([ "$LOGGER" = 1 ] && echo "built in (OP13_LOGGER=1)" || echo "off")"
 
 # display driver needs the DP/HDCP/HDMI helpers and the bridge connector built in
 KG=$C/init/Kconfig.gki
@@ -31,9 +38,13 @@ if ! grep -q 'k618: the old netlink checks' $SE; then
 	echo "netlink extended permissions off"
 fi
 
-# vendor SMMU fault handlers on domains that already carry the DMA API's cookie
+# vendor SMMU fault handlers on domains that already carry the DMA API's cookie. Only where the
+# handler shares the cookie's union (IOMMU_COOKIE_FAULT_HANDLER): android17-6.18-lts keeps it in
+# fields of its own and report_iommu_fault() calls it whenever one is set -- nothing to do there
 IO=$C/drivers/iommu/iommu.c
-if grep -q 'IOMMU_COOKIE_FAULT_HANDLER' $IO && ! grep -q 'k618: the handler of a domain' $IO; then
+if ! grep -q 'IOMMU_COOKIE_FAULT_HANDLER' $IO; then
+	echo "iommu: the fault handler has its own fields here: nothing to change"
+elif ! grep -q 'k618: the handler of a domain' $IO; then
 	perl -0pi -e 's#\tif \(WARN_ON\(!domain \|\| domain->cookie_type != IOMMU_COOKIE_NONE\)\)\n\t\treturn;\n\n\tdomain->cookie_type = IOMMU_COOKIE_FAULT_HANDLER;#\tif (WARN_ON(!domain))\n\t\treturn;\n\n\t/*\n\t * k618: the handler of a domain that already carries a cookie (the DMA API\x27s, for every\n\t * vendor driver that asks for its device\x27s domain) goes into the Android vendor data;\n\t * report_iommu_fault() looks there too\n\t */\n\tif (domain->cookie_type != IOMMU_COOKIE_NONE) {\n\t\tdomain->android_vendor_data1[0] = (u64)(uintptr_t)handler;\n\t\tdomain->android_vendor_data1[1] = (u64)(uintptr_t)token;\n\t\treturn;\n\t}\n\n\tdomain->cookie_type = IOMMU_COOKIE_FAULT_HANDLER;#' $IO
 	perl -0pi -e 's#(static void iommu_domain_init\(struct iommu_domain \*domain, unsigned int type,\n\t\t\t      const struct iommu_ops \*ops\)\n\{\n)#$1\tandroid_init_vendor_data(domain, 1);\t/* k618: no stale fault handler in a new domain */\n#' $IO
 	perl -0pi -e 's#\tif \(domain->cookie_type == IOMMU_COOKIE_FAULT_HANDLER &&\n\t    domain->handler\)\n\t\tret = domain->handler\(domain, dev, iova, flags,\n\t\t\t\t\t\tdomain->handler_token\);\n#\tif (domain->cookie_type == IOMMU_COOKIE_FAULT_HANDLER &&\n\t    domain->handler)\n\t\tret = domain->handler(domain, dev, iova, flags,\n\t\t\t\t\t\tdomain->handler_token);\n\telse if (domain->android_vendor_data1[0])\t/* k618, see iommu_set_fault_handler() */\n\t\tret = ((iommu_fault_handler_t)(uintptr_t)domain->android_vendor_data1[0])(\n\t\t\tdomain, dev, iova, flags,\n\t\t\t(void *)(uintptr_t)domain->android_vendor_data1[1]);\n#' $IO
@@ -85,6 +96,7 @@ PY
 	echo "foreign module message capped"
 fi
 
+# (logger, OP13_LOGGER=1 only)
 # op13_ramoops=<size>@<address>: that RAM kept out of the kernel's hands from the start, for the
 # built-in ramoops (ramoops.mem_address= etc. on the command line). The stock 6.6 kernel's ramoops
 # region is allocated at boot (ramoops-region in the DT has no fixed address) and lands at
@@ -92,7 +104,7 @@ fi
 # for the stock kernel to show in /sys/fs/pstore after the next boot -- from the first printk on,
 # not only once the first-stage modules load.
 RO=$C/fs/pstore/ram.c
-if ! grep -q 'op13_ramoops' $RO; then
+if [ "$LOGGER" = 1 ] && ! grep -q 'op13_ramoops' $RO; then
 	perl -0pi -e 's|(#include <linux/module.h>\n)|$1#include <linux/memblock.h>\n|' $RO
 	cat >> $RO <<'EOF'
 
@@ -118,6 +130,7 @@ EOF
 	echo "op13_ramoops= reservation added"
 fi
 
+# (logger, OP13_LOGGER=1 only)
 # ramoops.console_pin=<bytes>: the console zone's first <bytes> are kept, the rest is the ring. With
 # nothing filtered, the 256 KB the stock layout gives the console held only the last ~80 s and lost
 # the boot's start (test-40's log began at 2.35 s). Once the zone is full, a write wraps to <bytes>
@@ -125,7 +138,7 @@ fi
 # the stock kernel shows it as before -- ring (older part), the pinned start, ring (newest part).
 RC=$C/fs/pstore/ram_core.c
 RI=$C/fs/pstore/ram_internal.h
-if ! grep -q 'op13: pinned start' $RC; then
+if [ "$LOGGER" = 1 ] && ! grep -q 'op13: pinned start' $RC; then
 	python3 -I - "$RC" "$RI" "$RO" <<'PY'
 import sys
 rc, ri, ro = sys.argv[1:4]
@@ -174,13 +187,14 @@ if grep -q 'pr_info("%pfwf: Fixed dependency cycle(s) with %pfwf' $DC; then
 	echo "fw_devlink cycle note: debug"
 fi
 
+# (logger, OP13_LOGGER=1 only)
 # A BPF program that fails to load: its name, type and error, and the end of the verifier's answer,
 # in the kernel log (pstore). Android's loaders log the answer only to logd, which a boot that never
 # finishes does not keep: test-43 stopped at the boot animation because OnePlus' oplus-netd.o did not
 # load (NetBpfLoad: "non-optional program failed to load") and netd waited for it for ever -- and
 # said nothing more. The first 16 failures get the verifier's text, the rest one line each.
 BS=$C/kernel/bpf/syscall.c
-if ! grep -q 'op13: failed program loads' $BS; then
+if [ "$LOGGER" = 1 ] && ! grep -q 'op13: failed program loads' $BS; then
 	python3 -I - "$BS" <<'PY'
 import sys
 p = sys.argv[1]
@@ -380,11 +394,12 @@ PY
 	echo "remoteproc auto-boot retry added"
 fi
 
+# (logger, OP13_LOGGER=1 only)
 # op13_deadline=<seconds>: a boot that has not started zygote by then logs where every blocked task
 # waits and every CPU's stack, for the ramoops log a Power+VolUp reset keeps. Once zygote has run,
 # it does nothing. It repeats every 60 s (5 more times), so the newest dump is at the ring's end.
 PA=$C/kernel/panic.c
-if ! grep -q 'op13_deadline' $PA; then
+if [ "$LOGGER" = 1 ] && ! grep -q 'op13_deadline' $PA; then
 	cat >> $PA <<'EOF'
 
 /* op13: see tools/prep_common.sh */
@@ -515,13 +530,14 @@ EOF
 	echo "op13_deadline= boot deadline added"
 fi
 
+# (logger, OP13_LOGGER=1 only)
 # op13_hold_reboot=1: a restart is held -- logged, and the task that asked sleeps for good -- instead of done. The
 # phone's own restart is a cold one that loses the RAM log, a Power+VolUp reset keeps it (test-15),
 # and a bring-up boot that gives up restarts on its own (test-23: into recovery after ~15 s): held,
 # its log is still in ramoops after the button reset. What userspace asked for (a recovery boot, its
 # reason in misc) is already written by then and still happens.
 RB=$C/kernel/reboot.c
-if ! grep -q 'op13_hold_reboot' $RB; then
+if [ "$LOGGER" = 1 ] && ! grep -q 'op13_hold_reboot' $RB; then
 	python3 -I - "$RB" <<'PY'
 import sys
 p = sys.argv[1]
@@ -672,17 +688,17 @@ fi
 OB=$C/drivers/of/base.c
 if ! grep -q 'op13: the stock SM8750 DT' $OB; then
 	python3 -I - "$OB" <<'PY2'
-import sys
+import re, sys
 p = sys.argv[1]
 t = open(p).read()
-old = ("	IS_ENABLED(CONFIG_SPARC) || \\\n"
-       "	of_find_compatible_node(NULL, NULL, \"coreboot\") \\\n)\n")
-new = ("	IS_ENABLED(CONFIG_SPARC) || \\\n"
-       "	of_find_compatible_node(NULL, NULL, \"coreboot\") || \\\n"
-       "	/* op13: the stock SM8750 DT (tools/prep_common.sh) */ \\\n"
-       "	of_machine_is_compatible(\"qcom,sun\") \\\n)\n")
-assert t.count(old) == 1, "EXCLUDED_DEFAULT_CELLS_PLATFORMS"
-open(p, "w").write(t.replace(old, new, 1))
+# the list's last condition (6.18.32: of_find_compatible_node(... "coreboot"); the LTS:
+# of_coreboot_present()) gets the SM8750 after it
+rx = re.compile(r"(#define EXCLUDED_DEFAULT_CELLS_PLATFORMS \( \\\n(?:\t[^\n]*\\\n)*?)(\t[^\n]*?) \\\n\)\n")
+new = (r"\1\2 || \\\n\t/* op13: the stock SM8750 DT (tools/prep_common.sh) */ \\\n"
+       r'\tof_machine_is_compatible("qcom,sun") \\\n)\n')
+t, n = rx.subn(new, t, count=1)
+assert n == 1, "EXCLUDED_DEFAULT_CELLS_PLATFORMS"
+open(p, "w").write(t)
 PY2
 	grep -q 'op13: the stock SM8750 DT' $OB || { echo "of cells: edit failed"; exit 1; }
 	echo "of cells: the SM8750 on the excluded list"
@@ -754,6 +770,38 @@ open(p, "w").write(t.replace(old, new, 1))
 PY2
 	grep -q 'op13: a table ends at its first' $PS || { echo "sysctl sentinel: edit failed"; exit 1; }
 	echo "sysctl: tables end at their { } sentinel, as in 6.6"
+fi
+
+# shmem_file() exported: 6.18 LTS made it a function of mm/shmem.c (it was inline in shmem_fs.h),
+# and arm64's arch_calc_vm_flag_bits() -- inline in <asm/mman.h>, the MTE check every module that
+# includes <linux/mman.h> may reach -- calls it. Unexported, those modules no longer link
+# (test-72's first build: qcom-hv-haptics, "shmem_file" undefined). Kernels with the inline one
+# have nothing to export.
+SM=$C/mm/shmem.c
+if grep -q '^bool shmem_file(struct file \*file)$' $SM && ! grep -q 'EXPORT_SYMBOL_GPL(shmem_file);' $SM; then
+	python3 -I - "$SM" <<'PY2'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+old = ("\treturn file && file_inode(file)->i_fop == &shmem_file_operations;\n}\n")
+new = old + "EXPORT_SYMBOL_GPL(shmem_file);\t/* op13: tools/prep_common.sh */\n"
+assert t.count(old) == 1, "shmem_file"
+open(p, "w").write(t.replace(old, new, 1))
+PY2
+	grep -q 'EXPORT_SYMBOL_GPL(shmem_file);' $SM || { echo "shmem_file export: edit failed"; exit 1; }
+	echo "shmem_file: exported"
+fi
+
+# The interconnect test client's src_node/dst_node debugfs files read-only: 6.18 LTS made
+# debugfs_create_str() refuse a writable mode with a WARN, and the client asks for 0600 -- two
+# backtraces at every boot (test-72) and no files. Read-only, they are created again, as all a
+# writable one now gets.
+IC=$C/drivers/interconnect/debugfs-client.c
+if grep -q 'does not support writable files' $C/fs/debugfs/file.c && grep -q 'debugfs_create_str("src_node", 0600' $IC; then
+	sed -i -e 's/debugfs_create_str("src_node", 0600,/debugfs_create_str("src_node", 0400,/' \
+		-e 's/debugfs_create_str("dst_node", 0600,/debugfs_create_str("dst_node", 0400,/' $IC
+	! grep -q 'debugfs_create_str("[sd][rs][ct]_node", 0600' $IC || { echo "icc debugfs: edit failed"; exit 1; }
+	echo "interconnect debugfs client: its node names read-only"
 fi
 
 # A NAPI context that was never added (napi->dev NULL) is deleted or disabled as in 6.6: nothing to
