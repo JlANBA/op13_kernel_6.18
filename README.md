@@ -63,11 +63,14 @@ Always back up your stock `boot` and `init_boot` partitions first.
    adb reboot bootloader
    fastboot boot boot-full.img
    ```
-2. **Flash directly to `boot` once verified (or flash the AnyKernel3 zip via Kernel Flasher / Horizon Kernel Flasher):**
+2. **Flash via AnyKernel3 (Kernel Flasher / Horizon Kernel Flasher):**
+   - `AnyKernel3-OP13-*-KSU-LKM.zip` — flashes `Image` to `boot` **and** automatically patches & flashes your active `init_boot` with the matched official KernelSU LKM (`android17-6.18_kernelsu.ko`).
+   - `AnyKernel3-OP13-*-Clean.zip` — flashes the clean `Image` to `boot` only (leaves `init_boot` untouched).
+3. **Or flash manually via `fastboot`:**
    ```bash
    fastboot flash boot boot-full.img
    ```
-3. **For official KernelSU LKM root:** patch your stock `init_boot.img` with the matched `android17-6.18_kernelsu.ko` using the official KernelSU Manager (or `ksud boot-patch -b init_boot.img -m android17-6.18_kernelsu.ko`) and flash `init_boot`.
+   For official KernelSU LKM root, patch your stock `init_boot.img` with the matched `android17-6.18_kernelsu.ko` using the official KernelSU Manager (or `ksud boot-patch -b init_boot.img -m android17-6.18_kernelsu.ko`) and flash `init_boot`.
 
 ## Reporting problems
 

@@ -9,3 +9,6 @@
 __pycache__/
 /vendor/
 /backup/
+/tools/AnyKernel3/
+/tools/ksud-arm64
+/scripts/build_and_poweroff.sh
