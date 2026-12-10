@@ -32,7 +32,7 @@ for c in $GKI_MODS; do args="$args -m $c"; done
 # (init/Kconfig), and with Rust go ashmem -- Android's, in Rust since 6.12 -- and the Rust binder
 # module; genksyms here had turned all three off (olddefconfig, silently). SHA-256 module
 # signatures: hosts with a strict crypto policy (RHEL 9) refuse to make SHA-1 ones.
-# KernelSU (BakaSU, tools/prep_common.sh) built in, with its tracepoint syscall hooks.
+# KernelSU is not built in (scripts/build_ksu_lkm.sh builds the official one as a module).
 # CMDLINE_EXTEND: gki_defconfig's own command line (kvm-arm.mode=protected, bootconfig, ...) plus
 # OnePlus 13 runtime flags stay built into Image (so both fastboot flash boot-full.img and
 # AnyKernel3 zip work), with the bootloader's arguments appended after it.

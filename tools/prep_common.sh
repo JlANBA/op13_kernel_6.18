@@ -878,10 +878,9 @@ if ! grep -q 'COMMAND_LINE_SIZE	4096' $CL; then
 	echo "command line size 4096"
 fi
 
-# BakaSU removed: clean kernel for out-of-tree official KernelSU LKM
+# KernelSU is not built in: the official one is a loadable module (scripts/build_ksu_lkm.sh)
 rm -f "$C/drivers/kernelsu"
 sed -i '/kernelsu\//d' "$C/drivers/Makefile" "$C/drivers/Kconfig"
-echo "KernelSU: built-in BakaSU removed (LKM mode)"
 
 # NoMount built-in VFS path redirection (src/nomount/kernel/src -> fs/nomount)
 NM_SRC=$ROOT/src/nomount/kernel/src
