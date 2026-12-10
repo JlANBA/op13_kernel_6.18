@@ -1,23 +1,24 @@
 # OnePlus 13 · Linux 6.18 (Flashable + Official KernelSU LKM Fork)
 
-A customized fork of [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) porting Google's Android Common Kernel **6.18.65 LTS** to the **OnePlus 13** (Snapdragon 8 Elite, SM8750 / `sun`), configured for **direct `fastboot flash boot`**, **official KernelSU LKM**, **standard GKI naming**, **full OnePlus proprietary tuning**, and **gamepad force-feedback / vibration redirection**.
+A customized fork of [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) porting Google's Android Common Kernel **6.18.67 LTS** to the **OnePlus 13** (Snapdragon 8 Elite, SM8750 / `sun`), configured for **direct `fastboot flash boot`**, **official KernelSU LKM**, **standard GKI naming**, **cellular `rmnet_shs` QMI leak fix**, **full OnePlus proprietary tuning**, and **gamepad force-feedback / vibration redirection**.
 
-**Status:** based on upstream **test-76** (`android17-6.18-lts` 6.18.65), tested on **ColorOS 17 (`PJZ110_17.0.2.301`)** with direct `fastboot flash boot_a`, normal reboots, cellular/SIM, battery/charging, OnePlus tuning, and official KernelSU LKM root.
+**Status:** based on upstream **test-78** (`android17-6.18-lts` 6.18.67), tested on **ColorOS 17 (`PJZ110_17.0.2.301`)** with direct `fastboot flash boot_a`, normal reboots, overnight 5G SA/VoNR cellular stability (zero `shsusrd` QMI client leak), battery/charging, OnePlus tuning, and official KernelSU LKM root.
 
 | | |
 |:--|:--|
 | **Device** | OnePlus 13 (SM8750 / `PJZ110`) |
 | **Tested ROMs** | ColorOS 16.0.10 CN and ColorOS 17 (`PJZ110_17.0.2.301`) |
-| **Kernel** | ACK `android17-6.18-lts` (`6.18.65-android17-0-gc22205f6c5bc-ab20261209-4k`), built with LLVM 22 |
-| **Root** | Clean kernel (BakaSU removed) + matched official [KernelSU](https://github.com/tiann/KernelSU) out-of-tree LKM (`android17-6.18_kernelsu.ko`) |
-| **Boot Image** | Directly flashable `boot-full.img` (< 96 MB `boot` partition) & AnyKernel3 zip (`scripts/build_ak3.sh`) |
-| **Upstream** | [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) (merged up to `test-76`) |
+| **Kernel** | ACK `android17-6.18-lts` (`6.18.67-android17-0-gc22205f6c5bc-ab20261209-4k`), built with LLVM 22 |
+| **Root** | Clean kernel (BakaSU removed) + matched official [KernelSU](https://github.com/tiann/KernelSU) (`d83cdacd`, `v3.3.1+82`) out-of-tree LKM (`android17-6.18_kernelsu.ko`) |
+| **Boot Image** | Directly flashable `boot-full.img` (< 96 MB `boot` partition) & dual AnyKernel3 zips (`scripts/build_ak3.sh`) |
+| **Upstream** | [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) (merged up to `test-78`) |
 
 ## What this fork changes over upstream
 
-- **Standard GKI kernel name & real build date** — uses official GKI long format (`6.18.65-android17-0-gc22205f6c5bc-ab20261209-4k`) and sets `KBUILD_BUILD_TIMESTAMP` to the real English UTC build time instead of a hardcoded date.
-- **Official KernelSU LKM instead of built-in BakaSU** — removes built-in BakaSU and adds [`scripts/build_ksu_lkm.sh`](scripts/build_ksu_lkm.sh) to compile a matched official `android17-6.18_kernelsu.ko` (0-byte `__versions`, verified with KernelSU's `check_symbol` against the built `vmlinux`).
-- **Modem / IPA hardening** — includes upstream's `6.18.65 LTS` SMMU TLB flush fix (`5211b93`) and GSI NULL error-callback protection (`9679077`), plus raises `rmnet_ipa.c` `MAX_NUM_OF_MUX_CHANNEL` from `15` to `32` for ColorOS 17's 21 `rmnet` interfaces.
+- **Fixes ~24h mobile network drop (`rmnet_shs` / `shsusrd` QMI WDS client ID exhaustion)** — adapts OnePlus 13's obfuscated `datarmnet-ext` (`rmnet_shs.ko` & `rmnet_perf.ko`) to 6.18 in [`scripts/oplus_fix.py`](scripts/oplus_fix.py) instead of falling back to OnePlus 15's `rmnet_shs.ko`. The `op15` fallback's netlink ABI mismatch caused `shsusrd` to leak QMI WDS clients until the modem returned `QMI_ERR_CLIENT_IDS_EXHAUSTED_V01` (`SETUP_DATA_CALL 0xffff`).
+- **Standard GKI kernel name & real build date** — uses official GKI long format (`6.18.67-android17-0-gc22205f6c5bc-ab20261209-4k`) and sets `KBUILD_BUILD_TIMESTAMP` to the real English UTC build time instead of a hardcoded date.
+- **Official KernelSU LKM** — builds matched official `android17-6.18_kernelsu.ko` (`d83cdacd`, 0-byte `__versions`, verified with KernelSU's `check_symbol` against the built `vmlinux`) via [`scripts/build_ksu_lkm.sh`](scripts/build_ksu_lkm.sh).
+- **Modem / IPA hardening** — includes upstream's `6.18.65+` SMMU TLB flush fix (`5211b93`) and GSI NULL error-callback protection (`9679077`), plus raises `rmnet_ipa.c` `MAX_NUM_OF_MUX_CHANNEL` from `15` to `32` for ColorOS 17's 21 `rmnet` interfaces.
 - **Full gamepad force-feedback (vibration)** — enables `CONFIG_JOYSTICK_XPAD_FF`, `CONFIG_JOYSTICK_XPAD_LEDS`, `CONFIG_HID_PID`, `CONFIG_LOGITECH_FF`, `CONFIG_LOGIRUMBLEPAD2_FF`, `CONFIG_HID_BETOP_FF`, `CONFIG_STEAM_FF`, and `CONFIG_HID_GOOGLE_STADIA_FF` alongside `INPUT_FF_MEMLESS`, `PLAYSTATION_FF`, `SONY_FF`, and `NINTENDO_FF`.
 - **Built-in NoMount VFS + `tmpfs` xattr/ACL (`CONFIG_NOMOUNT=y`, `CONFIG_TMPFS_XATTR=y`, `CONFIG_TMPFS_POSIX_ACL=y`)** — integrates [maxsteeel/nomount](https://github.com/maxsteeel/nomount) and full `tmpfs` SELinux xattr/ACL support directly into the kernel so NoMount and overlayfs/tmpfs KernelSU metamodules work natively on 6.18.
 - **AnyKernel3 packaging** — adds [`scripts/build_ak3.sh`](scripts/build_ak3.sh) and embeds the full OP13 runtime cmdline into `CONFIG_CMDLINE` so both `boot-full.img` and the AnyKernel3 zip work out of the box.
@@ -41,7 +42,7 @@ Everything below is supported on ColorOS 16 and 17:
 
 ## Notes & compatibility
 
-- **KernelSU metamodule**: [NoMount](https://github.com/maxsteeel/nomount) is built directly into the kernel (`CONFIG_NOMOUNT=y`), so both **NoMount** (zero-mount VFS redirection) and userspace metamodules like **`meta-overlayfs`** work natively on 6.18.65 LTS.
+- **KernelSU metamodule**: [NoMount](https://github.com/maxsteeel/nomount) is built directly into the kernel (`CONFIG_NOMOUNT=y`), so both **NoMount** (zero-mount VFS redirection) and userspace metamodules like **`meta-overlayfs`** work natively on 6.18.67 LTS.
 - **Gamepad vibration redirection**: to route Android system/game vibration to connected gamepads, enable Android's built-in setting:
   ```bash
   adb shell settings put system vibrate_input_devices 1
@@ -112,6 +113,7 @@ The phone's stock device tree (in `vendor_boot`) stays in use, so every driver h
 | Memory | OnePlus' own zsmalloc copy predates the 6.17 rework | Hybridswap runs on the kernel's zsmalloc, loaded before the kernel's `zram` (test-67) |
 | Memory (ColorOS 17) | OnePlus' UX memory pool (`uxmem_opt`) handed slab pages that still held a reference, and its allocation hook stopped UX threads' large allocations from falling back to vmalloc. GPU buffers failed in app render threads: graphics glitches, Vulkan errors, black screenshots | Pool pages handed out frozen; the hook leaves the allocation flags alone, as the OnePlus 15's version does (test-70) |
 | Mobile data | 6.18.65 flushes the IOMMU's TLB only when an unmap reports its range; Qualcomm's SMMU driver never did, so stale translations stayed. The mobile-data ring was read through one, its channel failed to start and the kernel panicked 12 s into the boot | The SMMU driver reports each unmapped range, so every unmap is flushed again (test-75) |
+| Cellular drop (~24h) | OnePlus 13's obfuscated `rmnet_shs` failed to build on 6.18 (`softnet_data->dropped` removed), falling back to OnePlus 15's `rmnet_shs.ko`. The netlink ABI mismatch made `shsusrd` leak QMI WDS clients until the modem returned `QMI_ERR_CLIENT_IDS_EXHAUSTED_V01` (`SETUP_DATA_CALL 0xffff`) | Patched OP13's `rmnet_shs_main.c` (`numa_drop_add`) and `rmnet_perf_tcp.c` in `scripts/oplus_fix.py` so both build natively from `op13` |
 | Boot image | `boot-full` was larger than the 96 MB `boot` partition: it ran with `fastboot boot` but couldn't be flashed | The driver layer is zstd-compressed (~84 MB), and GKI's own kernel command line is kept; from [JlANBA's fork](https://github.com/JlANBA/op13_kernel_6.18) (test-75) |
 | GPU frequency | The SoC's own copies of the GPU governors registered `msm-adreno-tz` before the GPU driver, whose built-in one then failed: the GPU stayed at its boot frequency | The SoC's copies left out; the GPU driver's governor scales the GPU (test-71) |
 
