@@ -889,6 +889,18 @@ EDITS = [
     ("ipa_v3/rmnet_ipa.c",
      "#define MAX_NUM_OF_MUX_CHANNEL  15 /* max mux channels */\n",
      "#define MAX_NUM_OF_MUX_CHANNEL  32 /* op13: ColorOS 17 uses rmnet_data0..16 + r_rmnet_data0..3 (scripts/oplus_fix.py) */\n"),
+    # OnePlus 13's obfuscated datarmnet-ext (shs + perf): k618_tp_fix.py's plain-text edits miss
+    # these, causing build_vendor to fall back to OP15's rmnet_shs.ko, whose netlink ABI mismatches
+    # OP13's shsusrd and leaks QMI WDS client IDs until QMI_ERR_CLIENT_IDS_EXHAUSTED_V01 (5).
+    ("datarmnet-ext/shs/rmnet_shs_main.c",
+     "rps_input_queue_head_incr(DATARMNETe95ad852b4);atomic_inc(&DATARMNETe95ad852b4->\ndropped);",
+     "rps_input_queue_head_incr(DATARMNETe95ad852b4);numa_drop_add(&DATARMNETe95ad852b4->drop_counters, 1); /* op13: 6.18 */"),
+    ("datarmnet-ext/perf/rmnet_perf_tcp.c",
+     "inet_lookup_established(net,&tcp_hashinfo,",
+     "inet_lookup_established(net, /* op13: 6.18 */ "),
+    ("datarmnet-ext/perf/rmnet_perf_tcp.c",
+     "__inet6_lookup_established(net,&\ntcp_hashinfo,",
+     "__inet6_lookup_established(net, /* op13: 6.18 */ "),
 ]
 
 
