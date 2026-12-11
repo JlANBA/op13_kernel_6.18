@@ -33,6 +33,8 @@ for c in $GKI_MODS; do args="$args -m $c"; done
 # module; genksyms here had turned all three off (olddefconfig, silently). SHA-256 module
 # signatures: hosts with a strict crypto policy (RHEL 9) refuse to make SHA-1 ones.
 # KernelSU is not built in (scripts/build_ksu_lkm.sh builds the official one as a module).
+# NoMount built in (tools/prep_common.sh), and tmpfs with extended attributes and ACLs: KernelSU's
+# meta modules build their overlays on tmpfs (both off in gki_defconfig and on the stock kernel).
 # CMDLINE_EXTEND: gki_defconfig's own command line (kvm-arm.mode=protected, bootconfig, ...) plus
 # OnePlus 13 runtime flags stay built into Image (so both fastboot flash boot-full.img and
 # AnyKernel3 zip work), with the bootloader's arguments appended after it.
@@ -41,6 +43,11 @@ for c in $GKI_MODS; do args="$args -m $c"; done
 # modules here (hwmon.ko, coresight*.ko: the phone's vendor_dlkm list loads them, scripts/soc_fix.py
 # builds hwmon.c). android17-6.18-lts' gki_defconfig builds HWMON in and the kernel's CoreSight as
 # modules: duplicate exports for the SoC's hwmon and two coresight.ko.
+# Netfilter features GKI leaves out (walunt236/op13_kernel_6.18, 03d5bc4), built in; none acts until a
+# rule uses it: TTL / hop-limit rewriting (carriers that tell tethered traffic by its TTL), "-m
+# addrtype" (transparent proxies, firewall scripts), IPv6 NAT and MASQUERADE (IPv6 tethering and
+# forwarding; IPv4's is in GKI), ipset with "-m set" (one set instead of thousands of rules)
+NF_SW="IP_NF_TARGET_TTL IP6_NF_TARGET_HL NETFILTER_XT_MATCH_ADDRTYPE IP6_NF_NAT IP6_NF_TARGET_MASQUERADE IP_SET IP_SET_HASH_IP IP_SET_HASH_NET IP_SET_HASH_IPPORT IP_SET_HASH_NETPORT IP_SET_LIST_SET NETFILTER_XT_SET"
 OP13_BUILTIN_CMDLINE="console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig op13_modload_tolerate=1 driver_async_probe=synaptics_tcm_spi,synaptics_tcm_hbp oplus_bsp_synaptics_tcm2.async_probe=1 msm_drm.k618_bl_level=1433 printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 initcall_blacklist=qcom_geni_serial_init android_arch_task_struct_size=1024 sched_proxy_exec=0 erofs.reserved_pages=64 restrict_cma_redirect=false sysctl.kernel.sched_util_clamp_min_rt_default=0"
 
 $C/scripts/config --file "$O/.config" $args -d STATIC_USERMODEHELPER \
@@ -51,12 +58,34 @@ $C/scripts/config --file "$O/.config" $args -d STATIC_USERMODEHELPER \
 	-e JOYSTICK_XPAD_FF -e JOYSTICK_XPAD_LEDS -e HID_PID \
 	-e LOGITECH_FF -e LOGIRUMBLEPAD2_FF -e HID_BETOP_FF -e STEAM_FF -e HID_GOOGLE_STADIA_FF \
 	-e NOMOUNT -e TMPFS_XATTR -e TMPFS_POSIX_ACL \
+	$(printf -- '-e %s ' $NF_SW) \
 	-e CMDLINE_EXTEND --set-str CMDLINE "$OP13_BUILTIN_CMDLINE" \
 	--set-str LOCALVERSION "$KNAME" -d LOCALVERSION_AUTO
+# The performance tuning's configuration (perf/gki.conf, OP13_PERF=1, the default): module BTF off
+# among it, so MODULE_ALLOW_BTF_MISMATCH is not checked then
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+PERF=${OP13_PERF:-1}
+PERF_SW=
+[ "$PERF" = 1 ] && PERF_SW=$(grep -vE '^[[:space:]]*(#|$)' "$ROOT/perf/gki.conf" | tr '\n' ' ')
+[ -n "$PERF_SW" ] && $C/scripts/config --file "$O/.config" $PERF_SW
 $M olddefconfig >> "$O/../gki-config.log" 2>&1
-for c in MEMCG_V1 RUST ASHMEM GENDWARFKSYMS DEBUG_INFO_DWARF5 DEBUG_INFO_BTF MODULE_ALLOW_BTF_MISMATCH MODULE_SIG_SHA256 CMDLINE_EXTEND JOYSTICK_XPAD_FF HID_PID NOMOUNT TMPFS_XATTR TMPFS_POSIX_ACL; do
+CHECK="MEMCG_V1 RUST ASHMEM GENDWARFKSYMS DEBUG_INFO_DWARF5 DEBUG_INFO_BTF MODULE_ALLOW_BTF_MISMATCH MODULE_SIG_SHA256 CMDLINE_EXTEND JOYSTICK_XPAD_FF HID_PID NOMOUNT TMPFS_XATTR TMPFS_POSIX_ACL $NF_SW"
+[ "$PERF" = 1 ] && CHECK=$(echo " $CHECK " | sed -e 's/ MODULE_ALLOW_BTF_MISMATCH / /')
+for c in $CHECK; do
 	grep -q "^CONFIG_$c=y" "$O/.config" || { echo "config_gki: CONFIG_$c did not take"; exit 1; }
 done
+if [ "$PERF" = 1 ]; then
+	# every switch that did not take, then stop
+	bad=$(grep -vE '^[[:space:]]*(#|$)' "$ROOT/perf/gki.conf" | while read -r op name val; do
+		case "$op" in
+		-e) grep -q "^CONFIG_$name=y" "$O/.config" ;;
+		-d) ! grep -qE "^CONFIG_$name=[ym]" "$O/.config" ;;
+		--set-val) grep -qx "CONFIG_$name=$val" "$O/.config" ;;
+		--set-str) grep -qx "CONFIG_$name=\"$val\"" "$O/.config" ;;
+		esac || echo "$op $name $val ($(grep -E "^(# )?CONFIG_$name[= ]" "$O/.config" || echo "not in .config"))"
+	done)
+	[ -z "$bad" ] || { echo "config_gki: perf/gki.conf: did not take:"; echo "$bad"; exit 1; }
+fi
 grep -q '^CONFIG_CMDLINE=".*kvm-arm.mode=protected.*bootconfig' "$O/.config" \
 	|| { echo "config_gki: gki_defconfig's command line is gone: $(grep '^CONFIG_CMDLINE=' "$O/.config")"; exit 1; }
 for c in $GKI_MODS; do
@@ -70,4 +99,4 @@ for c in HWMON CORESIGHT; do
 	grep -q "^# CONFIG_$c is not set" "$O/.config" || { echo "config_gki: CONFIG_$c still on"; exit 1; }
 done
 grep -q '^CONFIG_PID_IN_CONTEXTIDR=y' "$O/.config" || { echo "config_gki: CONFIG_PID_IN_CONTEXTIDR did not take"; exit 1; }
-echo "config_gki: ok ($(grep '^CONFIG_MODULE_SIG_HASH' "$O/.config"))"
+echo "config_gki: ok ($(grep '^CONFIG_MODULE_SIG_HASH' "$O/.config")$([ "$PERF" = 1 ] && echo ", perf/gki.conf: $(grep -cvE '^[[:space:]]*(#|$)' "$ROOT/perf/gki.conf") switches"))"

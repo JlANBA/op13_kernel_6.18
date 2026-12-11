@@ -1,5 +1,5 @@
 #!/bin/bash
-# build_bootimg.sh: the boot image to try with `fastboot boot` (it flashes nothing).
+# build_bootimg.sh: the boot image, to try with `fastboot boot` or to flash (with an AVB footer).
 #
 # Our module layer -- /lib/modules with the 6.18 modules (SoC, techpack, the kernel's own) and their
 # lists, plus the batch loader's helper /k618_umh -- is built into the kernel as its initramfs. The
@@ -42,6 +42,8 @@ RAMOOPS="$RAMOOPS ramoops.console_pin=98304"
 # the console level to 1 and left only KERN_EMERG -- k618_load and oopses -- in the pstore log from
 # then on (test-15 to test-31: every driver and init message after 0.74 s was missing)
 BASE="printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 initcall_blacklist=qcom_geni_serial_init android_arch_task_struct_size=1024 sched_proxy_exec=0 erofs.reserved_pages=64 restrict_cma_redirect=false sysctl.kernel.sched_util_clamp_min_rt_default=0"
+# the performance tuning (OP13_PERF=1): hardware-tag KASAN and the usercopy checks off at boot
+if [ "${OP13_PERF:-1}" = 1 ]; then BASE="$BASE kasan=off hardened_usercopy=off"; fi
 [ "$LOGGER" = 1 ] && BASE="$BASE $RAMOOPS"
 # With the logger (FULL, below): op13_deadline=60 -- no zygote after 60 s logs the boot's blocked
 # tasks (tools/prep_common.sh). panic=0 (after BASE's
@@ -106,6 +108,11 @@ done
 # stock kernel: its own ramoops (pstore) and crash-dump setting
 DROP="governor_msm_adreno_tz governor_gpubw_mon"
 [ "$LOGGER" = 1 ] && DROP="$DROP qcom-dload-mode qcom_dynamic_ramoops"
+# And oplus_bsp_memleak_detect, a debug module: the OnePlus 13's does not build on 6.18 (mm/slab.h
+# internals), and the OnePlus 15's carries 6.12 copies of the slab allocator's structures (which 6.18
+# changed: sheaves, barn) and hooks kmalloc_slab when it loads (kmalloc_debug=1): slab corruption.
+# Nothing depends on it (walunt236/op13_kernel_6.18, 53d169b)
+DROP="$DROP oplus_bsp_memleak_detect"
 for d in $DROP; do rm -f "$K/$d.ko"; done
 # modules the boot cannot do without: a techpack that failed to link leaves them out without stopping
 # its build (test-26 lost securemsm and msm_drm that way, and with them KeyMint and the display);
@@ -207,7 +214,7 @@ relink() {	# relink <initramfs> <image>
 	"$C/scripts/config" --file "$O/.config" --set-str INITRAMFS_SOURCE "$1" -d INITRAMFS_FORCE \
 		-e RD_ZSTD -e INITRAMFS_COMPRESSION_ZSTD
 	"${KMAKE[@]}" olddefconfig > /dev/null
-	"${KMAKE[@]}" -j"$J" Image > "$B/relink.log" 2>&1 || { tail -30 "$B/relink.log"; exit 1; }
+	"${KMAKE[@]}" "${AFDO[@]}" -j"$J" Image > "$B/relink.log" 2>&1 || { tail -30 "$B/relink.log"; exit 1; }
 	# the exports and their CRCs must stay what the modules were built against
 	cmp -s <(awk -F'\t' '$3 == "vmlinux"' "$B/Module.symvers.before" | sort) <(sort "$O/vmlinux.symvers") \
 		|| { echo "build_bootimg: the relinked kernel's exports differ from the modules' build"; exit 1; }
@@ -217,10 +224,41 @@ relink() {	# relink <initramfs> <image>
 		|| { echo "build_bootimg: the layer is not zstd-compressed"; exit 1; }
 	local size; size=$(stat -c %s "$2")
 	echo "build_bootimg: $(basename "$2") $size bytes (boot partition $BOOT_PART)"
-	[ "$size" -le "$BOOT_PART" ] || echo "::warning::$(basename "$2") is larger than the 96 MB boot partition: fastboot boot only"
+	[ "$size" -le "$BOOT_PART" ] || { echo "build_bootimg: $(basename "$2") is larger than the 96 MB boot partition"; exit 1; }
+}
+# The AVB hash footer, as on the stock boot image: the image padded to the whole partition, then its
+# vbmeta (a hash descriptor and boot's properties) and the footer at the partition's end. Without it,
+# a flashed image is refused and the phone stops in fastboot (`fastboot boot` does not verify the
+# partition, so it booted). Signed with AOSP's test key: an unlocked bootloader accepts any key.
+# No properties (os_version, security_patch): those the bootloader reports for boot come from the
+# stock vbmeta partition, which holds boot's descriptor and which flashing boot leaves alone; and
+# every `fastboot boot` ran an image without them. Values of one ROM would tie the image to it: so it
+# fits every ROM. avbtool pinned (avbtool 1.3.0) and checked, as walunt236/op13_kernel_6.18
+# (opt/pack_avb.sh) packs his flashable image.
+AVB_REV=761178607206f4cb2af79ed9eec52d8cbd814adb
+AVB=$B/avb
+mkdir -p "$AVB"
+avb_get() {	# avb_get <path in platform/external/avb> <sha256> <out>
+	[ "$(sha256sum "$3" 2>/dev/null | cut -d' ' -f1)" = "$2" ] && return
+	curl -fsSL --retry 5 "https://android.googlesource.com/platform/external/avb/+/$AVB_REV/$1?format=TEXT" \
+		| base64 -d > "$3.tmp"
+	[ "$(sha256sum "$3.tmp" | cut -d' ' -f1)" = "$2" ] || { echo "build_bootimg: $1: not the pinned file"; exit 1; }
+	mv -f "$3.tmp" "$3"
+}
+avb_get avbtool.py e5a664a38db623da00f080219bc0ee60a640a9dc4a872803616fae4938ac749b "$AVB/avbtool.py"
+avb_get test/data/testkey_rsa4096.pem 6a224754880a57ab9cbd308267cd157d94cf05a1c8cb851aec4090e045d24121 "$AVB/testkey_rsa4096.pem"
+avb_footer() {	# avb_footer <image>
+	python3 -I "$AVB/avbtool.py" add_hash_footer --image "$1" --partition_size "$BOOT_PART" \
+		--partition_name boot --algorithm SHA256_RSA4096 --key "$AVB/testkey_rsa4096.pem"
+	python3 -I "$AVB/avbtool.py" info_image --image "$1" > "$1.avb.txt"
+	grep -q "Image size: *$BOOT_PART bytes" "$1.avb.txt" && grep -q "Partition Name: *boot" "$1.avb.txt" \
+		&& [ "$(stat -c %s "$1")" = "$BOOT_PART" ] || { echo "build_bootimg: $(basename "$1"): no AVB footer"; cat "$1.avb.txt"; exit 1; }
+	echo "build_bootimg: $(basename "$1"): AVB footer (boot, no ROM properties)"
 }
 relink "$B/initramfs-full.cpio" "$B/boot-full.img"
 relink "$B/initramfs.cpio" "$B/boot.img"
+avb_footer "$B/boot-full.img"
+avb_footer "$B/boot.img"
 # back to a kernel without the layer, so the next module build sees the configuration it expects
 "$C/scripts/config" --file "$O/.config" --set-str INITRAMFS_SOURCE ""
 "${KMAKE[@]}" olddefconfig > /dev/null

@@ -13,6 +13,11 @@ REF=$ROOT/ref_8550/kernel-6.18
 # restarts and panics restart the phone as on the stock kernel (scripts/build_bootimg.sh).
 LOGGER=${OP13_LOGGER:-0}
 echo "logger: $([ "$LOGGER" = 1 ] && echo "built in (OP13_LOGGER=1)" || echo "off")"
+# The performance tuning (tools/perf_tune.py, perf/; from walunt236/op13_kernel_6.18): ADIOS, BBRv3,
+# the Oryon code generation, -O3 on the hot paths, AutoFDO, LZ4 with NEON, f2fs and
+# scheduler tunables -- with OP13_PERF=1, the default (the workflow's "perf" input)
+PERF=${OP13_PERF:-1}
+echo "performance tuning: $([ "$PERF" = 1 ] && echo "on (OP13_PERF=1)" || echo "off")"
 
 # display driver needs the DP/HDCP/HDMI helpers and the bridge connector built in
 KG=$C/init/Kconfig.gki
@@ -36,6 +41,173 @@ if ! grep -q 'k618: the old netlink checks' $SE; then
 	perl -0pi -e 's|static inline bool selinux_policycap_netlink_xperm\(void\)\n\{\n\treturn READ_ONCE\(\n\t\tselinux_state.policycap\[POLICYDB_CAP_NETLINK_XPERM\]\);\n\}|static inline bool selinux_policycap_netlink_xperm(void)\n{\n\t/* k618: the old netlink checks, as 6.6 */\n\treturn false;\n}|' $SE
 	grep -q 'k618: the old netlink checks' $SE || { echo "selinux: edit failed"; exit 1; }
 	echo "netlink extended permissions off"
+fi
+
+# Android's netlink route permissions, back: android15-6.6 had "ANDROID: selinux: modify RTM_GETLINK
+# permission" and "... RTM_GETNEIGH permission": a policy built with Android's netlink flags (config
+# bits 31 and 30, set by Android's libsepol) has RTM_GETLINK checked as nlmsg_readpriv and
+# RTM_GETNEIGH/RTM_GETNEIGHTBL as nlmsg_getneigh, which apps don't have. 6.18 dropped both for
+# netlink_xperm, which is off above, so with nlmsg_read for all three any app read the Wi-Fi MAC and
+# the LAN neighbours (Duck Detector: "permission boundary check"; stock 6.6 answers EACCES)
+SD=$C/security/selinux
+if ! grep -q 'k618: Android netlink route permissions' $SD/nlmsgtab.c; then
+	python3 -I - "$SD" <<'PY2'
+import sys
+d = sys.argv[1]
+def edit(rel, old, new):
+	p = f"{d}/{rel}"; t = open(p).read()
+	assert t.count(old) == 1, f"selinux android netlink: {rel}: anchor"
+	open(p, "w").write(t.replace(old, new, 1))
+edit("include/classmap.h",
+     '\t{ "netlink_route_socket",\n\t  { COMMON_SOCK_PERMS, "nlmsg_read", "nlmsg_write", "nlmsg", NULL } },\n',
+     '\t{ "netlink_route_socket",\n\t  { COMMON_SOCK_PERMS, "nlmsg_read", "nlmsg_write", "nlmsg",\n'
+     '\t    "nlmsg_readpriv", "nlmsg_getneigh", NULL } },\t/* k618: Android\'s two */\n')
+edit("ss/policydb.h", "#define POLICYDB_CONFIG_MLS 1\n",
+     "#define POLICYDB_CONFIG_MLS 1\n"
+     "#define POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE (1U << 31)\t/* k618: Android's */\n"
+     "#define POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH (1U << 30)\n")
+edit("ss/policydb.h", "\tunsigned int allow_unknown : 1;\n",
+     "\tunsigned int allow_unknown : 1;\n"
+     "\tunsigned int android_netlink_route : 1;\t/* k618: Android's netlink flags */\n"
+     "\tunsigned int android_netlink_getneigh : 1;\n")
+edit("ss/policydb.c", "\tp->allow_unknown = !!(le32_to_cpu(buf[1]) & ALLOW_UNKNOWN);\n",
+     "\tp->allow_unknown = !!(le32_to_cpu(buf[1]) & ALLOW_UNKNOWN);\n"
+     "\tp->android_netlink_route = !!(le32_to_cpu(buf[1]) & POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE);\n"
+     "\tp->android_netlink_getneigh = !!(le32_to_cpu(buf[1]) & POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH);\n")
+edit("ss/policydb.c", "\tif (p->allow_unknown)\n\t\tconfig |= ALLOW_UNKNOWN;\n",
+     "\tif (p->allow_unknown)\n\t\tconfig |= ALLOW_UNKNOWN;\n"
+     "\tif (p->android_netlink_route)\t/* k618: Android's netlink flags */\n"
+     "\t\tconfig |= POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE;\n"
+     "\tif (p->android_netlink_getneigh)\n"
+     "\t\tconfig |= POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH;\n")
+# at the end: the KernelSU module reads status_page and status_lock, whose offsets stay
+edit("include/security.h", "\tstruct mutex policy_mutex;\n} __randomize_layout;\n",
+     "\tstruct mutex policy_mutex;\n"
+     "\tbool android_netlink_route;\t/* k618: Android's netlink flags (last: no offset moves) */\n"
+     "\tbool android_netlink_getneigh;\n} __randomize_layout;\n")
+edit("ss/services.c",
+     '\t\t\tpr_info("SELinux:  unknown policy capability %u\\n",\n\t\t\t\ti);\n\t}\n}\n',
+     '\t\t\tpr_info("SELinux:  unknown policy capability %u\\n",\n\t\t\t\ti);\n\t}\n\n'
+     "\t/* k618: Android's netlink flags (nlmsgtab.c) */\n"
+     "\tWRITE_ONCE(selinux_state.android_netlink_route, p->android_netlink_route);\n"
+     "\tWRITE_ONCE(selinux_state.android_netlink_getneigh, p->android_netlink_getneigh);\n}\n")
+edit("nlmsgtab.c",
+     "\t\treturn nlmsg_perm(nlmsg_type, perm, nlmsg_route_perms,\n\t\t\t\t  sizeof(nlmsg_route_perms));\n\t\tbreak;\n\tcase SECCLASS_NETLINK_TCPDIAG_SOCKET:\n",
+     "\t\t{\t/* k618: Android netlink route permissions, as android15-6.6 */\n"
+     "\t\t\tint err = nlmsg_perm(nlmsg_type, perm, nlmsg_route_perms,\n"
+     "\t\t\t\t\t     sizeof(nlmsg_route_perms));\n"
+     "\n"
+     "\t\t\tif (!err && nlmsg_type == RTM_GETLINK &&\n"
+     "\t\t\t    READ_ONCE(selinux_state.android_netlink_route))\n"
+     "\t\t\t\t*perm = NETLINK_ROUTE_SOCKET__NLMSG_READPRIV;\n"
+     "\t\t\telse if (!err && (nlmsg_type == RTM_GETNEIGH ||\n"
+     "\t\t\t\t\t  nlmsg_type == RTM_GETNEIGHTBL) &&\n"
+     "\t\t\t\t READ_ONCE(selinux_state.android_netlink_getneigh))\n"
+     "\t\t\t\t*perm = NETLINK_ROUTE_SOCKET__NLMSG_GETNEIGH;\n"
+     "\t\t\treturn err;\n"
+     "\t\t}\n"
+     "\tcase SECCLASS_NETLINK_TCPDIAG_SOCKET:\n")
+PY2
+	echo "selinux: Android's netlink route permissions (RTM_GETLINK nlmsg_readpriv, RTM_GETNEIGH nlmsg_getneigh)"
+fi
+
+# FUSE: no Android/data through invisible characters. /data/media is casefolded, and the kernel's
+# casefolding drops Unicode's default-ignorable code points (zero-width space and joiners, soft
+# hyphen, variation selectors...), but MediaProvider's FUSE daemon compares names only ignoring
+# letter case: "Android<U+200B>/data/<package>" is not Android/data to the daemon (no bind mount, no
+# FUSE-BPF backing, no per-app filter) while the lower file system resolves it to the real one, so
+# any app could test which packages exist (Duck Detector: "Android/data ZWC Bypass", "Ignorable
+# CodePoint Bypass"; stock 6.6 does it too). A name made only of ASCII and such code points, with at
+# least one of them, that reads Android, data, obb or media once they are dropped is refused here
+# (ENOENT, before FUSE-BPF and the daemon see it); every other name, emoji ones included, is
+# untouched. The kernel side of what 5ec1cff/FuseFixer does in the daemon, for every user
+FD=$C/fs/fuse/dir.c
+if ! grep -q 'k618: no Android/data through invisible characters' $FD; then
+	python3 -I - "$FD" <<'PY2'
+import sys
+p = sys.argv[1]; t = open(p).read()
+def edit(old, new):
+	global t
+	assert t.count(old) == 1, "fuse dir.c: anchor"
+	t = t.replace(old, new, 1)
+edit('#include <linux/kernel.h>\n', '#include <linux/kernel.h>\n#include <linux/ctype.h>\t/* k618 */\n')
+helpers = r'''/* k618: no Android/data through invisible characters (tools/prep_common.sh) */
+static bool fuse_k618_ignorable(u32 c)
+{
+	/* Unicode's Default_Ignorable_Code_Point, which casefolding drops */
+	return c == 0x00ad || c == 0x034f || c == 0x061c ||
+	       (c >= 0x115f && c <= 0x1160) || (c >= 0x17b4 && c <= 0x17b5) ||
+	       (c >= 0x180b && c <= 0x180f) || (c >= 0x200b && c <= 0x200f) ||
+	       (c >= 0x202a && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) ||
+	       c == 0x3164 || (c >= 0xfe00 && c <= 0xfe0f) || c == 0xfeff ||
+	       c == 0xffa0 || (c >= 0xfff0 && c <= 0xfff8) ||
+	       (c >= 0x1bca0 && c <= 0x1bca3) || (c >= 0x1d173 && c <= 0x1d17a) ||
+	       (c >= 0xe0000 && c <= 0xe0fff);
+}
+
+static bool fuse_k618_disguised_name(const struct qstr *name)
+{
+	static const char * const guarded[] = { "android", "data", "obb", "media" };
+	char buf[8];
+	unsigned int i = 0, n = 0, k, l;
+	bool ignorable = false;
+	u32 c;
+
+	while (i < name->len) {
+		u8 b = name->name[i];
+
+		if (b < 0x80) {
+			if (n == sizeof(buf))
+				return false;
+			buf[n++] = tolower(b);
+			i++;
+			continue;
+		}
+		if ((b & 0xe0) == 0xc0) {
+			c = b & 0x1f;
+			l = 2;
+		} else if ((b & 0xf0) == 0xe0) {
+			c = b & 0x0f;
+			l = 3;
+		} else if ((b & 0xf8) == 0xf0) {
+			c = b & 0x07;
+			l = 4;
+		} else {
+			return false;
+		}
+		if (i + l > name->len)
+			return false;
+		for (k = 1; k < l; k++) {
+			if ((name->name[i + k] & 0xc0) != 0x80)
+				return false;
+			c = (c << 6) | (name->name[i + k] & 0x3f);
+		}
+		if (!fuse_k618_ignorable(c))
+			return false;
+		ignorable = true;
+		i += l;
+	}
+	if (!ignorable)
+		return false;
+	for (k = 0; k < ARRAY_SIZE(guarded); k++)
+		if (strlen(guarded[k]) == n && !memcmp(buf, guarded[k], n))
+			return true;
+	return false;
+}
+
+static struct dentry *fuse_lookup(struct inode *dir, struct dentry *entry,
+				  unsigned int flags)
+{
+'''
+edit('static struct dentry *fuse_lookup(struct inode *dir, struct dentry *entry,\n\t\t\t\t  unsigned int flags)\n{\n', helpers)
+edit('#ifdef CONFIG_FUSE_BPF\n\tstruct fuse_err_ret fer;\n\n\tfer = fuse_bpf_backing(dir, struct fuse_lookup_io,\n\t\t\t       fuse_lookup_initialize, fuse_lookup_backing,\n',
+     '#ifdef CONFIG_FUSE_BPF\n\tstruct fuse_err_ret fer;\n#endif\n\n'
+     '\t/* k618: what reads Android, data, obb or media only without its invisible characters */\n'
+     '\tif (fuse_k618_disguised_name(&entry->d_name))\n\t\treturn ERR_PTR(-ENOENT);\n\n'
+     '#ifdef CONFIG_FUSE_BPF\n\tfer = fuse_bpf_backing(dir, struct fuse_lookup_io,\n\t\t\t       fuse_lookup_initialize, fuse_lookup_backing,\n')
+open(p, "w").write(t)
+PY2
+	echo "fuse: no Android/data through invisible characters"
 fi
 
 # vendor SMMU fault handlers on domains that already carry the DMA API's cookie. Only where the
@@ -882,24 +1054,57 @@ fi
 rm -f "$C/drivers/kernelsu"
 sed -i '/kernelsu\//d' "$C/drivers/Makefile" "$C/drivers/Kconfig"
 
-# NoMount built-in VFS path redirection (src/nomount/kernel/src -> fs/nomount)
+# f2fs: the tracepoints the OnePlus 13's io_metrics (oplus_bsp_storage_io_metrics) probes, exported --
+# ACK 6.18 exports none, its build failed at modpost and the OnePlus 15's copy, without the f2fs
+# metrics, was shipped (walunt236/op13_kernel_6.18, f522388)
+FS=$C/fs/f2fs/super.c
+if ! grep -q 'op13: io_metrics' $FS; then
+	python3 -I - "$FS" <<'PY2'
+import sys
+p = sys.argv[1]; t = open(p).read()
+a = "#undef CREATE_TRACE_POINTS\n"
+assert t.count(a) == 1, "f2fs super.c: anchor"
+open(p, "w").write(t.replace(a, a + "/* op13: io_metrics probes these from a module (tools/prep_common.sh) */\n" + "".join(
+    f"EXPORT_TRACEPOINT_SYMBOL_GPL({n});\n" for n in ("f2fs_issue_discard", "f2fs_gc_begin", "f2fs_gc_end",
+    "f2fs_write_checkpoint", "f2fs_sync_file_enter", "f2fs_sync_file_exit"))))
+PY2
+	echo "f2fs: io_metrics' tracepoints exported"
+fi
+
+# binder logs "ioctl %x %lx returned %d" for every ioctl that fails except with -EINTR; -EAGAIN is
+# how a non-blocking BINDER_WRITE_READ says there is no work (4928 lines in 42 minutes, all of them
+# c0306201 returning -11), and joins it. Every other error is logged as before
+# (walunt236/op13_kernel_6.18, e408d28)
+BD=$C/drivers/android/binder.c
+if ! grep -q 'op13: -EAGAIN is no error' $BD; then
+	python3 -I - "$BD" <<'PY2'
+import sys
+p = sys.argv[1]; t = open(p).read()
+a = "\tif (ret && ret != -EINTR)\n\t\tpr_info(\"%d:%d ioctl %x %lx returned %d\\n\", proc->pid, current->pid, cmd, arg, ret);\n"
+assert t.count(a) == 1, "binder.c: anchor"
+open(p, "w").write(t.replace(a, a.replace("ret != -EINTR)", "ret != -EINTR && ret != -EAGAIN)\t/* op13: -EAGAIN is no error (tools/prep_common.sh) */"), 1))
+PY2
+	echo "binder: -EAGAIN not logged as a failed ioctl"
+fi
+
+# NoMount built in (src/nomount, scripts/fetch.sh pins it) as fs/nomount, wired the way its
+# kernel/setup.sh does (a link, its Makefile line, its Kconfig in the file systems menu); CONFIG_NOMOUNT
+# in tools/config_gki.sh. The link keeps NoMount's own git tree, which its Makefile reads its version from
 NM_SRC=$ROOT/src/nomount/kernel/src
 [ -f "$NM_SRC/Kconfig" ] || { echo "NoMount: $NM_SRC missing (scripts/fetch.sh)"; exit 1; }
 ln -sfn ../../nomount/kernel/src "$C/fs/nomount"
-grep -q 'CONFIG_NOMOUNT' "$C/fs/Makefile" || printf '\nobj-$(CONFIG_NOMOUNT) += nomount/\n' >> "$C/fs/Makefile"
+[ -f "$C/fs/nomount/Kconfig" ] || { echo "NoMount: fs/nomount link broken"; exit 1; }
+grep -q 'nomount/' "$C/fs/Makefile" || printf '\nobj-$(CONFIG_NOMOUNT) += nomount/\n' >> "$C/fs/Makefile"
 if ! grep -q 'source "fs/nomount/Kconfig"' "$C/fs/Kconfig"; then
-	awk '
-		/^endmenu/ { last_match = NR }
-		{ lines[NR] = $0 }
-		END {
-			for (i = 1; i <= NR; i++) {
-				if (i == last_match) print "source \"fs/nomount/Kconfig\""
-				print lines[i]
-			}
-		}
-	' "$C/fs/Kconfig" > "$C/fs/Kconfig.tmp" && mv "$C/fs/Kconfig.tmp" "$C/fs/Kconfig"
+	# before the last endmenu (the file systems menu)
+	n=$(grep -n '^endmenu' "$C/fs/Kconfig" | tail -1 | cut -d: -f1)
+	sed -i "${n}i source \"fs/nomount/Kconfig\"" "$C/fs/Kconfig"
 fi
-echo "NoMount: built-in VFS redirection wired at fs/nomount"
+[ "$(grep -c 'source "fs/nomount/Kconfig"' "$C/fs/Kconfig")" = 1 ] || { echo "NoMount: Kconfig edit failed"; exit 1; }
+echo "NoMount: $(git -C "$ROOT/src/nomount" describe --tags) as fs/nomount"
+
+# the performance tuning (above)
+[ "$PERF" = 1 ] && python3 -I "$ROOT/tools/perf_tune.py" "$C" "$ROOT/perf"
 
 # built-in initramfs (our module layer) unpacked after the bootloader's ramdisks, so it wins
 python3 -I - "$REF" "$C" <<'PY'
