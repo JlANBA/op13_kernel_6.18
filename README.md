@@ -2,23 +2,23 @@
 
 A customized fork of [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) porting Google's Android Common Kernel **6.18.67 LTS** to the **OnePlus 13** (Snapdragon 8 Elite, SM8750 / `sun`), configured for **direct `fastboot flash boot`**, **official KernelSU LKM**, **standard GKI naming**, **cellular `rmnet_shs` QMI leak fix**, **full OnePlus proprietary tuning**, and **gamepad force-feedback / vibration redirection**.
 
-**Status:** based on upstream **test-78** (`android17-6.18-lts` 6.18.67), tested on **ColorOS 17 (`PJZ110_17.0.2.301`)** with direct `fastboot flash boot_a`, normal reboots, overnight 5G SA/VoNR cellular stability (zero `shsusrd` QMI client leak), battery/charging, OnePlus tuning, and official KernelSU LKM root.
+**Status:** based on upstream **test-81 + `dev`** (`android17-6.18-lts` 6.18.67 with Oryon AutoFDO, `-O3`, ADIOS, BBRv3, kCFI reboot fix, and universal AVB footer), tested on **ColorOS 17 (`PJZ110_17.0.2.301`)** with direct `fastboot flash boot_a`, normal reboots, overnight 5G SA/VoNR cellular stability (zero `shsusrd` QMI client leak), battery/charging, OnePlus tuning, and official KernelSU LKM (`32765`) root.
 
 | | |
 |:--|:--|
 | **Device** | OnePlus 13 (SM8750 / `PJZ110`) |
 | **Tested ROMs** | ColorOS 16.0.10 CN and ColorOS 17 (`PJZ110_17.0.2.301`) |
-| **Kernel** | ACK `android17-6.18-lts` (`6.18.67-android17-0-gc22205f6c5bc-ab20261209-4k`), built with LLVM 22 |
-| **Root** | Clean kernel (BakaSU removed) + matched official [KernelSU](https://github.com/tiann/KernelSU) (`d83cdacd`, `v3.3.1+82`) out-of-tree LKM (`android17-6.18_kernelsu.ko`) |
-| **Boot Image** | Directly flashable `boot-full.img` (< 96 MB `boot` partition) & dual AnyKernel3 zips (`scripts/build_ak3.sh`) |
-| **Upstream** | [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) (merged up to `test-78`) |
+| **Kernel** | ACK `android17-6.18-lts` (`6.18.67-android17-0-gc22205f6c5bc-ab20261209-4k`), built with LLVM 22 (`OP13_PERF=1`) |
+| **Root** | Clean kernel (BakaSU removed) + matched official [KernelSU](https://github.com/tiann/KernelSU) (`419f6772`, `v3.3.1+85` / `32765`) out-of-tree LKM (`android17-6.18_kernelsu.ko`) |
+| **Boot Image** | Directly flashable `boot-full.img` (with universal AVB footer) & dual AnyKernel3 zips (`scripts/build_ak3.sh`) |
+| **Upstream** | [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) (merged up to `test-81` + `dev` `0858cd9`) |
 
 ## What this fork changes over upstream
 
-- **Fixes ~24h mobile network drop (`rmnet_shs` / `shsusrd` QMI WDS client ID exhaustion)** — adapts OnePlus 13's obfuscated `datarmnet-ext` (`rmnet_shs.ko` & `rmnet_perf.ko`) to 6.18 in [`scripts/oplus_fix.py`](scripts/oplus_fix.py) instead of falling back to OnePlus 15's `rmnet_shs.ko`. The `op15` fallback's netlink ABI mismatch caused `shsusrd` to leak QMI WDS clients until the modem returned `QMI_ERR_CLIENT_IDS_EXHAUSTED_V01` (`SETUP_DATA_CALL 0xffff`).
+- **Performance tuning & upstream `dev` features** — includes `OP13_PERF=1` (Oryon AutoFDO, `-O3` on kernel hot paths & 17 vendor drivers, ADIOS I/O scheduler, BBRv3 + `fq`, Lazy Preemption, NEON LZ4, per-VMA lock page fault retry), `cnss2` kCFI reboot panic fix, universal AVB footer on `boot-full.img`, Wi-Fi MAC / `Android/data` privacy fixes, and extra Netfilter modules (`TTL`/`HL`, `addrtype`, IPv6 NAT/MASQUERADE, `ipset`).
+- **Native OP13 `rmnet_shs` / `rmnet_perf` + 32 IPA mux channels** — fixes the ~24h mobile network drop (`shsusrd` QMI WDS client ID exhaustion / `SETUP_DATA_CALL 0xffff`) and raises `rmnet_ipa.c` `MAX_NUM_OF_MUX_CHANNEL` from `15` to `32` for ColorOS 17's 21 `rmnet` interfaces.
 - **Standard GKI kernel name & real build date** — uses official GKI long format (`6.18.67-android17-0-gc22205f6c5bc-ab20261209-4k`) and sets `KBUILD_BUILD_TIMESTAMP` to the real English UTC build time instead of a hardcoded date.
-- **Official KernelSU LKM** — builds matched official `android17-6.18_kernelsu.ko` (`d83cdacd`, 0-byte `__versions`, verified with KernelSU's `check_symbol` against the built `vmlinux`) via [`scripts/build_ksu_lkm.sh`](scripts/build_ksu_lkm.sh).
-- **Modem / IPA hardening** — includes upstream's `6.18.65+` SMMU TLB flush fix (`5211b93`) and GSI NULL error-callback protection (`9679077`), plus raises `rmnet_ipa.c` `MAX_NUM_OF_MUX_CHANNEL` from `15` to `32` for ColorOS 17's 21 `rmnet` interfaces.
+- **Official KernelSU LKM (`32765` / `419f6772`)** — builds matched official `android17-6.18_kernelsu.ko` (0-byte `__versions`, verified with KernelSU's `check_symbol` against the built `vmlinux`) via [`scripts/build_ksu_lkm.sh`](scripts/build_ksu_lkm.sh).
 - **Full gamepad force-feedback (vibration)** — enables `CONFIG_JOYSTICK_XPAD_FF`, `CONFIG_JOYSTICK_XPAD_LEDS`, `CONFIG_HID_PID`, `CONFIG_LOGITECH_FF`, `CONFIG_LOGIRUMBLEPAD2_FF`, `CONFIG_HID_BETOP_FF`, `CONFIG_STEAM_FF`, and `CONFIG_HID_GOOGLE_STADIA_FF` alongside `INPUT_FF_MEMLESS`, `PLAYSTATION_FF`, `SONY_FF`, and `NINTENDO_FF`.
 - **Built-in NoMount VFS + `tmpfs` xattr/ACL (`CONFIG_NOMOUNT=y`, `CONFIG_TMPFS_XATTR=y`, `CONFIG_TMPFS_POSIX_ACL=y`)** — integrates [maxsteeel/nomount](https://github.com/maxsteeel/nomount) and full `tmpfs` SELinux xattr/ACL support directly into the kernel so NoMount and overlayfs/tmpfs KernelSU metamodules work natively on 6.18.
 - **AnyKernel3 packaging** — adds [`scripts/build_ak3.sh`](scripts/build_ak3.sh) and embeds the full OP13 runtime cmdline into `CONFIG_CMDLINE` so both `boot-full.img` and the AnyKernel3 zip work out of the box.
@@ -50,9 +50,9 @@ Everything below is supported on ColorOS 16 and 17:
 
 ## Installing
 
-> **⚠️ IMPORTANT — Disable AVB before flashing**
+> **⚠️ IMPORTANT — AVB / `vbmeta` note**
 >
-> Before flashing `boot-full.img` or the AnyKernel3 zip, **make sure AVB (Android Verified Boot / `vbmeta` verification) is disabled**, otherwise the device may fail to boot:
+> `boot-full.img` now carries a universal AVB footer (no ROM properties), so direct `fastboot flash boot boot-full.img` works out of the box. If you flash via AnyKernel3 or encounter a fastboot bootloop on your ROM, disable AVB (`vbmeta` verification):
 > ```bash
 > fastboot --disable-verity --disable-verification flash vbmeta vbmeta.img
 > ```
