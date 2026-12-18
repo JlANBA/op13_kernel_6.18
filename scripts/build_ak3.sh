@@ -32,6 +32,10 @@ build_zip() {
 	cp -a "$ROOT/tools/AnyKernel3/tools" "$dir/"
 	cp -a "$ROOT/tools/AnyKernel3/LICENSE" "$dir/"
 	cp "$STAGE/unpack/kernel" "$dir/Image"
+	if [ -f "$ROOT/tools/ak3_avb_footer" ]; then
+		cp "$ROOT/tools/ak3_avb_footer" "$dir/tools/ak3_avb_footer"
+		chmod 755 "$dir/tools/ak3_avb_footer"
+	fi
 
 	if [ "$variant" = "ksu-lkm" ]; then
 		cp "$KSUD_BIN" "$dir/tools/ksud"
@@ -100,9 +104,23 @@ if [ "\$(getprop sys.boot_completed 2>/dev/null)" != "1" ] || [ -f /sbin/recover
 	abort "Recovery flashing is disabled! Please flash this zip in Android using Kernel Flasher.";
 fi;
 
+# Preserve stock boot AVB2 properties (os_version / security_patch / fingerprint) across OTA updates
+if [ -x "\$AKHOME/tools/ak3_avb_footer" ] && [ -e "\$BLOCK" ]; then
+	"\$AKHOME/tools/ak3_avb_footer" extract "\$BLOCK" "\$AKHOME/orig_avb.props" 2>/dev/null || true;
+fi;
+
 # boot install (GKI boot partition has no ramdisk; kernel Image carries zstd driver layer + cmdline)
 split_boot;
 flash_boot;
+
+# Rebuild valid AVB2 hash footer with original ROM's os_version / security_patch / fingerprint
+if [ -x "\$AKHOME/tools/ak3_avb_footer" ] && [ -f "\$AKHOME/boot-new.img" ] && [ -e "\$BLOCK" ]; then
+	if "\$AKHOME/tools/ak3_avb_footer" apply "\$BLOCK" "\$AKHOME/boot-new.img" "\$AKHOME/orig_avb.props"; then
+		ui_print "Preserved AVB2 hash footer on \$BLOCK!";
+	else
+		ui_print "Warning: failed to preserve AVB2 footer on \$BLOCK";
+	fi;
+fi;
 ## end boot install
 $extra_script
 $tuning_hook

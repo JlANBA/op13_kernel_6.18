@@ -7,5 +7,5 @@
 # as the active slot's vbmeta records them on ColorOS CPH2653_17.0.1.202 (2026-11-01 patch); walunt's
 # image with them flashes on ColorOS 17. A ROM update that raises boot's patch level means a new value.
 os_version=15
-security_patch=2026-11-01
-fingerprint=qti/sun/sun:15/AP3A.240617.008/1794502610568:user/release-keys
+security_patch=2026-12-01
+fingerprint=qti/sun/sun:15/AP3A.240617.008/1796703194534:user/release-keys

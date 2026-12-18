@@ -113,6 +113,26 @@ DROP="governor_msm_adreno_tz governor_gpubw_mon"
 # changed: sheaves, barn) and hooks kmalloc_slab when it loads (kmalloc_debug=1): slab corruption.
 # Nothing depends on it (walunt236/op13_kernel_6.18, 53d169b)
 DROP="$DROP oplus_bsp_memleak_detect"
+# And oplus_btuart_ux: hooks __tty_insert_flip_string_flags with a hardcoded kprobe offset (0x8c +/-16)
+# and reads tty_port from a fixed register; when codegen shifts (e.g. -d CFI / LTO / PGO), it passes
+# garbage to tty_port_tty_get() and panics in msm_geni_serial RX IRQ at ~9.6s on boot (walunt236, 71de462).
+DROP="$DROP oplus_btuart_ux"
+# When CONFIG_MEMCOMP=y is built into GKI, drop Oplus hybridswap/zram modules so they do not
+# register /dev/block/zram0 alongside memcomp (causes pswpout > 0, pswpin = 0 and SIGBUS storms).
+if grep -q '^CONFIG_MEMCOMP=y$' "$O/.config" 2>/dev/null; then
+	DROP="$DROP oplus_bsp_hybridswap_zram oplus_bsp_zram_opt oplus_bsp_fg_protect oplus_exit_mm_optimize"
+	echo "build_bootimg: CONFIG_MEMCOMP=y active, dropping conflicting Oplus zram/hybridswap modules"
+fi
+# And the modules the OnePlus 13 never loads (device/op13/mods-drop.txt, keeps boot-full.img ~72 MB)
+if [ -f "$ROOT/device/op13/mods-drop.txt" ]; then
+	n=0; sz=0
+	for d in $(grep -vE '^[[:space:]]*(#|$)' "$ROOT/device/op13/mods-drop.txt"); do
+		[ -f "$K/$d.ko" ] || continue
+		n=$((n + 1)); sz=$((sz + $(stat -c %s "$K/$d.ko")))
+		DROP="$DROP $d"
+	done
+	echo "build_bootimg: $n modules left out (device/op13/mods-drop.txt), $((sz / 1048576)) MB"
+fi
 for d in $DROP; do rm -f "$K/$d.ko"; done
 # modules the boot cannot do without: a techpack that failed to link leaves them out without stopping
 # its build (test-26 lost securemsm and msm_drm that way, and with them KeyMint and the display);
@@ -246,7 +266,7 @@ relink() {	# relink <initramfs> <image>
 # avbtool pinned (avbtool 1.3.0) and checked, as walunt236/op13_kernel_6.18 (opt/pack_avb.sh) packs
 # his flashable image, with the same properties.
 AVB_REV=761178607206f4cb2af79ed9eec52d8cbd814adb
-AVB=$B/avb
+AVB=$ROOT/out/avb-cache
 mkdir -p "$AVB"
 avb_get() {	# avb_get <path in platform/external/avb> <sha256> <out>
 	[ "$(sha256sum "$3" 2>/dev/null | cut -d' ' -f1)" = "$2" ] && return

@@ -106,6 +106,31 @@ EDITS = [
     # 6.18's blk-crypto calls the standard key type RAW
     ("drivers/mmc/host/cqhci-crypto.c", "profile->key_types_supported = BLK_CRYPTO_KEY_TYPE_STANDARD;",
      "profile->key_types_supported = BLK_CRYPTO_KEY_TYPE_RAW;"),
+    # ColorOS 17.0.2.300 dtbo marks dsm_partition_2_mem (0x89300000) status = "disabled" so
+    # of_reserved_mem returns those 10.5 MB to Linux RAM; skip disabled memory-region nodes
+    # instead of calling qcom_scm_assign_mem() to lock live HLOS RAM away from Linux
+    ("drivers/remoteproc/qcom_q6v5_pas.c",
+     "\t\tif (!node) {\n"
+     "\t\t\tdev_err(adsp->dev, \"missing shareable memory-region %d\\n\", offset);\n"
+     "\t\t\treturn -EINVAL;\n"
+     "\t\t}\n\n"
+     "\t\tret = of_address_to_resource(node, 0, &r);\n",
+     "\t\tif (!node) {\n"
+     "\t\t\tdev_err(adsp->dev, \"missing shareable memory-region %d\\n\", offset);\n"
+     "\t\t\treturn -EINVAL;\n"
+     "\t\t}\n\n"
+     "\t\tif (!of_device_is_available(node)) {\n"
+     "\t\t\tof_node_put(node);\n"
+     "\t\t\tcontinue;\n"
+     "\t\t}\n\n"
+     "\t\tret = of_address_to_resource(node, 0, &r);\n"),
+    ("drivers/remoteproc/qcom_q6v5_pas.c",
+     "\tfor (offset = 0; offset < adsp->region_assign_count; ++offset) {\n"
+     "\t\tperm.vmid = QCOM_SCM_VMID_HLOS;\n",
+     "\tfor (offset = 0; offset < adsp->region_assign_count; ++offset) {\n"
+     "\t\tif (!adsp->region_assign_size[offset])\n"
+     "\t\t\tcontinue;\n"
+     "\t\tperm.vmid = QCOM_SCM_VMID_HLOS;\n"),
 ]
 
 # files the generic 6.18 API rules (scripts/vendor_fix618.py) are run on: SoC modules the stock

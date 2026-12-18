@@ -161,7 +161,25 @@ EDITS = [
     ("display-drivers/msm/dsi/dsi_panel.c",
      "int dsi_panel_set_lp1(struct dsi_panel *panel)\n{\n\tWRITE_ONCE(k618_panel_power_seq, k618_panel_power_seq + 1);\n",
      "int dsi_panel_set_lp1(struct dsi_panel *panel)\n{\n\tWRITE_ONCE(k618_panel_power_seq, k618_panel_power_seq + 1);\n"
-     "\tk618_aod_light = -1;\t/* op13: LP1's own commands set the AOD level */\n"),
+     "\tk618_aod_light = -1;\t/* op13: reset before LP1; set to AOD_HIGH below when sent */\n"),
+    ("display-drivers/msm/dsi/dsi_panel.c",
+     "\tif (panel->disp_op == MSM_DISP_OP_HWIO) {\n"
+     "\t\trc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_LP1, false);\n"
+     "\t\tif (rc)\n"
+     "\t\t\tDSI_ERR(\"[%s] failed to send DSI_CMD_SET_LP1 cmd, rc=%d\\n\",\n"
+     "\t\t\t\tpanel->name, rc);\n"
+     "\t}\n",
+     "\tif (panel->disp_op == MSM_DISP_OP_HWIO) {\n"
+     "\t\trc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_LP1, false);\n"
+     "\t\tif (rc)\n"
+     "\t\t\tDSI_ERR(\"[%s] failed to send DSI_CMD_SET_LP1 cmd, rc=%d\\n\",\n"
+     "\t\t\t\tpanel->name, rc);\n"
+     "\t\telse if (panel->cur_mode && panel->cur_mode->priv_info &&\n"
+     "\t\t\t panel->cur_mode->priv_info->cmd_sets[DSI_CMD_SET_K618_AOD_HIGH].count) {\n"
+     "\t\t\tif (!dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_K618_AOD_HIGH, false))\n"
+     "\t\t\t\tk618_aod_light = DSI_CMD_SET_K618_AOD_HIGH;\n"
+     "\t\t}\n"
+     "\t}\n"),
     # sun_perf_gpuconf has KGSL_USE_SHMEM: android_rvh_shmem_get_folio passes the folio order since
     # 6.12.18 -- in 6.18 too, not only up to 6.13
     ("graphics-kernel/kgsl_sharedmem.c",
