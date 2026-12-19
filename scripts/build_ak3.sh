@@ -10,8 +10,15 @@ cd "$ROOT"
 BOOT_FULL="$ROOT/out/boot/boot-full.img"
 KSU_KO="$ROOT/out/ksu-lkm/android17-6.18_kernelsu.ko"
 KSUD_BIN="$ROOT/tools/ksud-arm64"
-# Optional local KSU tuning module zip (never committed to git)
-TUNING_ZIP="${TUNING_ZIP:-}"
+# Default to the open-source 6.18 Kernel Add-on Module (no proprietary HMBird files);
+# can be overridden locally via TUNING_ZIP=... for private builds.
+OPEN_ADDON="$ROOT/out/6.18-Kernel-Addon-OpenSource-KSU.zip"
+if [ -z "${TUNING_ZIP:-}" ] && [ -x "$ROOT/scripts/build_addon.sh" ]; then
+	"$ROOT/scripts/build_addon.sh" > /dev/null
+	TUNING_ZIP="$OPEN_ADDON"
+else
+	TUNING_ZIP="${TUNING_ZIP:-}"
+fi
 [ -f "$BOOT_FULL" ] || { echo "build_ak3: missing $BOOT_FULL"; exit 1; }
 [ -d "$ROOT/tools/AnyKernel3" ] || { echo "build_ak3: missing tools/AnyKernel3"; exit 1; }
 
@@ -47,20 +54,28 @@ build_zip() {
 	if [ -n "$TUNING_ZIP" ] && [ -f "$TUNING_ZIP" ]; then
 		cp "$TUNING_ZIP" "$dir/k618_tuning.zip"
 		tuning_hook='
-### Install bundled 6.18 Kernel Tuning KSU module
+### Install bundled 6.18 Kernel Add-on Module (only when KernelSU / module dir exists)
 if [ -f "$AKHOME/k618_tuning.zip" ]; then
-	ui_print " ";
-	ui_print "Installing 6.18 Kernel Tuning module...";
-	rm -rf /data/adb/modules/op16_hmbird_plugin 2>/dev/null;
-	if [ -x /data/adb/ksud ] && /data/adb/ksud module install "$AKHOME/k618_tuning.zip"; then
-		ui_print "6.18 Kernel Tuning module installed via ksud!";
-	else
-		MODDIR=/data/adb/modules/k618_kernel_tuning;
+	if [ -x /data/adb/ksud ]; then
+		ui_print " ";
+		ui_print "Installing bundled 6.18 Kernel Add-on Module...";
+		rm -rf /data/adb/modules/op16_hmbird_plugin 2>/dev/null;
+		if /data/adb/ksud module install "$AKHOME/k618_tuning.zip"; then
+			ui_print "6.18 Kernel Add-on Module installed via ksud!";
+		else
+			ui_print "Warning: ksud module install returned non-zero";
+		fi;
+	elif [ -d /data/adb/modules ]; then
+		ui_print " ";
+		ui_print "Extracting bundled 6.18 Kernel Add-on Module...";
+		MODID=$(unzip -p "$AKHOME/k618_tuning.zip" module.prop 2>/dev/null | sed -n "s/^id=//p" | tr -d "\r\n");
+		[ -n "$MODID" ] || MODID=k618_kernel_addon;
+		MODDIR="/data/adb/modules/$MODID";
 		rm -rf "$MODDIR" && mkdir -p "$MODDIR";
 		unzip -oq "$AKHOME/k618_tuning.zip" -x "META-INF/*" -d "$MODDIR";
 		chmod 644 "$MODDIR/module.prop" "$MODDIR/sepolicy.rule" 2>/dev/null;
-		chmod 755 "$MODDIR/service.sh" 2>/dev/null;
-		ui_print "6.18 Kernel Tuning module extracted to $MODDIR!";
+		chmod 755 "$MODDIR/service.sh" "$MODDIR/bin/"* 2>/dev/null;
+		ui_print "6.18 Kernel Add-on Module extracted to $MODDIR!";
 	fi;
 fi;
 '

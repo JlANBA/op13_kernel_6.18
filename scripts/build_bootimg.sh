@@ -296,12 +296,16 @@ avb_footer() {	# avb_footer <image>
 	echo "build_bootimg: $(basename "$1"): AVB footer (boot, os_version $AVB_OSV, security_patch $AVB_SPL)"
 }
 relink "$B/initramfs-full.cpio" "$B/boot-full.img"
-relink "$B/initramfs.cpio" "$B/boot.img"
 avb_footer "$B/boot-full.img"
-avb_footer "$B/boot.img"
+if [ "${OP13_BUILD_SLIM_BOOT:-0}" = 1 ]; then
+	relink "$B/initramfs.cpio" "$B/boot.img"
+	avb_footer "$B/boot.img"
+else
+	cp "$B/boot-full.img" "$B/boot.img"
+fi
 # back to a kernel without the layer, so the next module build sees the configuration it expects
 "$C/scripts/config" --file "$O/.config" --set-str INITRAMFS_SOURCE "" --set-str CMDLINE "$GKI_CMDLINE"
 "${KMAKE[@]}" olddefconfig > /dev/null
 echo "build_bootimg: $REL, $(ls "$T"/rd/lib/modules/*.ko | wc -l) modules in the layer"
-ls -la "$B/boot.img" | awk '{print "build_bootimg: boot.img", $5, "bytes"}'
-sha256sum "$B/boot.img" | cut -c1-16
+ls -la "$B/boot-full.img" | awk '{print "build_bootimg: boot-full.img", $5, "bytes"}'
+sha256sum "$B/boot-full.img" | cut -c1-16

@@ -3,7 +3,7 @@
 # the in-tree modules installed (stripped) under out/gki-staging.
 set -e
 . "$(dirname "$0")/env.sh"
-bash "$ROOT/tools/prep_common.sh"
+[ "${OP13_SKIP_PREP:-0}" = 1 ] || bash "$ROOT/tools/prep_common.sh"
 bash "$ROOT/tools/config_gki.sh" "$C" "$O"
 start=$(date +%s)
 # KernelSU (scripts/build_ksu_lkm.sh, against this tree) includes SELinux's generated headers

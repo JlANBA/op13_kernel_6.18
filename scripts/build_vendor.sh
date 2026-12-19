@@ -34,6 +34,31 @@ OUTM=$ROOT/out/vendormods
 LOG=$ROOT/out/vendor-log
 ST=$ROOT/device/op13/stock
 [ -f "$S/Module.symvers" ] || { echo "build_vendor: build the SoC modules first"; exit 1; }
+# Fast-path: ./scripts/build_vendor.sh --only <mod1> [mod2...]
+# Re-applies oplus_fix.py to the existing staged tree and incrementally rebuilds only the named modules (~10s).
+if [ "${1:-}" = "--only" ]; then
+	shift
+	[ $# -gt 0 ] || { echo "usage: build_vendor.sh --only <module> [module...]"; exit 1; }
+	P=$W/op13; T=$P/tree; CONF=$W/soc-autoconf.h
+	[ -f "$P/plan.txt" ] && [ -f "$CONF" ] || { echo "build_vendor: --only requires an existing full out/vendor build first"; exit 1; }
+	python3 -I "$ROOT/scripts/oplus_fix.py" "$T/vendor/oplus"
+	python3 -I "$ROOT/scripts/oplus_fix.py" "$T/vendor/qcom"
+	for name in "$@"; do
+		line=$(grep "^${name}|" "$P/plan.txt" | head -n 1)
+		[ -n "$line" ] || { echo "build_vendor: --only: '$name' not found in $P/plan.txt"; exit 1; }
+		IFS="|" read -r _ pkg base _ <<< "$line"
+		MO=$P/obj/$name
+		cat $(find "$S" "$ROOT/out/display" "$ROOT/out/walt" "$ROOT/out/extra" "$ROOT/out/oplus" "$P/obj" "$W" -name "Module.symvers" 2>/dev/null | grep -v "/${name}/" | sort -u) | sort -u > "$W/merged.symvers"
+		echo "build_vendor: --only rebuilding $name (-j$J)..."
+		"${KMAKE[@]}" -j"$J" M="$T/$pkg" MO="$MO" OPMOD="$base" modules KBUILD_EXTRA_SYMBOLS="$W/merged.symvers" \
+			NOSTDINC_FLAGS="-nostdinc -I$P/inc -I$S/include -I$S/include/uapi -idirafter $W/inc8750 -idirafter $C -idirafter $S" \
+			KCFLAGS="-Wno-error -include $CONF" > "$LOG/only-$name.log" 2>&1 || { tail -n 30 "$LOG/only-$name.log"; rm -f "$W/merged.symvers"; exit 1; }
+		ko=$(find "$MO" -name "${name}.ko" | head -n 1)
+		[ -n "$ko" ] && cp -v "$ko" "$OUTM/${name}.ko"
+	done
+	rm -f "$W/merged.symvers"
+	exit 0
+fi
 rm -rf "$W" "$OUTM" "$LOG" && mkdir -p "$W" "$OUTM" "$LOG"
 # one make jobserver for the module builds that run side by side (fd 9, $J tokens): a module builds
 # with as many CPUs as are free -- with -j1 each, the big ones (Wi-Fi) compiled one file at a time

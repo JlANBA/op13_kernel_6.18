@@ -132,5 +132,25 @@ else
 	grep -E ': (fatal )?error: |^ERROR: modpost|WARNING: modpost: .*undefined' "$LOG/oplus_bsp_close_loop.log" | sed -E "s|$W/||" | sort -u | head -20 || true
 	rc=1
 fi
+# oplus_bsp_sched_ext: HMBird II (vendor_ext/oplus_bsp_sched_ext), in place of mods8750's stub
+if [ -d "$ROOT/vendor_ext/oplus_bsp_sched_ext" ]; then
+	HB=$W/oplus_bsp_sched_ext
+	rm -rf "$HB" && cp -r "$ROOT/vendor_ext/oplus_bsp_sched_ext" "$HB"
+	ln -sfn "$C/kernel" "$W/kernel"
+	python3 -I "$ROOT/scripts/vendor_fix618.py" "$HB"
+	sed -i '/^ccflags-y/,$d' "$HB/Kbuild"
+	echo "ccflags-y += -I\$(src) -I\$(src)/hmbird_II -I\$(src)/hmbird_CameraScene -I$CPU -I$CPU/sched/sched_assist -I$CPU/sched/frame_boost -I$W/walt -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 -DCONFIG_SCHED_WALT=1 $COPTS" >> "$HB/Kbuild"
+	if kmake "$HB" "$LOG/oplus_bsp_sched_ext.log" "$SYMS $W/walt/Module.symvers" && [ -f "$HB/oplus_bsp_sched_ext.ko" ]; then
+		rm -f "$ROOT/out/vendormods/oplus_bsp_sched_ext.ko"
+		sed -i '/^oplus_bsp_sched_ext$/d' "$ROOT/out/vendormods.list" 2> /dev/null || true
+		cp "$HB/oplus_bsp_sched_ext.ko" "$OUTM/"
+		echo oplus_bsp_sched_ext >> "$ROOT/out/waltmods.list"
+		echo "build_walt: oplus_bsp_sched_ext: built (HMBird II)"
+	else
+		echo "build_walt: oplus_bsp_sched_ext: FAILED (HMBird II)"
+		grep -E ': (fatal )?error: |^ERROR: modpost|WARNING: modpost: .*undefined' "$LOG/oplus_bsp_sched_ext.log" | sed -E "s|$W/||" | sort -u | head -40 || true
+		rc=1
+	fi
+fi
 echo "build_walt: $(ls "$OUTM" | tr '\n' ' ')"
 exit $rc

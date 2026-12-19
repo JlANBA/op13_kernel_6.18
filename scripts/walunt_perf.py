@@ -306,4 +306,31 @@ edit("lib/radix-tree.c",
      "\t\t\t&radix_tree_node_args,\n"
      "\t\t\tSLAB_PANIC | SLAB_RECLAIM_ACCOUNT);\n")
 
+# hot text on 2 MB PMD boundary (palazik 5a1c40b / walunt236 f622e2f)
+edit("include/asm-generic/vmlinux.lds.h",
+     "\t\tTEXT_UNLIKELY\t\t\t\t\t\t\\\n\t\t. = ALIGN(PAGE_SIZE);\t\t\t\t\t\\\n\t\tTEXT_HOT\t\t\t\t\t\t\\\n",
+     "\t\tTEXT_UNLIKELY\t\t\t\t\t\t\\\n\t\t. = ALIGN(SZ_2M);\t/* op13 perf: 2 MB, a PMD block (5a1c40b) */\t\\\n\t\tTEXT_HOT\t\t\t\t\t\t\\\n")
+
+# binder_debug mask test moved to call sites, binder_alloc_debug unlikely() (palazik 5a1c40b / walunt236 2959916)
+edit("drivers/android/binder.c",
+     "static __printf(2, 3) void binder_debug(int mask, const char *format, ...)\n{\n",
+     "static noinline __printf(2, 3) void __binder_debug(int mask, const char *format, ...)\n{\n")
+edit("drivers/android/binder.c",
+     "\t\tpr_info_ratelimited(\"%pV\", &vaf);\n\t\tva_end(args);\n\t}\n}\n",
+     "\t\tpr_info_ratelimited(\"%pV\", &vaf);\n\t\tva_end(args);\n\t}\n}\n\n"
+     "/* op13 perf: the mask test at the call sites, the message out of line (5a1c40b) */\n"
+     "#define binder_debug(mask, x...) \\\n"
+     "\tdo { \\\n"
+     "\t\tif (unlikely(binder_debug_mask & (mask))) \\\n"
+     "\t\t\t__binder_debug(mask, x); \\\n"
+     "\t} while (0)\n")
+edit("drivers/android/binder_alloc.c",
+     "\t\tif (binder_alloc_debug_mask & mask) \\\n",
+     "\t\tif (unlikely(binder_alloc_debug_mask & (mask))) \\\n")
+
+# ignore bootloader nohugevmalloc and stack_depot_disable=off (palazik 857e0a2 / walunt236)
+edit("mm/vmalloc.c",
+     "static int __init set_nohugevmalloc(char *str)\n{\n\tvmap_allow_huge = false;\n\treturn 0;\n}\n",
+     "static int __init set_nohugevmalloc(char *str)\n{\n\t/* op13 perf: keep huge vmalloc (857e0a2) */\n\treturn 0;\n}\n")
+
 print(f"common_fix: {len(changed)} changes" + (f" ({', '.join(changed)})" if changed else ""))

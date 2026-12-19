@@ -78,11 +78,29 @@ REPOS=(
 	"mmrm|mmrm-driver|MMRM_ROOT=%D|"
 	"dsp|dsp-kernel|DSP_ROOT=%D|"
 	"hfi_core|mm-drivers/hfi_core|MSM_HFI_CORE_ROOT=%P/|%M|"
-	"display|display-drivers|DISPLAY_ROOT=%D CONFIG_DRM_MSM=m|%M|-include %T/k618_oplus_stub.h"
+	"display|display-drivers|DISPLAY_ROOT=%D CONFIG_DRM_MSM=m|%M|%DISP_DEFS%"
 	"graphics|graphics-kernel|KGSL_PATH=%D $GPUVARS CONFIG_ARM_SMMU=y|%M %C/drivers/devfreq|-include %T/graphics-kernel/gki_sun_gpuconf.h -DCONFIG_ARM_SMMU=1"
 	# video: this release has no sun platform sources (driver/platform/sun) -- they are in the
 	# OnePlus 13's own 6.6 tree; left out until they are brought over (not needed to boot)
 )
+
+# Integrate OnePlus 13 native OPLUS_FEATURE_DISPLAY (SM8750) when vendor symvers exist
+FPGA_SYM=$ROOT/out/vendor/op13/obj/op13-mk-vendor_oplus_kernel_device_info_oplus_fpga_fpga_notify/Module.symvers
+TP_SYM=$ROOT/out/vendor/op13/obj/op13-mk-vendor_qcom_opensource_display-drivers_oplus_common_trackpoint/Module.symvers
+DISP_DEFS="-include %T/k618_oplus_stub.h"
+OPLUS_DISP_ON=0
+if [ "${OP13_OPLUS_DISPLAY:-1}" = 1 ] && [ -d "$ROOT/src/mods8750/vendor/qcom/opensource/display-drivers/oplus/SM8750" ] \
+	&& [ -f "$FPGA_SYM" ] && [ -f "$TP_SYM" ]; then
+	OPLUS_DISP_ON=1
+	mkdir -p "$TP/display-drivers/oplus/SM8750" "$TP/display-drivers/oplus/common"
+	rsync -a "$ROOT/src/mods8750/vendor/qcom/opensource/display-drivers/oplus/SM8750/" "$TP/display-drivers/oplus/SM8750/"
+	rsync -a "$ROOT/src/mods8750/vendor/qcom/opensource/display-drivers/oplus/common/" "$TP/display-drivers/oplus/common/"
+	python3 -I "$ROOT/scripts/tp_oplus_display.py" "$TP/display-drivers"
+	python3 -I "$REF/k618_fix618.py" "$TP/display-drivers/oplus" | grep -v 'k618_fix618: 0 files changed' | sed "s|^|oplus-display: |" || true
+	python3 -I "$ROOT/scripts/vendor_fix618.py" "$TP/display-drivers/oplus"
+	DISP_DEFS=""
+	MMINC="$MMINC %T/synx-kernel/msm/synx $ROOT/out/vendor/op13/inc"
+fi
 
 # The vendor configuration as the techpacks see it (env.sh)
 TPCONF=$ROOT/out/tp-autoconf.h
@@ -90,10 +108,22 @@ soc_autoconf "$TPCONF" techpacks
 
 SYMS=$S/Module.symvers
 addsym() { case " $SYMS " in *" $1 "*) ;; *) SYMS="$SYMS $1";; esac; }
-rm -f "$LOG"/*.symvers "$OUTM"/*.ko
+if [ "$OPLUS_DISP_ON" = 1 ]; then
+	addsym "$FPGA_SYM"
+	addsym "$TP_SYM"
+	for sf in "$ROOT"/out/vendor/op13/obj/*fpga*/Module.symvers "$ROOT"/out/oplus/*/Module.symvers "$ROOT"/out/extra/*/Module.symvers; do
+		[ -f "$sf" ] && addsym "$sf"
+	done
+fi
+if [ $# -eq 0 ]; then
+	rm -f "$LOG"/*.symvers "$OUTM"/*.ko
+else
+	for sf in "$LOG"/*.symvers; do [ -f "$sf" ] && addsym "$sf"; done
+fi
 ok=0; bad=0; failed=
 for entry in "${REPOS[@]}"; do
 	IFS='|' read -r name dir vars incs defs <<< "$entry"
+	defs=${defs//%DISP_DEFS%/$DISP_DEFS}
 	if [ $# -gt 0 ]; then
 		case " $* " in *" $name "*) ;; *) continue;; esac
 	fi
