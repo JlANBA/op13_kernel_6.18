@@ -1,10 +1,11 @@
 #!/system/bin/sh
-# 6.18 Kernel Add-on Module (Open-Source Edition)
-# Basic configuration and VM/memcomp optimization for Linux 6.18 on OnePlus 13.
-# Credits: palazik, walunt236, nakixii.
+# 6.18 Kernel Add-on Module v3.0
+# Unified service launcher: VM/memcomp tuning + HMBird II (private edition) + cvchg + uvctl + SVOOC/PLC guard.
+# Credits: palazik, walunt236, nakixii, aapplle.
 
 MODDIR="${0%/*}"
 PROP="$MODDIR/module.prop"
+CTL="$MODDIR/bin/k618_ctl.sh"
 
 is_zh() {
 	local loc
@@ -22,41 +23,24 @@ set_status() {
 	[ -f "$PROP" ] || return
 	if is_zh; then
 		sed -i "s/^name=.*/name=6.18内核附加模块/" "$PROP"
-		sed -i "s|^description=.*|description=[${zh_tag}] 为6.18提供基础配置和优化。鸣谢：palazik、walunt236、nakixii。|" "$PROP"
+		sed -i "s|^description=.*|description=[${zh_tag}] 为6.18提供基础配置、快充/解容与WebUI面板。鸣谢：palazik、walunt236、nakixii、aapplle。|" "$PROP"
 	else
 		sed -i "s/^name=.*/name=6.18 Kernel Add-on Module/" "$PROP"
-		sed -i "s|^description=.*|description=[${en_tag}] Basic configuration and optimization for 6.18 kernel. Credits: palazik, walunt236, nakixii.|" "$PROP"
+		sed -i "s|^description=.*|description=[${en_tag}] Basic config, charging/battery unlock & WebUI for 6.18. Credits: palazik, walunt236, nakixii, aapplle.|" "$PROP"
 	fi
 }
 
-w() {
-	[ -w "$1" ] && printf '%s' "$2" > "$1" 2>/dev/null
-}
+chmod 0755 "$CTL" 2>/dev/null
 
-apply_tuning() {
-	local ok=0
-	if [ -d /sys/kernel/mm/memcomp ]; then
-		w /sys/kernel/mm/memcomp/kswapd_swappiness 80 && ok=1
-		w /sys/kernel/mm/memcomp/direct_swappiness 40
-		w /sys/kernel/mm/memcomp/max_comp_pct 55
-		w /sys/kernel/mm/memcomp/recomp 0
-		w /sys/kernel/mm/memcomp/recomp_dict 0
-		w /sys/kernel/mm/memcomp/dedup 0
-	else
-		w /proc/sys/vm/swappiness 80 && ok=1
-		w /proc/sys/vm/page-cluster 0
-	fi
-
-	w /proc/sys/vm/watermark_scale_factor 50 && ok=1
-	w /proc/sys/vm/vfs_cache_pressure 60
-	w /proc/sys/vm/dirty_ratio 20
-	w /proc/sys/vm/dirty_background_ratio 5
-	w /proc/sys/vm/dirty_expire_centisecs 1500
-	w /proc/sys/vm/dirty_writeback_centisecs 500
-	w /proc/sys/vm/compaction_proactiveness 0
-
-	return $((1 - ok))
-}
+# Start private HMBird II tuner if bundled
+HAS_PRIVATE=0
+TUNER_PID=""
+if [ -x "$MODDIR/bin/k618_tuner" ]; then
+	HAS_PRIVATE=1
+	chmod 0755 "$MODDIR/bin/k618_tuner" 2>/dev/null
+	"$MODDIR/bin/k618_tuner" >/dev/null 2>&1 &
+	TUNER_PID=$!
+fi
 
 while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ]; do
 	sleep 2
@@ -65,12 +49,47 @@ done
 KVER="$(uname -r 2>/dev/null)"
 case "$KVER" in
 	6.18.*)
-		if apply_tuning; then
-			sleep 15
-			apply_tuning
-			set_status "运行正常" "Running"
+		# 1. Apply VM & memcomp tuning (saved user config or recommended defaults)
+		"$CTL" apply_tuning >/dev/null 2>&1 || true
+
+		# 2. Launch cvchg constant-voltage & thermal controller (UFCS/PPS)
+		if [ -x "$MODDIR/cvchg/bin/cvchg" ]; then
+			MODDIR="$MODDIR/cvchg" "$MODDIR/cvchg/bin/cvchg" service-daemon >/dev/null 2>&1 || true
+		fi
+
+		# 3. Apply uvctl battery unlock service (runs once & exits; safe no-op if disabled)
+		if [ -x "$MODDIR/uvctl/bin/uvctl" ]; then
+			MODDIR="$MODDIR/uvctl" "$MODDIR/uvctl/bin/uvctl" service >/dev/null 2>&1 &
+		fi
+
+		# 4. Launch SVOOC / PLC background thermal guard
+		"$CTL" svooc_daemon >/dev/null 2>&1 &
+
+		# 5. Re-apply VM tuning after late init settles + verify HMBird II if private edition
+		if [ "$HAS_PRIVATE" -eq 1 ]; then
+			if kill -0 "$TUNER_PID" 2>/dev/null; then
+				HB_OK=0
+				for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+					HB_OUT="$(/system/bin/service check vendor.oplus.hardware.hummingbird.IOplusHmbirdService/default 2>/dev/null)"
+					if echo "$HB_OUT" | grep -q "found" && ! echo "$HB_OUT" | grep -q "not found"; then
+						HB_OK=1
+						break
+					fi
+					sleep 3
+				done
+				"$CTL" apply_tuning >/dev/null 2>&1 || true
+				if [ "$HB_OK" -eq 1 ]; then
+					set_status "运行正常" "Running"
+				else
+					set_status "部分正常：基础优化与WebUI已生效，HMBird未加载(请检查元模块)" "Partial: tuning & WebUI active, HMBird not loaded (check metamodule)"
+				fi
+			else
+				set_status "运行异常：守护进程未启动" "Error: tuner daemon not running"
+			fi
 		else
-			set_status "运行异常：参数写入失败" "Error: failed to apply sysctl"
+			sleep 15
+			"$CTL" apply_tuning >/dev/null 2>&1 || true
+			set_status "运行正常" "Running"
 		fi
 		;;
 	*)

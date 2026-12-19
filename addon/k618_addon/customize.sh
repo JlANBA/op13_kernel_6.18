@@ -1,5 +1,4 @@
 #!/system/bin/sh
-# 6.18 Kernel Add-on Module (Open-Source Edition) installer
 
 is_zh() {
 	local loc
@@ -11,65 +10,91 @@ is_zh() {
 	esac
 }
 
-update_prop_locale() {
-	local prop="$MODPATH/module.prop"
-	if is_zh; then
-		sed -i 's/^name=.*/name=6.18内核附加模块/' "$prop"
-		sed -i 's/^description=.*/description=[待重启生效] 为6.18提供基础配置和优化。鸣谢：palazik、walunt236、nakixii。/' "$prop"
-	else
-		sed -i 's/^name=.*/name=6.18 Kernel Add-on Module/' "$prop"
-		sed -i 's/^description=.*/description=[Reboot required] Basic configuration and optimization for 6.18 kernel. Credits: palazik, walunt236, nakixii./' "$prop"
-	fi
-}
-
-check_metamodule() {
-	local meta_link="/data/adb/metamodule"
-	local meta_ok=0
-	if [ -d "$meta_link" ] || [ -L "$meta_link" ]; then
-		local real_meta
-		real_meta="$(readlink -f "$meta_link" 2>/dev/null)"
-		if [ -n "$real_meta" ] && [ -d "$real_meta" ] && [ ! -f "$real_meta/disable" ] && [ ! -f "$real_meta/remove" ]; then
-			meta_ok=1
+has_metamodule() {
+	local d
+	[ -d /data/adb/metamodule ] && return 0
+	for d in /data/adb/modules/*; do
+		[ -f "$d/module.prop" ] || continue
+		[ -f "$d/disable" ] && continue
+		[ -f "$d/remove" ] && continue
+		if grep -qiE 'metamodule|meta-overlayfs|magic_mount|nomount|mountify' "$d/module.prop" 2>/dev/null; then
+			return 0
 		fi
-	fi
-
-	if [ "$meta_ok" -eq 0 ]; then
-		if is_zh; then
-			ui_print "=============================================="
-			ui_print "[提示] 未检测到已启用的 KernelSU 元模块 (metamodule)！"
-			ui_print "本开源版纯内核参数优化不受影响，但如需挂载系统文件"
-			ui_print "的模块功能，建议先安装 meta-overlayfs 或 magic_mount。"
-			ui_print "=============================================="
-		else
-			ui_print "=============================================="
-			ui_print "[Notice] No active KernelSU metamodule detected!"
-			ui_print "Pure kernel tuning still works, but installing"
-			ui_print "meta-overlayfs or magic_mount is recommended."
-			ui_print "=============================================="
-		fi
-	else
-		local meta_name
-		meta_name="$(basename "$(readlink -f "$meta_link" 2>/dev/null)")"
-		if is_zh; then
-			ui_print "- 已检测到元模块：$meta_name"
-		else
-			ui_print "- Detected metamodule: $meta_name"
-		fi
-	fi
+	done
+	return 1
 }
 
 if is_zh; then
-	ui_print "- 正在安装 6.18内核附加模块 (开源版)..."
+	ui_print "****************************************"
+	ui_print "  6.18内核附加模块 v3.0"
+	ui_print "  基础调优 + 恒压快充 + 电池解容 + WebUI"
+	ui_print "  鸣谢：palazik、walunt236、nakixii、aapplle"
+	ui_print "****************************************"
+	sed -i "s/^name=.*/name=6.18内核附加模块/" "$MODPATH/module.prop"
+	sed -i "s|^description=.*|description=[等待重启] 为6.18提供基础配置、快充/解容与WebUI面板。鸣谢：palazik、walunt236、nakixii、aapplle。|" "$MODPATH/module.prop"
 else
-	ui_print "- Installing 6.18 Kernel Add-on Module (Open-Source)..."
+	ui_print "****************************************"
+	ui_print "  6.18 Kernel Add-on Module v3.0"
+	ui_print "  Tuning + CV Charging + Battery Unlock + WebUI"
+	ui_print "  Credits: palazik, walunt236, nakixii, aapplle"
+	ui_print "****************************************"
+	sed -i "s/^name=.*/name=6.18 Kernel Add-on Module/" "$MODPATH/module.prop"
+	sed -i "s|^description=.*|description=[Reboot required] Basic config, charging/battery unlock & WebUI for 6.18. Credits: palazik, walunt236, nakixii, aapplle.|" "$MODPATH/module.prop"
 fi
 
-check_metamodule
-update_prop_locale
+# Detect KernelSU metamodule
+if [ -n "$KSU" ] || [ -d /data/adb/ksu ]; then
+	if ! has_metamodule; then
+		if is_zh; then
+			ui_print "! 提示：未检测到已启用的 KernelSU 元模块（如 meta-overlayfs / nomount）。"
+			ui_print "! 建议安装元模块以确保完整挂载支持。"
+		else
+			ui_print "! Note: No enabled KernelSU metamodule detected (e.g. meta-overlayfs / nomount)."
+			ui_print "! Installing a metamodule is recommended for full mount support."
+		fi
+	fi
+fi
+
+# Preserve user configurations and logs across upgrades
+OLD_MOD="/data/adb/modules/k618_kernel_tuning"
+if [ -d "$OLD_MOD" ]; then
+	for f in k618_tuning.conf k618_svooc.conf; do
+		[ -f "$OLD_MOD/$f" ] && cp -af "$OLD_MOD/$f" "$MODPATH/$f"
+	done
+	[ -f "$OLD_MOD/cvchg/cvchg.conf" ] && cp -af "$OLD_MOD/cvchg/cvchg.conf" "$MODPATH/cvchg/cvchg.conf"
+	[ -d "$OLD_MOD/cvchg/logs" ] && cp -af "$OLD_MOD/cvchg/logs" "$MODPATH/cvchg/logs"
+	[ -f "$OLD_MOD/uvctl/uvctl.conf" ] && cp -af "$OLD_MOD/uvctl/uvctl.conf" "$MODPATH/uvctl/uvctl.conf"
+	[ -f "$OLD_MOD/uvctl/state.conf" ] && cp -af "$OLD_MOD/uvctl/state.conf" "$MODPATH/uvctl/state.conf"
+	[ -d "$OLD_MOD/uvctl/logs" ] && cp -af "$OLD_MOD/uvctl/logs" "$MODPATH/uvctl/logs"
+fi
+
+# Permissions
+set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/service.sh" 0 0 0755
+set_perm "$MODPATH/post-fs-data.sh" 0 0 0755
+set_perm "$MODPATH/uninstall.sh" 0 0 0755
+[ -f "$MODPATH/bin/k618_ctl.sh" ] && set_perm "$MODPATH/bin/k618_ctl.sh" 0 0 0755
+[ -f "$MODPATH/bin/k618_tuner" ] && set_perm "$MODPATH/bin/k618_tuner" 0 0 0755
+[ -f "$MODPATH/cvchg/bin/cvchg" ] && set_perm "$MODPATH/cvchg/bin/cvchg" 0 0 0755
+[ -f "$MODPATH/uvctl/bin/uvctl" ] && set_perm "$MODPATH/uvctl/bin/uvctl" 0 0 0755
+
+# Private HMBird II SELinux labels (only when bundled in local personal edition)
+if [ -f "$MODPATH/system/system_ext/lib64/libhmbirdm.so" ]; then
+	set_perm "$MODPATH/system/system_ext/lib64/libhmbirdm.so" 0 0 0644 u:object_r:system_lib_file:s0
+fi
+for xml in "$MODPATH/my_product/etc/sys_hummingbird_scene_config.xml" \
+           "$MODPATH/my_product/etc/sys_hummingbird_scene_config_23821.xml" \
+           "$MODPATH/my_product/etc/sys_hummingbird_scene_config_23893.xml"; do
+	[ -f "$xml" ] && set_perm "$xml" 0 0 0644 u:object_r:system_file:s0
+done
+
+# Initialize default cvchg.conf if missing
+if [ -x "$MODPATH/cvchg/bin/cvchg" ] && [ ! -f "$MODPATH/cvchg/cvchg.conf" ]; then
+	MODDIR="$MODPATH/cvchg" "$MODPATH/cvchg/bin/cvchg" init-conf >/dev/null 2>&1 || true
+fi
 
 if is_zh; then
-	ui_print "- 安装完成，重启后生效。"
+	ui_print "- 安装完成，请重启手机生效（重启后可在 KernelSU 中打开 WebUI）。"
 else
-	ui_print "- Installation complete. Reboot to take effect."
+	ui_print "- Installation complete. Reboot to apply, then open WebUI in KernelSU."
 fi

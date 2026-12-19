@@ -1,6 +1,6 @@
-id=k618_kernel_addon
+id=k618_kernel_tuning
 name=6.18内核附加模块
-version=v2.0
-versionCode=200
-author=Shaosu
-description=为6.18提供基础配置和优化。鸣谢：palazik、walunt236、nakixii。
+version=v3.0
+versionCode=300
+author=JlANBA
+description=为6.18提供基础配置、恒压快充、电池解容与WebUI控制面板。鸣谢：palazik、walunt236、nakixii、aapplle。

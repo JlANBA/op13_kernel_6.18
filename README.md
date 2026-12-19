@@ -154,6 +154,9 @@ Each CI run produces three images in its artifacts. Only `boot-full` is released
 - **[tiann/KernelSU](https://github.com/tiann/KernelSU)** — official out-of-tree KernelSU LKM (`android17-6.18_kernelsu.ko`).
 - **[walunt236/op13_kernel_6.18](https://github.com/walunt236/op13_kernel_6.18)** — 6.18 performance tuning (`memcomp`, Oryon BBML2, SLUB sheaves, 2 MB `.text.hot`, `binder_debug`, `oplus_btuart_ux` fix, and MM/ARM64 backports).
 - **[nakixii/memcomp](https://github.com/nakixii/memcomp)** — in-memory compressed page backend (`CONFIG_MEMCOMP`).
+- **[aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg)** — open-source GPL-2.0 multi-protocol constant-voltage & thermal charging controller (`cvchg` / `cvchg.ko`) integrated into the 6.18 Kernel Add-on Module.
+- **[aapplle/op13-battery-unlock](https://github.com/aapplle/op13-battery-unlock)** — open-source GPL-2.0 silicon-carbon battery shutdown-voltage & DDRC unlock controller (`uvctl` / `uvctl.ko`) and ColorOS COUI WebUI styling reference.
+- **[ItosEO/COUI-Kit](https://github.com/ItosEO/COUI-Kit)** — ColorOS COUI day/night semantic color palette reference for the Add-on WebUI.
 - **Qualcomm** — the SoC and techpack drivers.
 - **Google** — [Android Common Kernel](https://android.googlesource.com/kernel/common), [clang](https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86) and [mkbootimg](https://android.googlesource.com/platform/system/tools/mkbootimg).
 - **[JlANBA/op13_kernel_6.18](https://github.com/JlANBA/op13_kernel_6.18)** — the fix that makes `boot-full.img` flashable: a zstd-compressed driver layer that fits the 96 MB boot partition, and GKI's own kernel command line kept.
