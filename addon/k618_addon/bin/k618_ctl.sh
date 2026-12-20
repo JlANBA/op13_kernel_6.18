@@ -456,7 +456,7 @@ cmd_overview() {
 
 	if [ -x "$MODDIR/bin/k618_tuner" ]; then
 		hb_mode="private"
-		if [ -d /proc/sys/hmbird_II ] && pgrep -x k618_tuner >/dev/null 2>&1 && pgrep -x oplusHmbirdBpfManager >/dev/null 2>&1; then
+		if [ -d /proc/sys/hmbird_II ] && pgrep -x k618_tuner >/dev/null 2>&1 && pgrep -f /system_ext/bin/oplusHmbirdBpfManager >/dev/null 2>&1; then
 			hb_ok=1
 		fi
 	fi
