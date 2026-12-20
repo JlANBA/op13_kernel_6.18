@@ -78,6 +78,11 @@ set_perm "$MODPATH/uninstall.sh" 0 0 0755
 [ -f "$MODPATH/cvchg/bin/cvchg" ] && set_perm "$MODPATH/cvchg/bin/cvchg" 0 0 0755
 [ -f "$MODPATH/uvctl/bin/uvctl" ] && set_perm "$MODPATH/uvctl/bin/uvctl" 0 0 0755
 
+# Ensure guard scripts and modprobe wrapper are executable
+for f in "$MODPATH/bin/"*.sh "$MODPATH/system/vendor/bin/modprobe"; do
+	[ -f "$f" ] && set_perm "$f" 0 0 0755 u:object_r:vendor_file:s0
+done
+
 # Private HMBird II SELinux labels (only when bundled in local personal edition)
 if [ -f "$MODPATH/system/system_ext/lib64/libhmbirdm.so" ]; then
 	set_perm "$MODPATH/system/system_ext/lib64/libhmbirdm.so" 0 0 0644 u:object_r:system_lib_file:s0

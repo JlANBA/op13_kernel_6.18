@@ -6,9 +6,25 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 MODDIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 TUNING_CONF="$MODDIR/k618_tuning.conf"
 SVOOC_CONF="$MODDIR/k618_svooc.conf"
+THERMAL_CONF="$MODDIR/k618_thermal.conf"
+DATA_DIR="$MODDIR/data"
+SESS_DIR="$DATA_DIR/sessions"
+LOG_DIR="$DATA_DIR/logs"
+LOG_FILE="$LOG_DIR/k618.log"
 CVCHG_DIR="$MODDIR/cvchg"
 UVCTL_DIR="$MODDIR/uvctl"
 SVOOC_PIDFILE="$MODDIR/.svooc_daemon.pid"
+
+klog() {
+	mkdir -p "$LOG_DIR" 2>/dev/null
+	printf '[%s] %s\n' "$(date '+%m-%d %H:%M:%S' 2>/dev/null)" "$*" >> "$LOG_FILE" 2>/dev/null
+	# Keep log under ~160KB
+	local sz
+	sz="$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)"
+	if [ "${sz:-0}" -gt 163840 ]; then
+		tail -n 400 "$LOG_FILE" > "$LOG_FILE.tmp" 2>/dev/null && mv -f "$LOG_FILE.tmp" "$LOG_FILE" 2>/dev/null
+	fi
+}
 
 wr() {
 	[ -w "$1" ] && printf '%s' "$2" > "$1" 2>/dev/null
@@ -322,6 +338,48 @@ cmd_svooc_reset() {
 	cmd_svooc_get
 }
 
+record_charge_sample() {
+	local sess_file="$1"
+	local now soc vbat_uv ibat_ua batt_temp proto vbat_mv ibat_ma cell_mult abs_ma p_w10
+	now="$(date +%s 2>/dev/null || echo 0)"
+	soc="$(rd /sys/class/power_supply/battery/capacity)"
+	vbat_uv="$(rd /sys/class/power_supply/battery/voltage_now)"
+	ibat_ua="$(rd /sys/class/power_supply/battery/current_now)"
+	batt_temp="$(rd /sys/class/power_supply/battery/temp)"
+	proto="$(rd /sys/class/oplus_chg/common/protocol_type)"
+	[ -z "$soc" ] && soc=0
+	[ -z "$vbat_uv" ] && vbat_uv=0
+	[ -z "$ibat_ua" ] && ibat_ua=0
+	[ -z "$batt_temp" ] && batt_temp=0
+	[ -z "$proto" ] && proto=0
+
+	vbat_mv="$vbat_uv"
+	[ "$vbat_mv" -gt 20000 ] && vbat_mv=$((vbat_mv / 1000))
+	ibat_ma="$ibat_ua"
+	if [ "$ibat_ma" -gt 25000 ] || [ "$ibat_ma" -lt -25000 ]; then
+		ibat_ma=$((ibat_ma / 1000))
+	fi
+	cell_mult=2
+	[ "$vbat_mv" -gt 6000 ] && cell_mult=1
+	# On OP13, negative current_now = net charging into battery; positive = net discharging.
+	# Only count actual net charging power into the charge curve (discharging clamps to 0.0W).
+	if [ "$ibat_ma" -lt 0 ]; then
+		abs_ma=$(( -ibat_ma ))
+		p_w10=$(( (vbat_mv * abs_ma * cell_mult) / 100000 ))
+	else
+		p_w10=0
+	fi
+	printf '%s,%s,%s,%s,%s,%s,%s\n' "$now" "$soc" "$p_w10" "$vbat_mv" "$ibat_ma" "$batt_temp" "$proto" >> "$sess_file" 2>/dev/null
+}
+
+prune_old_sessions() {
+	local cnt=0 f
+	for f in $(ls -1t "$SESS_DIR"/*.csv 2>/dev/null); do
+		cnt=$((cnt + 1))
+		[ "$cnt" -gt 30 ] && rm -f "$f" 2>/dev/null
+	done
+}
+
 cmd_svooc_daemon() {
 	if [ -f "$SVOOC_PIDFILE" ]; then
 		local oldpid
@@ -331,10 +389,42 @@ cmd_svooc_daemon() {
 		fi
 	fi
 	echo $$ > "$SVOOC_PIDFILE"
+	mkdir -p "$SESS_DIR" "$LOG_DIR" 2>/dev/null
+	klog "daemon started (pid=$$)"
+	local cur_sess="" last_rec=0 now
 	while true; do
 		load_svooc_conf
+		load_thermal_conf
+		if [ "$THERMAL_ENABLE" = "1" ]; then
+			local bt_chk
+			bt_chk="$(rd /sys/class/power_supply/battery/temp)"
+			if [ -n "$bt_chk" ] && [ "$bt_chk" -ge 480 ]; then
+				apply_thermal_zones off
+				klog "safety: battery ${bt_chk} >= 48.0C, reverted thermal relax"
+			fi
+		fi
 		local online
 		online="$(rd /sys/class/power_supply/usb/online)"
+		now="$(date +%s 2>/dev/null || echo 0)"
+		if [ "$online" = "1" ]; then
+			if [ -z "$cur_sess" ]; then
+				cur_sess="$SESS_DIR/$(date '+%Y%m%d_%H%M%S' 2>/dev/null).csv"
+				printf '%s' "$(basename "$cur_sess" .csv)" > "$DATA_DIR/.active_session" 2>/dev/null
+				record_charge_sample "$cur_sess"
+				last_rec="$now"
+				prune_old_sessions
+				klog "charge session started: $(basename "$cur_sess")"
+			elif [ $((now - last_rec)) -ge 10 ]; then
+				record_charge_sample "$cur_sess"
+				last_rec="$now"
+			fi
+		else
+			if [ -n "$cur_sess" ]; then
+				klog "charge session ended: $(basename "$cur_sess")"
+				cur_sess=""
+				rm -f "$DATA_DIR/.active_session" 2>/dev/null
+			fi
+		fi
 		if [ "$online" = "1" ] || [ "$PLC_BYPASS" = "1" ] || [ "$VOOC_DISABLE" = "1" ] || [ "$CHG_UP_LIMIT" -gt 0 ]; then
 			apply_svooc_once
 			sleep 3
@@ -499,6 +589,335 @@ EOF
 		"$cvchg_running" "$cvchg_ko" "$uvctl_ko"
 }
 
+# ---- Thermal Relax (Safe Extreme-GT-style thermal easing, never masks usb-therm or batt-therm) ----
+load_thermal_defaults() {
+	THERMAL_ENABLE=0
+	THERMAL_DISABLE_HORAE=1
+	THERMAL_GAUGE_FAST=1
+	THERMAL_SHELL_MC=33000
+	THERMAL_BOARD_MC=29500
+}
+
+load_thermal_conf() {
+	load_thermal_defaults
+	[ -f "$THERMAL_CONF" ] && . "$THERMAL_CONF" 2>/dev/null
+}
+
+save_thermal_conf() {
+	cat > "$THERMAL_CONF" <<EOF
+THERMAL_ENABLE=$THERMAL_ENABLE
+THERMAL_DISABLE_HORAE=$THERMAL_DISABLE_HORAE
+THERMAL_GAUGE_FAST=$THERMAL_GAUGE_FAST
+THERMAL_SHELL_MC=$THERMAL_SHELL_MC
+THERMAL_BOARD_MC=$THERMAL_BOARD_MC
+EOF
+}
+
+apply_thermal_zones() {
+	local mode="$1" tz t val
+	for tz in /sys/class/thermal/thermal_zone*; do
+		[ -r "$tz/type" ] && [ -w "$tz/emul_temp" ] || continue
+		t="$(cat "$tz/type" 2>/dev/null)"
+		case "$t" in
+			# SAFETY: Never mask usb-therm or batt-therm to preserve port & battery hardware protection
+			pm8550_gpio03_usr|pm8550vs_g_tz|pm8550b_tz|pm8550vs_c_tz|pa-therm2-sys3|rear-tof-therm|cam-flash-therm|wlan-therm|xo-therm|oplus_thermal_ipa|board_temp|ap_ntc|ltepa_ntc|nrpa_ntc|wcn_temp)
+				if [ "$mode" = "on" ]; then
+					wr "$tz/emul_temp" "$THERMAL_BOARD_MC"
+				else
+					wr "$tz/emul_temp" 0
+				fi
+				;;
+			shell*)
+				if [ "$mode" = "on" ]; then
+					wr "$tz/emul_temp" "$THERMAL_SHELL_MC"
+				else
+					wr "$tz/emul_temp" 0
+				fi
+				;;
+		esac
+	done
+	if [ -w /proc/shell-temp ]; then
+		local i
+		for i in 0 1 2 3 4 5 6 7 8 9; do
+			if [ "$mode" = "on" ]; then
+				printf '%d %d\n' "$i" "$THERMAL_BOARD_MC" > /proc/shell-temp 2>/dev/null || true
+			else
+				printf '%d 0\n' "$i" > /proc/shell-temp 2>/dev/null || true
+			fi
+		done
+	fi
+}
+
+cmd_thermal_apply() {
+	load_thermal_conf
+	local batt_temp
+	batt_temp="$(rd /sys/class/power_supply/battery/temp)"
+	[ -z "$batt_temp" ] && batt_temp=250
+
+	if [ "$THERMAL_ENABLE" = "1" ] && [ "$batt_temp" -lt 480 ]; then
+		apply_thermal_zones on
+		if [ "$THERMAL_DISABLE_HORAE" = "1" ]; then
+			setprop persist.sys.horae.enable 0 2>/dev/null || true
+		else
+			setprop persist.sys.horae.enable 1 2>/dev/null || true
+		fi
+		if [ "$THERMAL_GAUGE_FAST" = "1" ] && [ -d /proc/oplus-votable/GAUGE_UPDATE ]; then
+			wr /proc/oplus-votable/GAUGE_UPDATE/force_val 1000
+			wr /proc/oplus-votable/GAUGE_UPDATE/force_active 1
+		elif [ -d /proc/oplus-votable/GAUGE_UPDATE ]; then
+			wr /proc/oplus-votable/GAUGE_UPDATE/force_active 0
+		fi
+	else
+		apply_thermal_zones off
+		[ "$THERMAL_ENABLE" != "1" ] && setprop persist.sys.horae.enable 1 2>/dev/null || true
+		[ -d /proc/oplus-votable/GAUGE_UPDATE ] && wr /proc/oplus-votable/GAUGE_UPDATE/force_active 0
+	fi
+}
+
+cmd_thermal_get() {
+	load_thermal_conf
+	printf '{"ok":true,"enabled":%d,"disable_horae":%d,"gauge_fast":%d,"shell_mc":%d,"board_mc":%d}\n' \
+		"$THERMAL_ENABLE" "$THERMAL_DISABLE_HORAE" "$THERMAL_GAUGE_FAST" "$THERMAL_SHELL_MC" "$THERMAL_BOARD_MC"
+}
+
+cmd_thermal_set() {
+	load_thermal_conf
+	local arg k v
+	for arg in "$@"; do
+		k="${arg%%=*}"
+		v="${arg#*=}"
+		case "$v" in ''|*[!0-9]*) continue ;; esac
+		case "$k" in
+			enabled) [ "$v" -le 1 ] && THERMAL_ENABLE="$v" ;;
+			disable_horae) [ "$v" -le 1 ] && THERMAL_DISABLE_HORAE="$v" ;;
+			gauge_fast) [ "$v" -le 1 ] && THERMAL_GAUGE_FAST="$v" ;;
+			shell_mc) [ "$v" -ge 25000 ] && [ "$v" -le 42000 ] && THERMAL_SHELL_MC="$v" ;;
+			board_mc) [ "$v" -ge 25000 ] && [ "$v" -le 42000 ] && THERMAL_BOARD_MC="$v" ;;
+		esac
+	done
+	save_thermal_conf
+	cmd_thermal_apply
+	cmd_thermal_get
+}
+
+cmd_thermal_reset() {
+	load_thermal_defaults
+	save_thermal_conf
+	cmd_thermal_apply
+	cmd_thermal_get
+}
+
+# ---- Charge Session History & Logs API ----
+cmd_chg_sessions() {
+	mkdir -p "$SESS_DIR" 2>/dev/null
+	local active_id=""
+	[ -r "$DATA_DIR/.active_session" ] && active_id="$(cat "$DATA_DIR/.active_session" 2>/dev/null | tr -d '\r\n')"
+	printf '{"ok":true,"active_id":"%s","sessions":[' "$(json_esc "$active_id")"
+	local first=1 f id stats
+	for f in $(ls -1t "$SESS_DIR"/*.csv 2>/dev/null); do
+		[ -s "$f" ] || continue
+		id="$(basename "$f" .csv)"
+		stats="$(awk -F',' '
+			NF>=6 {
+				if (n==0) { t0=$1; s0=$2 }
+				t1=$1; s1=$2; p=$3+0
+				if (p > maxp) maxp=p
+				sump += p; n++
+			}
+			END {
+				if (n==0) exit 1
+				printf "%d,%d,%d,%d,%d,%d,%d", t0, t1, s0, s1, maxp, int(sump/n), n
+			}
+		' "$f" 2>/dev/null)" || continue
+		local t0 t1 s0 s1 maxp avgp cnt is_act=0
+		IFS=',' read -r t0 t1 s0 s1 maxp avgp cnt <<EOF
+$stats
+EOF
+		[ "$id" = "$active_id" ] && is_act=1
+		[ "$first" -eq 0 ] && printf ','
+		first=0
+		printf '{"id":"%s","start_ts":%d,"end_ts":%d,"start_soc":%d,"end_soc":%d,"max_w10":%d,"avg_w10":%d,"count":%d,"active":%d}' \
+			"$(json_esc "$id")" "$t0" "$t1" "$s0" "$s1" "$maxp" "$avgp" "$cnt" "$is_act"
+	done
+	printf ']}\n'
+}
+
+cmd_chg_session_data() {
+	mkdir -p "$SESS_DIR" 2>/dev/null
+	local req="$1" active_id="" target="" is_live=0
+	[ -r "$DATA_DIR/.active_session" ] && active_id="$(cat "$DATA_DIR/.active_session" 2>/dev/null | tr -d '\r\n')"
+	if [ -z "$req" ] || [ "$req" = "live" ]; then
+		if [ -n "$active_id" ] && [ -s "$SESS_DIR/$active_id.csv" ]; then
+			target="$SESS_DIR/$active_id.csv"
+			req="$active_id"
+			is_live=1
+		else
+			# Fallback to latest recorded session if unplugged
+			target="$(ls -1t "$SESS_DIR"/*.csv 2>/dev/null | head -n 1)"
+			[ -n "$target" ] && req="$(basename "$target" .csv)"
+		fi
+	else
+		# Sanitize session id (only digits and underscore)
+		case "$req" in
+			*[!0-9_]*) echo '{"ok":false,"error":"invalid id"}'; return 1 ;;
+		esac
+		[ -s "$SESS_DIR/$req.csv" ] && target="$SESS_DIR/$req.csv"
+		[ "$req" = "$active_id" ] && is_live=1
+	fi
+
+	local online soc fcc rm ibat_ua ibat_ma eta_min=-1
+	online="$(rd /sys/class/power_supply/usb/online)"
+	soc="$(rd /sys/class/power_supply/battery/capacity)"
+	fcc="$(rd /sys/class/oplus_chg/battery/battery_fcc)"
+	rm="$(rd /sys/class/oplus_chg/battery/battery_rm)"
+	ibat_ua="$(rd /sys/class/power_supply/battery/current_now)"
+	[ -z "$online" ] && online=0
+	[ -z "$soc" ] && soc=0
+	[ -z "$fcc" ] && fcc=5800
+	[ -z "$rm" ] && rm=$((fcc * soc / 100))
+	[ -z "$ibat_ua" ] && ibat_ua=0
+	ibat_ma="$ibat_ua"
+	if [ "$ibat_ma" -gt 25000 ] || [ "$ibat_ma" -lt -25000 ]; then
+		ibat_ma=$((ibat_ma / 1000))
+	fi
+	if [ "$online" = "1" ] && [ "$soc" -lt 100 ]; then
+		# Only estimate ETA when net charging into battery (ibat_ma < -150 mA)
+		if [ "$ibat_ma" -lt -150 ]; then
+			local chg_ma rem_mah
+			chg_ma=$(( -ibat_ma ))
+			rem_mah=$((fcc - rm))
+			[ "$rem_mah" -lt 0 ] && rem_mah=0
+			if [ "$soc" -lt 85 ]; then
+				eta_min=$(( (rem_mah * 60 * 115) / (chg_ma * 100) ))
+			else
+				eta_min=$(( (rem_mah * 60) / chg_ma ))
+			fi
+			[ "$eta_min" -lt 1 ] && eta_min=1
+		elif [ "$ibat_ma" -ge 0 ]; then
+			eta_min=-2
+		fi
+	elif [ "$online" = "1" ] && [ "$soc" -ge 100 ]; then
+		eta_min=0
+	fi
+
+	if [ -z "$target" ] || [ ! -s "$target" ]; then
+		printf '{"ok":true,"id":"","is_live":%d,"online":%d,"eta_min":%d,"elapsed_min":0,"start_soc":%d,"end_soc":%d,"max_w10":0,"avg_w10":0,"points":[]}\n' \
+			"$is_live" "$online" "$eta_min" "$soc" "$soc"
+		return 0
+	fi
+
+	# Downsample to at most 48 bars in awk and emit complete JSON
+	awk -F',' -v id="$req" -v live="$is_live" -v online="$online" -v eta="$eta_min" '
+		NF>=6 {
+			n++
+			ts[n]=$1+0; s[n]=$2+0; p[n]=$3+0; v[n]=$4+0; i[n]=$5+0; bt[n]=$6+0
+			if (p[n] > maxp) maxp=p[n]
+			sump += p[n]
+		}
+		END {
+			if (n==0) {
+				printf "{\"ok\":true,\"id\":\"%s\",\"is_live\":%d,\"online\":%d,\"eta_min\":%d,\"elapsed_min\":0,\"start_soc\":0,\"end_soc\":0,\"max_w10\":0,\"avg_w10\":0,\"points\":[]}\n", id, live, online, eta
+				exit
+			}
+			elap = int((ts[n] - ts[1]) / 60)
+			if (elap < 0) elap = 0
+			avgp = int(sump / n)
+			printf "{\"ok\":true,\"id\":\"%s\",\"is_live\":%d,\"online\":%d,\"eta_min\":%d,\"elapsed_min\":%d,\"start_soc\":%d,\"end_soc\":%d,\"max_w10\":%d,\"avg_w10\":%d,\"points\":[", id, live, online, eta, elap, s[1], s[n], maxp, avgp
+			maxbars = 48
+			if (n <= maxbars) {
+				for (k=1; k<=n; k++) {
+					if (k>1) printf ","
+					printf "[%d,%d,%d,%d]", ts[k], s[k], p[k], bt[k]
+				}
+			} else {
+				for (b=0; b<maxbars; b++) {
+					k = int((b * (n - 1)) / (maxbars - 1)) + 1
+					if (b>0) printf ","
+					printf "[%d,%d,%d,%d]", ts[k], s[k], p[k], bt[k]
+				}
+			}
+			printf "]}\n"
+		}
+	' "$target" 2>/dev/null
+}
+
+cmd_chg_sessions_clear() {
+	local active_id="" f id
+	[ -r "$DATA_DIR/.active_session" ] && active_id="$(cat "$DATA_DIR/.active_session" 2>/dev/null | tr -d '\r\n')"
+	for f in "$SESS_DIR"/*.csv; do
+		[ -f "$f" ] || continue
+		id="$(basename "$f" .csv)"
+		[ "$id" = "$active_id" ] && continue
+		rm -f "$f" 2>/dev/null
+	done
+	klog "charge history cleared by user"
+	echo '{"ok":true}'
+}
+
+cmd_chg_session_export() {
+	local req="$1" active_id="" target=""
+	[ -r "$DATA_DIR/.active_session" ] && active_id="$(cat "$DATA_DIR/.active_session" 2>/dev/null | tr -d '\r\n')"
+	if [ -z "$req" ] || [ "$req" = "live" ]; then
+		if [ -n "$active_id" ] && [ -s "$SESS_DIR/$active_id.csv" ]; then
+			target="$SESS_DIR/$active_id.csv"
+			req="$active_id"
+		else
+			target="$(ls -1t "$SESS_DIR"/*.csv 2>/dev/null | head -n 1)"
+			[ -n "$target" ] && req="$(basename "$target" .csv)"
+		fi
+	else
+		case "$req" in
+			*[!0-9_]*) echo '{"ok":false,"error":"invalid id"}'; return 1 ;;
+		esac
+		[ -s "$SESS_DIR/$req.csv" ] && target="$SESS_DIR/$req.csv"
+	fi
+	if [ -z "$target" ] || [ ! -s "$target" ]; then
+		echo '{"ok":false,"error":"no session data"}'
+		return 1
+	fi
+	mkdir -p /sdcard/Download 2>/dev/null || true
+	local out="/sdcard/Download/k618_charge_${req}.csv"
+	{
+		echo "timestamp,time,soc_pct,power_w,vbat_mv,ibat_ma,batt_temp_c,protocol_id"
+		awk -F',' 'NF>=6 {
+			cmd = "date -d @" $1 " +\"%Y-%m-%d %H:%M:%S\" 2>/dev/null"
+			cmd | getline tstr
+			close(cmd)
+			if (tstr == "") tstr = $1
+			printf "%s,%s,%s,%.1f,%s,%s,%.1f,%s\n", $1, tstr, $2, ($3+0)/10, $4, $5, ($6+0)/10, ($7 ? $7 : 0)
+		}' "$target"
+	} > "$out" 2>/dev/null || { echo '{"ok":false,"error":"write failed"}'; return 1; }
+	klog "exported charge session to $out"
+	printf '{"ok":true,"path":"%s"}\n' "$(json_esc "$out")"
+}
+
+cmd_logs_export() {
+	mkdir -p /sdcard/Download 2>/dev/null || true
+	local out="/sdcard/Download/k618_log_$(date '+%Y%m%d_%H%M%S' 2>/dev/null).txt"
+	if [ -r "$LOG_FILE" ]; then
+		cp -f "$LOG_FILE" "$out" 2>/dev/null || { echo '{"ok":false,"error":"write failed"}'; return 1; }
+	else
+		echo "(empty)" > "$out" 2>/dev/null
+	fi
+	printf '{"ok":true,"path":"%s"}\n' "$(json_esc "$out")"
+}
+
+cmd_logs_get() {
+	mkdir -p "$LOG_DIR" 2>/dev/null
+	local text=""
+	if [ -r "$LOG_FILE" ]; then
+		text="$(tail -n 120 "$LOG_FILE" 2>/dev/null | sed 's/\\/\\\\/g; s/"/\\"/g' | awk '{printf "%s\\n", $0}')"
+	fi
+	printf '{"ok":true,"path":"%s","log":"%s"}\n' "$(json_esc "$LOG_FILE")" "$text"
+}
+
+cmd_logs_clear() {
+	mkdir -p "$LOG_DIR" 2>/dev/null
+	: > "$LOG_FILE" 2>/dev/null
+	klog "log cleared by user"
+	echo '{"ok":true}'
+}
+
 CMD="$1"
 shift 2>/dev/null || true
 
@@ -508,10 +927,41 @@ case "$CMD" in
 	tuning_set) cmd_tuning_set "$@" ;;
 	tuning_reset) cmd_tuning_reset ;;
 	apply_tuning) apply_tuning ;;
+	thermal_get) cmd_thermal_get ;;
+	thermal_set) cmd_thermal_set "$@" ;;
+	thermal_apply) cmd_thermal_apply ;;
+	thermal_reset) cmd_thermal_reset ;;
+	chg_sessions) cmd_chg_sessions ;;
+	chg_session_data) cmd_chg_session_data "$@" ;;
+	chg_sessions_clear) cmd_chg_sessions_clear ;;
+	chg_session_export) cmd_chg_session_export "$@" ;;
+	logs_get) cmd_logs_get ;;
+	logs_clear) cmd_logs_clear ;;
+	logs_export) cmd_logs_export ;;
 	svooc_get) cmd_svooc_get ;;
 	svooc_set) cmd_svooc_set "$@" ;;
 	svooc_reset) cmd_svooc_reset ;;
 	svooc_daemon) cmd_svooc_daemon ;;
+	cvchg_toggle)
+		[ -x "$CVCHG_DIR/bin/cvchg" ] || { echo '{"ok":false,"error":"cvchg binary missing"}'; exit 1; }
+		if [ "$1" = "0" ]; then
+			touch "$MODDIR/.cvchg_disabled"
+			MODDIR="$CVCHG_DIR" "$CVCHG_DIR/bin/cvchg" webui clear_forces >/dev/null 2>&1 || true
+			pkill -f "[c]vchg/bin/cvchg" >/dev/null 2>&1 || true
+			echo '{"ok":true,"enabled":0}'
+		else
+			rm -f "$MODDIR/.cvchg_disabled"
+			MODDIR="$CVCHG_DIR" "$CVCHG_DIR/bin/cvchg" service-daemon >/dev/null 2>&1 || true
+			echo '{"ok":true,"enabled":1}'
+		fi
+		;;
+	cvchg_enabled)
+		if [ -f "$MODDIR/.cvchg_disabled" ]; then
+			echo '{"ok":true,"enabled":0}'
+		else
+			echo '{"ok":true,"enabled":1}'
+		fi
+		;;
 	cvchg)
 		[ -x "$CVCHG_DIR/bin/cvchg" ] || { echo '{"ok":false,"error":"cvchg binary missing"}'; exit 1; }
 		MODDIR="$CVCHG_DIR" exec "$CVCHG_DIR/bin/cvchg" webui "$@"

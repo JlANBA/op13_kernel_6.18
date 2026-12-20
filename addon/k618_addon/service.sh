@@ -6,6 +6,12 @@
 MODDIR="${0%/*}"
 PROP="$MODDIR/module.prop"
 CTL="$MODDIR/bin/k618_ctl.sh"
+LOG_FILE="$MODDIR/data/logs/k618.log"
+
+klog() {
+	mkdir -p "$MODDIR/data/logs" 2>/dev/null
+	printf '[%s] %s\n' "$(date '+%m-%d %H:%M:%S' 2>/dev/null)" "$*" >> "$LOG_FILE" 2>/dev/null
+}
 
 is_zh() {
 	local loc
@@ -20,6 +26,7 @@ is_zh() {
 set_status() {
 	local zh_tag="$1"
 	local en_tag="$2"
+	klog "status: $en_tag"
 	[ -f "$PROP" ] || return
 	if is_zh; then
 		sed -i "s/^name=.*/name=6.18内核附加模块/" "$PROP"
@@ -51,9 +58,10 @@ case "$KVER" in
 	6.18.*)
 		# 1. Apply VM & memcomp tuning (saved user config or recommended defaults)
 		"$CTL" apply_tuning >/dev/null 2>&1 || true
+		"$CTL" thermal_apply >/dev/null 2>&1 || true
 
-		# 2. Launch cvchg constant-voltage & thermal controller (UFCS/PPS)
-		if [ -x "$MODDIR/cvchg/bin/cvchg" ]; then
+		# 2. Launch cvchg constant-voltage & thermal controller (UFCS/PPS) unless disabled by user
+		if [ -x "$MODDIR/cvchg/bin/cvchg" ] && [ ! -f "$MODDIR/.cvchg_disabled" ]; then
 			MODDIR="$MODDIR/cvchg" "$MODDIR/cvchg/bin/cvchg" service-daemon >/dev/null 2>&1 || true
 		fi
 

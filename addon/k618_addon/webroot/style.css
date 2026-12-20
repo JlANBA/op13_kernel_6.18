@@ -523,3 +523,220 @@ html, body {
   text-align: center;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* COUI slider + numeric input + live wattage hint + accidental-touch lock */
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.slider-lock-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: var(--coui-card-2);
+  color: var(--coui-text-sec);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+.slider-lock-btn:active { transform: scale(0.92); }
+.slider-lock-btn.unlocked {
+  background: var(--coui-primary-tint);
+  color: var(--coui-primary);
+}
+.slider-lock-btn svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.coui-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--coui-switch-off);
+  outline: none;
+  touch-action: pan-y;
+  transition: opacity 0.16s ease;
+}
+.coui-range:disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+.coui-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--coui-primary);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+}
+.slider-num {
+  width: 86px !important;
+  flex-shrink: 0;
+  text-align: center;
+  margin-top: 0 !important;
+}
+.watt-hint {
+  font-size: 11px;
+  color: var(--coui-primary);
+  margin-top: 4px;
+  font-weight: 500;
+}
+
+/* Charge power bar chart & ETA & log viewer */
+.chart-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.chart-stat {
+  background: var(--coui-card-2);
+  border-radius: 14px;
+  padding: 9px 10px;
+  text-align: center;
+}
+.chart-stat .k { font-size: 11px; color: var(--coui-text-sec); }
+.chart-stat .v { font-size: 15px; font-weight: 700; margin-top: 2px; color: var(--coui-text); }
+.chart-tip {
+  font-size: 12px;
+  color: var(--coui-primary);
+  background: var(--coui-primary-tint);
+  border-radius: 10px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  display: none;
+  justify-content: space-between;
+  align-items: center;
+}
+.chart-tip.show { display: flex; }
+.bar-chart-box {
+  position: relative;
+  height: 156px;
+  background: var(--coui-card-2);
+  border-radius: 16px;
+  padding: 12px 8px 8px;
+  overflow: hidden;
+}
+.line-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.line-grid {
+  stroke: var(--coui-divider);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.line-path {
+  fill: none;
+  stroke: var(--coui-primary);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.line-dot {
+  fill: var(--coui-primary);
+  stroke: var(--coui-card);
+  stroke-width: 1.8;
+  cursor: pointer;
+}
+.line-dot.active {
+  fill: #f59e0b;
+  r: 5;
+}
+.bar-chart-grid {
+  position: absolute;
+  inset: 14px 10px 10px;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.bar-chart-grid div {
+  border-top: 1px dashed var(--coui-divider);
+  width: 100%;
+}
+.bar-chart-max {
+  position: absolute;
+  top: 4px;
+  right: 10px;
+  font-size: 10px;
+  color: var(--coui-text-muted);
+  pointer-events: none;
+}
+.bar-col {
+  flex: 1;
+  min-width: 3px;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  position: relative;
+  z-index: 1;
+  cursor: pointer;
+}
+.bar-fill {
+  width: 100%;
+  border-radius: 4px 4px 2px 2px;
+  background: linear-gradient(180deg, var(--coui-primary), #38bdf8);
+  min-height: 3px;
+  transition: height 0.22s ease, opacity 0.15s ease;
+}
+.bar-col.active .bar-fill {
+  background: linear-gradient(180deg, #f59e0b, #ef4444);
+}
+.bar-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--coui-text-muted);
+  z-index: 1;
+}
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--coui-text-muted);
+  margin-top: 6px;
+  padding: 0 2px;
+}
+.eta-banner {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--coui-primary-tint);
+  color: var(--coui-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.log-box {
+  background: var(--coui-card-2);
+  border-radius: 14px;
+  padding: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--coui-text-sec);
+  max-height: 240px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

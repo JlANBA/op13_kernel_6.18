@@ -10,7 +10,7 @@
   <header class="topbar">
     <div class="title-wrap">
       <h1 id="app-title">6.18 内核控制台</h1>
-      <span class="badge">v3.0</span>
+      <span class="badge">v3.3</span>
     </div>
     <div class="top-actions">
       <button class="icon-btn" id="btn-theme" title="深浅主题">
@@ -98,6 +98,43 @@
 
     <!-- TAB 2: 快充 -->
     <section class="tab-panel" id="tab-charging">
+      <div class="section-label" data-i18n="sec_chg_stat">充电功率与时长统计</div>
+      <div class="card">
+        <div class="card-head">
+          <h2 data-i18n="chg_stat_title">实时功率与历史回看</h2>
+          <button type="button" class="pill" id="btn-sess-picker" style="border:none;cursor:pointer;" data-i18n="sess_live">当前实时 ▾</button>
+        </div>
+
+        <div class="chart-stats-row">
+          <div class="chart-stat"><div class="k" data-i18n="st_peak">峰值功率</div><div class="v" id="st-peak">--</div></div>
+          <div class="chart-stat"><div class="k" data-i18n="st_avg">平均功率</div><div class="v" id="st-avg">--</div></div>
+          <div class="chart-stat"><div class="k" data-i18n="st_soc">电量变化</div><div class="v" id="st-soc">--</div></div>
+        </div>
+
+        <div class="chart-tip" id="chart-tip">
+          <span id="chart-tip-t">--</span>
+          <strong id="chart-tip-v">--</strong>
+        </div>
+
+        <div class="bar-chart-box" id="bar-chart">
+          <div class="bar-chart-max" id="bar-max-label">-- W</div>
+          <div class="bar-empty" data-i18n="chart_empty">插电后每 10 秒自动记录功率曲线</div>
+        </div>
+        <div class="chart-axis">
+          <span id="axis-start">--:--</span>
+          <span id="axis-mid" data-i18n="axis_hint">点击折线节点查看时刻详情</span>
+          <span id="axis-end">--:--</span>
+        </div>
+
+        <div class="eta-banner" id="eta-banner" data-i18n="eta_idle">未接入充电器 · 可点击右上角回看历史充电</div>
+
+        <div class="btn-row">
+          <button class="btn" id="btn-sess-refresh" data-i18n="refresh_chart">刷新统计</button>
+          <button class="btn primary" id="btn-sess-export" data-i18n="export_csv">导出记录</button>
+          <button class="btn danger" id="btn-sess-clear" data-i18n="clear_history">清空历史</button>
+        </div>
+      </div>
+
       <div class="section-label" data-i18n="sec_cvchg">融合快充与通用快充（UFCS / PPS）</div>
       <div class="card">
         <div class="card-head">
@@ -105,6 +142,14 @@
           <span class="pill" id="cv-state">--</span>
         </div>
         <p class="card-sub" data-i18n="cvchg_sub">一加官方默认走 UFCS 融合快充，也支持第三方 PPS 快充；自动平稳控温并防止高电量提前掉回慢充。</p>
+
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="cv_master">启用恒压快充接管</div>
+            <div class="item-desc" data-i18n="cv_master_d">关闭后将停止恒压控温守护并清除接管，完全交还原厂充电策略。</div>
+          </div>
+          <input type="checkbox" class="toggle" id="cv-master" checked />
+        </div>
 
         <div class="item-row">
           <div class="item-text">
@@ -162,14 +207,24 @@
 
         <div class="field-row">
           <div class="item-title" data-i18n="cv_cap_max">UFCS 最大电流上限 (mA)</div>
-          <div class="item-desc" data-i18n="cv_cap_max_d">按充电头功率自动封顶，默认 13700。</div>
-          <input type="number" id="cv-cap-max" min="500" max="13700" step="100" value="13700" />
+          <div class="item-desc" data-i18n="cv_cap_max_d">按充电头功率自动封顶，一加 13 推荐 9100（100W 档位）。</div>
+          <div class="slider-row">
+            <button type="button" class="slider-lock-btn" data-lock="cv-cap-max-range" aria-label="Unlock slider"></button>
+            <input type="range" class="coui-range" id="cv-cap-max-range" min="1000" max="13700" step="100" value="9100" disabled />
+            <input type="number" class="slider-num" id="cv-cap-max" min="500" max="13700" step="100" value="9100" />
+          </div>
+          <div class="watt-hint" id="cv-cap-max-watt">估算充电功率：约 77 W</div>
         </div>
 
         <div class="field-row">
           <div class="item-title" data-i18n="cv_pps_max">PPS 最大电流上限 (mA)</div>
           <div class="item-desc" data-i18n="cv_pps_max_d">限制第三方 PPS 充电头最高电流，默认 5000。</div>
-          <input type="number" id="cv-pps-max" min="500" max="10000" step="100" value="5000" />
+          <div class="slider-row">
+            <button type="button" class="slider-lock-btn" data-lock="cv-pps-max-range" aria-label="Unlock slider"></button>
+            <input type="range" class="coui-range" id="cv-pps-max-range" min="1000" max="10000" step="100" value="5000" disabled />
+            <input type="number" class="slider-num" id="cv-pps-max" min="500" max="10000" step="100" value="5000" />
+          </div>
+          <div class="watt-hint" id="cv-pps-max-watt">估算充电功率：约 43 W</div>
         </div>
 
         <div class="field-row">
@@ -180,6 +235,9 @@
 
         <div class="btn-row">
           <button class="btn primary" id="btn-cv-save" data-i18n="save_apply">保存并应用</button>
+          <button class="btn" id="btn-cv-reset" data-i18n="reset_default">恢复默认</button>
+        </div>
+        <div class="btn-row">
           <button class="btn" id="btn-cv-restart" data-i18n="restart_svc">重启服务</button>
           <button class="btn danger" id="btn-cv-clear" data-i18n="clear_forces">清除接管</button>
         </div>
@@ -209,8 +267,13 @@
 
         <div class="field-row">
           <div class="item-title" data-i18n="sv_max_ma">SVOOC 电流限制 (mA)</div>
-          <div class="item-desc" data-i18n="sv_max_ma_d">仅在走 SVOOC 协议时生效；填 0 按默认，填 1000~11000 可手动限流降温。</div>
-          <input type="number" id="sv-max-ma" min="0" max="11000" step="100" value="0" />
+          <div class="item-desc" data-i18n="sv_max_ma_d">仅在走 SVOOC 协议时生效；填 0 按默认，滑动或输入可手动限流降温。</div>
+          <div class="slider-row">
+            <button type="button" class="slider-lock-btn" data-lock="sv-max-ma-range" aria-label="Unlock slider"></button>
+            <input type="range" class="coui-range" id="sv-max-ma-range" min="0" max="11000" step="100" value="0" disabled />
+            <input type="number" class="slider-num" id="sv-max-ma" min="0" max="11000" step="100" value="0" />
+          </div>
+          <div class="watt-hint" id="sv-max-ma-watt">原厂默认策略（不限流）</div>
         </div>
 
         <div class="field-row">
@@ -229,7 +292,7 @@
 
         <div class="btn-row">
           <button class="btn primary" id="btn-sv-save" data-i18n="save_apply">保存并应用</button>
-          <button class="btn" id="btn-sv-reset" data-i18n="restore_stock">恢复原厂</button>
+          <button class="btn" id="btn-sv-reset" data-i18n="reset_default">恢复默认</button>
         </div>
       </div>
     </section>
@@ -243,6 +306,14 @@
           <span class="pill" id="uv-state">--</span>
         </div>
         <p class="card-sub" data-i18n="uv_sub">释放硅碳电池被系统保守策略预留的底部可用电量，减少高循环后“还没用完就关机”的现象。</p>
+
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="uv_master">启用电池解容</div>
+            <div class="item-desc" data-i18n="uv_master_d">关闭后自动恢复原厂关机电压与电量策略。</div>
+          </div>
+          <input type="checkbox" class="toggle" id="uv-master" />
+        </div>
 
         <div class="kv-list">
           <div class="kv"><span data-i18n="uv_range">本机安全调节范围</span><strong id="uv-range">--</strong></div>
@@ -283,13 +354,51 @@
 
         <div class="btn-row">
           <button class="btn primary" id="btn-uv-save" data-i18n="save_apply">保存并应用</button>
-          <button class="btn danger" id="btn-uv-restore" data-i18n="restore_stock">恢复原厂</button>
+          <button class="btn danger" id="btn-uv-restore" data-i18n="reset_default">恢复默认</button>
         </div>
       </div>
     </section>
 
     <!-- TAB 4: 调优 -->
     <section class="tab-panel" id="tab-tuning">
+      <div class="section-label" data-i18n="sec_th">温控与性能释放</div>
+      <div class="card">
+        <div class="card-head">
+          <h2 data-i18n="th_title">温控放宽</h2>
+          <span class="pill" id="th-state">--</span>
+        </div>
+        <p class="card-sub" data-i18n="th_sub">放宽主板与壳温降频限制，减少高负载与游戏锁帧；严格保留电池物理温度与 USB-C 端口过热保护，电池达 48°C 自动撤回。</p>
+
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="th_enable">启用温控放宽</div>
+            <div class="item-desc" data-i18n="th_enable_d">对主板、PMIC、射频与壳温传感器写入温和参考值，关闭后立即恢复真实硬件读数（无需重启）。</div>
+          </div>
+          <input type="checkbox" class="toggle" id="th-enable" />
+        </div>
+
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="th_horae">关闭系统 Horae 温控限频</div>
+            <div class="item-desc" data-i18n="th_horae_d">减少 ColorOS 后台温控守护进程触发的降帧与降亮。</div>
+          </div>
+          <input type="checkbox" class="toggle" id="th-horae" checked />
+        </div>
+
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="th_gauge">电量计 1 秒快速刷新</div>
+            <div class="item-desc" data-i18n="th_gauge_d">将电量计轮询周期设为 1000ms，提升功耗与电量读数实时性。</div>
+          </div>
+          <input type="checkbox" class="toggle" id="th-gauge" checked />
+        </div>
+
+        <div class="btn-row">
+          <button class="btn primary" id="btn-th-save" data-i18n="save_apply">保存并应用</button>
+          <button class="btn danger" id="btn-th-reset" data-i18n="reset_default">恢复默认</button>
+        </div>
+      </div>
+
       <div class="section-label" data-i18n="sec_mc">后台留存与 memcomp</div>
       <div class="card">
         <div class="card-head">
@@ -370,7 +479,21 @@
 
         <div class="btn-row">
           <button class="btn primary" id="btn-tun-save" data-i18n="save_apply">保存并应用</button>
-          <button class="btn" id="btn-tun-reset" data-i18n="reset_default">恢复推荐默认</button>
+          <button class="btn" id="btn-tun-reset" data-i18n="reset_default">恢复默认</button>
+        </div>
+      </div>
+
+      <div class="section-label" data-i18n="sec_logs">运行记录与日志</div>
+      <div class="card">
+        <div class="card-head">
+          <h2 data-i18n="log_title">模块运行日志</h2>
+          <span class="pill" id="log-path">data/logs</span>
+        </div>
+        <div class="log-box" id="log-box">暂无日志</div>
+        <div class="btn-row">
+          <button class="btn" id="btn-log-refresh" data-i18n="refresh_log">刷新日志</button>
+          <button class="btn primary" id="btn-log-export" data-i18n="export_log">导出日志</button>
+          <button class="btn danger" id="btn-log-clear" data-i18n="clear_log">清空日志</button>
         </div>
       </div>
     </section>
@@ -423,6 +546,14 @@
       </div>
       <span class="sheet-check"></span>
     </button>
+  </div>
+
+  <!-- COUI Bottom Sheet for charge session history picker -->
+  <div class="sheet-scrim" id="sess-scrim"></div>
+  <div class="coui-sheet" id="sess-sheet">
+    <div class="sheet-handle"></div>
+    <h3 class="sheet-title" data-i18n="pick_session">选择充电记录</h3>
+    <div id="sess-list" style="max-height:55vh;overflow-y:auto;"></div>
   </div>
 
   <div id="toast" class="toast"></div>

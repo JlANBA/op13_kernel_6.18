@@ -64,6 +64,26 @@
       hmbird: '风驰游戏调度',
       chg_mods: '快充与解容组件',
       credits: '鸣谢：palazik · walunt236 · nakixii · aapplle',
+      sec_chg_stat: '充电功率与时长统计',
+      chg_stat_title: '实时功率与历史回看',
+      sess_live: '当前实时 ▾',
+      st_peak: '峰值功率',
+      st_avg: '平均功率',
+      st_soc: '电量变化',
+      chart_empty: '插电后每 10 秒自动记录功率曲线',
+      axis_hint: '点击折线节点查看时刻详情',
+      eta_idle: '未接入充电器 · 可点击右上角回看历史充电',
+      eta_full: '已充满（100%）',
+      refresh_chart: '刷新统计',
+      export_csv: '导出记录',
+      clear_history: '清空历史',
+      pick_session: '选择充电记录',
+      sec_logs: '运行记录与日志',
+      log_title: '模块运行日志',
+      refresh_log: '刷新日志',
+      export_log: '导出日志',
+      clear_log: '清空日志',
+      exported_to: '已导出至',
       sec_cvchg: '融合快充与通用快充（UFCS / PPS）',
       cvchg_title: '恒压快充与智能温控',
       cvchg_sub: '一加官方默认走 UFCS 融合快充，也支持第三方 PPS 快充；自动平稳控温并防止高电量提前掉回慢充。',
@@ -82,7 +102,7 @@
       cv_thermal: '期望温控目标 (0.1°C)',
       cv_thermal_d: '把充电时的电池温度平稳控制在目标值附近（如 450 = 45.0°C，建议 400~450）。',
       cv_cap_max: 'UFCS 最大电流上限 (mA)',
-      cv_cap_max_d: '按充电头功率自动封顶，默认 13700。',
+      cv_cap_max_d: '按充电头功率自动封顶，默认 9100（一加 13 100W 档位）。',
       cv_pps_max: 'PPS 最大电流上限 (mA)',
       cv_pps_max_d: '限制第三方 PPS 充电头最高电流，默认 5000。',
       cv_setpoint: '恒压目标电芯电压 (mV)',
@@ -113,6 +133,21 @@
       uv_no_ps_d: '开启后电量掉到 1% 时不再强制弹黑屏省电，便于正常用完底部剩余电量。',
       uv_real_soc: '显示更贴近真实的电量',
       uv_real_soc_d: '让系统电量百分比更贴合电池真实剩余容量。',
+      cv_master: '启用恒压快充接管',
+      cv_master_d: '关闭后将停止恒压控温守护并清除接管，完全交还原厂充电策略。',
+      uv_master: '启用电池解容',
+      uv_master_d: '关闭后自动恢复原厂关机电压与电量策略。',
+      watt_est: '估算充电功率：约',
+      watt_stock: '原厂默认策略（不限流）',
+      sec_th: '温控与性能释放',
+      th_title: '温控放宽',
+      th_sub: '放宽主板与壳温降频限制，减少高负载与游戏锁帧；严格保留电池物理温度与 USB-C 端口过热保护，电池达 48°C 自动撤回。',
+      th_enable: '启用温控放宽',
+      th_enable_d: '对主板、PMIC、射频与壳温传感器写入温和参考值，关闭后立即恢复真实硬件读数（无需重启）。',
+      th_horae: '关闭系统 Horae 温控限频',
+      th_horae_d: '减少 ColorOS 后台温控守护进程触发的降帧与降亮。',
+      th_gauge: '电量计 1 秒快速刷新',
+      th_gauge_d: '将电量计轮询周期设为 1000ms，提升功耗与电量读数实时性。',
       sec_mc: '后台留存与 memcomp',
       tun_mc: 'memcomp 策略',
       tun_mc_sub: '控制后台应用被压缩和回收的积极程度，默认参数已针对一加 13 做好平衡。',
@@ -139,10 +174,12 @@
       t_cp: '后台主动内存整理强度 (0~100)',
       t_cp_d: '设为 0 可关闭后台频繁整理碎片，降低日常待机耗电与掉帧（默认 0）。',
       save_apply: '保存并应用',
-      restore_stock: '恢复原厂',
+      restore_stock: '恢复默认',
       restart_svc: '重启服务',
       clear_forces: '清除接管',
-      reset_default: '恢复推荐默认',
+      reset_default: '恢复默认',
+      slider_unlocked: '滑块已解锁，可拖动调节',
+      slider_locked: '滑块已锁定防误触',
       tab_overview: '总览',
       tab_charging: '快充',
       tab_uvctl: '解容',
@@ -197,6 +234,26 @@
       hmbird: 'Game Scheduler (HMBird)',
       chg_mods: 'Charging & Battery Add-ons',
       credits: 'Credits: palazik · walunt236 · nakixii · aapplle',
+      sec_chg_stat: 'Charging Power & Time Stats',
+      chg_stat_title: 'Live Power & History',
+      sess_live: 'Live Session ▾',
+      st_peak: 'Peak Power',
+      st_avg: 'Avg Power',
+      st_soc: 'SOC Range',
+      chart_empty: 'Records power every 10s while plugged in',
+      axis_hint: 'Tap a point for details',
+      eta_idle: 'Unplugged · Tap top-right to view history',
+      eta_full: 'Fully charged (100%)',
+      refresh_chart: 'Refresh',
+      export_csv: 'Export CSV',
+      clear_history: 'Clear History',
+      pick_session: 'Select Charge Session',
+      sec_logs: 'Runtime Logs',
+      log_title: 'Module Log',
+      refresh_log: 'Refresh Log',
+      export_log: 'Export Log',
+      clear_log: 'Clear Log',
+      exported_to: 'Exported to',
       sec_cvchg: 'UFCS & PPS Fast Charge Control',
       cvchg_title: 'Constant-Voltage & Thermal Control',
       cvchg_sub: 'Official OnePlus chargers default to UFCS (also supports PPS). Smoothly regulates battery temp and prevents early drop to slow 5V.',
@@ -215,7 +272,7 @@
       cv_thermal: 'Target Battery Temp (0.1°C)',
       cv_thermal_d: 'Smoothly holds battery near this temperature (e.g. 450 = 45.0°C).',
       cv_cap_max: 'UFCS Max Current (mA)',
-      cv_cap_max_d: 'Upper current cap for UFCS chargers (default 13700).',
+      cv_cap_max_d: 'Upper current cap for UFCS chargers (default 9100 for OP13 100W).',
       cv_pps_max: 'PPS Max Current (mA)',
       cv_pps_max_d: 'Upper current cap for PPS chargers (default 5000).',
       cv_setpoint: 'Target Cell Voltage (mV)',
@@ -246,6 +303,21 @@
       uv_no_ps_d: 'Prevents forced black-screen power saver at 1%.',
       uv_real_soc: 'Show True Battery Percentage',
       uv_real_soc_d: 'Aligns displayed percentage closer to real remaining charge.',
+      cv_master: 'Enable Fast Charge Controller',
+      cv_master_d: 'Turning off stops the daemon and clears overrides back to stock.',
+      uv_master: 'Enable Battery Cutoff Unlock',
+      uv_master_d: 'Turning off restores stock shutdown voltage and SOC behavior.',
+      watt_est: 'Est. charging power: ~',
+      watt_stock: 'Stock default (no cap)',
+      sec_th: 'Thermal & Performance',
+      th_title: 'Thermal Relax',
+      th_sub: 'Relaxes board & skin throttling to reduce gaming frame drops. Preserves physical battery & USB-C overheat protection; auto-reverts at 48°C battery.',
+      th_enable: 'Enable Thermal Relax',
+      th_enable_d: 'Applies mild reference values to board/PMIC/RF/skin sensors. Turning off immediately restores real readings without reboot.',
+      th_horae: 'Disable Horae Thermal Daemon',
+      th_horae_d: 'Reduces ColorOS background thermal frame/brightness throttling.',
+      th_gauge: '1s Fast Battery Gauge Refresh',
+      th_gauge_d: 'Sets gauge polling to 1000ms for more responsive power & SOC readings.',
       sec_mc: 'Background Apps & memcomp',
       tun_mc: 'memcomp Policy',
       tun_mc_sub: 'Controls how aggressively background RAM is compressed.',
@@ -272,10 +344,12 @@
       t_cp: 'Background Defrag Intensity',
       t_cp_d: '0 disables proactive background compaction to save power (default 0).',
       save_apply: 'Save & Apply',
-      restore_stock: 'Restore Stock',
+      restore_stock: 'Reset Defaults',
       restart_svc: 'Restart Service',
       clear_forces: 'Release Control',
       reset_default: 'Reset Defaults',
+      slider_unlocked: 'Slider unlocked',
+      slider_locked: 'Slider locked',
       tab_overview: 'Overview',
       tab_charging: 'Charging',
       tab_uvctl: 'Battery',
@@ -396,7 +470,18 @@
       const b = d.battery;
       document.getElementById('ov-proto').textContent = protoName(b.proto, b.usb_online);
       document.getElementById('ov-soc').textContent = `${b.soc}%`;
-      document.getElementById('ov-power').textContent = `${(b.power_mw / 1000).toFixed(2)} W`;
+      const pEl = document.getElementById('ov-power');
+      const pVal = (b.power_mw / 1000).toFixed(2);
+      if (b.ibat_ma < 0) {
+        pEl.textContent = `+${pVal} W`;
+        pEl.style.color = 'var(--coui-green, #16a34a)';
+      } else if (b.ibat_ma > 0) {
+        pEl.textContent = `-${pVal} W`;
+        pEl.style.color = '';
+      } else {
+        pEl.textContent = '0.00 W';
+        pEl.style.color = '';
+      }
       document.getElementById('ov-ibat').textContent = `${b.ibat_ma} mA`;
       document.getElementById('ov-vcells').textContent = `${b.vbat1_mv}/${b.vbat2_mv}`;
       document.getElementById('ov-vdiff').textContent = `${b.vdiff_mv} mV`;
@@ -420,11 +505,314 @@
     }
   }
 
+  function updateWattHint(numId, rangeId, hintId, allowZeroStock) {
+    const numEl = document.getElementById(numId);
+    const rangeEl = document.getElementById(rangeId);
+    const hintEl = document.getElementById(hintId);
+    if (!numEl || !hintEl) return;
+    const ma = Number(numEl.value) || 0;
+    if (rangeEl) rangeEl.value = Math.min(Number(rangeEl.max), Math.max(Number(rangeEl.min), ma));
+    if (allowZeroStock && ma <= 0) {
+      hintEl.textContent = t('watt_stock');
+    } else {
+      // OP13 2S dual-cell (~8.5V average pack voltage under fast charge)
+      const w = Math.round((ma * 8.5) / 1000);
+      hintEl.textContent = `${t('watt_est')} ${w} W`;
+    }
+  }
+
+  function bindCurrentSlider(numId, rangeId, hintId, allowZeroStock) {
+    const numEl = document.getElementById(numId);
+    const rangeEl = document.getElementById(rangeId);
+    if (!numEl || !rangeEl) return;
+    rangeEl.addEventListener('input', () => {
+      numEl.value = rangeEl.value;
+      updateWattHint(numId, rangeId, hintId, allowZeroStock);
+    });
+    numEl.addEventListener('input', () => {
+      updateWattHint(numId, rangeId, hintId, allowZeroStock);
+    });
+    updateWattHint(numId, rangeId, hintId, allowZeroStock);
+  }
+
+  const LOCK_SVG = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const UNLOCK_SVG = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>';
+
+  function setSliderLock(rangeId, unlocked) {
+    const rangeEl = document.getElementById(rangeId);
+    const btn = document.querySelector(`.slider-lock-btn[data-lock="${rangeId}"]`);
+    if (!rangeEl || !btn) return;
+    rangeEl.disabled = !unlocked;
+    btn.classList.toggle('unlocked', unlocked);
+    btn.innerHTML = unlocked ? UNLOCK_SVG : LOCK_SVG;
+  }
+
+  function lockAllSliders() {
+    document.querySelectorAll('.slider-lock-btn').forEach((btn) => {
+      setSliderLock(btn.getAttribute('data-lock'), false);
+    });
+  }
+
+  document.querySelectorAll('.slider-lock-btn').forEach((btn) => {
+    const id = btn.getAttribute('data-lock');
+    setSliderLock(id, false);
+    btn.addEventListener('click', () => {
+      const next = !btn.classList.contains('unlocked');
+      setSliderLock(id, next);
+      toast(t(next ? 'slider_unlocked' : 'slider_locked'));
+    });
+  });
+
+  bindCurrentSlider('cv-cap-max', 'cv-cap-max-range', 'cv-cap-max-watt', false);
+  bindCurrentSlider('cv-pps-max', 'cv-pps-max-range', 'cv-pps-max-watt', false);
+  bindCurrentSlider('sv-max-ma', 'sv-max-ma-range', 'sv-max-ma-watt', true);
+
+  let currentSessId = 'live';
+
+  function fmtHM(epochSec) {
+    if (!epochSec) return '--:--';
+    const d = new Date(epochSec * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function fmtMDHM(epochSec) {
+    if (!epochSec) return '--';
+    const d = new Date(epochSec * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  async function loadChargeChart(sessId = currentSessId) {
+    currentSessId = sessId || 'live';
+    try {
+      const d = await ctlJson(`chg_session_data ${currentSessId}`);
+      if (!d || !d.ok) return;
+      const box = document.getElementById('bar-chart');
+      const tip = document.getElementById('chart-tip');
+      tip.classList.remove('show');
+
+      document.getElementById('st-peak').textContent = d.max_w10 ? `${(d.max_w10 / 10).toFixed(1)} W` : '--';
+      document.getElementById('st-avg').textContent = d.avg_w10 ? `${(d.avg_w10 / 10).toFixed(1)} W` : '--';
+      document.getElementById('st-soc').textContent = (d.points && d.points.length) ? `${d.start_soc}% → ${d.end_soc}%` : '--';
+
+      const pickBtn = document.getElementById('btn-sess-picker');
+      if (currentSessId === 'live' || d.is_live) {
+        pickBtn.textContent = lang === 'zh' ? '当前实时 ▾' : 'Live Session ▾';
+      } else {
+        const firstTs = d.points && d.points.length ? d.points[0][0] : 0;
+        pickBtn.textContent = `${fmtMDHM(firstTs)} ▾`;
+      }
+
+      const pts = d.points || [];
+      const maxScale = Math.max(100, d.max_w10 || 0); // min 10.0W scale
+      document.getElementById('bar-max-label').textContent = `${(maxScale / 10).toFixed(0)} W`;
+
+      box.querySelectorAll('.line-svg, .bar-empty').forEach((el) => el.remove());
+      if (!pts.length) {
+        const emp = document.createElement('div');
+        emp.className = 'bar-empty';
+        emp.textContent = t('chart_empty');
+        box.appendChild(emp);
+        document.getElementById('axis-start').textContent = '--:--';
+        document.getElementById('axis-end').textContent = '--:--';
+      } else {
+        const W = 320, H = 128, padX = 10, padTop = 14, padBot = 10;
+        const innerW = W - padX * 2, innerH = H - padTop - padBot;
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('class', 'line-svg');
+        svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        svg.setAttribute('preserveAspectRatio', 'none');
+
+        const defs = document.createElementNS(ns, 'defs');
+        defs.innerHTML = `<linearGradient id="k618AreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--coui-primary)" stop-opacity="0.34"/>
+          <stop offset="100%" stop-color="var(--coui-primary)" stop-opacity="0.02"/>
+        </linearGradient>`;
+        svg.appendChild(defs);
+
+        [0, 0.5, 1].forEach((r) => {
+          const y = padTop + innerH * r;
+          const gl = document.createElementNS(ns, 'line');
+          gl.setAttribute('class', 'line-grid');
+          gl.setAttribute('x1', padX); gl.setAttribute('x2', W - padX);
+          gl.setAttribute('y1', y); gl.setAttribute('y2', y);
+          svg.appendChild(gl);
+        });
+
+        const coords = pts.map((pt, idx) => {
+          const x = pts.length === 1 ? W / 2 : padX + (idx / (pts.length - 1)) * innerW;
+          const y = padTop + innerH - Math.max(0, Math.min(1, pt[2] / maxScale)) * innerH;
+          return { x, y, pt };
+        });
+
+        if (coords.length >= 2) {
+          const dLine = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+          const dArea = `${dLine} L${coords[coords.length - 1].x.toFixed(1)},${(padTop + innerH).toFixed(1)} L${coords[0].x.toFixed(1)},${(padTop + innerH).toFixed(1)} Z`;
+          const area = document.createElementNS(ns, 'path');
+          area.setAttribute('d', dArea);
+          area.setAttribute('fill', 'url(#k618AreaGrad)');
+          svg.appendChild(area);
+
+          const path = document.createElementNS(ns, 'path');
+          path.setAttribute('class', 'line-path');
+          path.setAttribute('d', dLine);
+          svg.appendChild(path);
+        }
+
+        const showDots = coords.length <= 24;
+        coords.forEach((c) => {
+          const dot = document.createElementNS(ns, 'circle');
+          dot.setAttribute('class', 'line-dot');
+          dot.setAttribute('cx', c.x.toFixed(1));
+          dot.setAttribute('cy', c.y.toFixed(1));
+          dot.setAttribute('r', showDots ? '3.4' : '2.4');
+          dot.addEventListener('click', () => {
+            svg.querySelectorAll('.line-dot.active').forEach((el) => el.classList.remove('active'));
+            dot.classList.add('active');
+            const [ts, soc, w10, bt] = c.pt;
+            document.getElementById('chart-tip-t').textContent = `${fmtHM(ts)} · ${soc}% · ${(bt / 10).toFixed(1)}°C`;
+            document.getElementById('chart-tip-v').textContent = `${(w10 / 10).toFixed(1)} W`;
+            tip.classList.add('show');
+          });
+          svg.appendChild(dot);
+        });
+
+        box.appendChild(svg);
+        document.getElementById('axis-start').textContent = fmtHM(pts[0][0]);
+        document.getElementById('axis-end').textContent = fmtHM(pts[pts.length - 1][0]);
+      }
+
+      const etaEl = document.getElementById('eta-banner');
+      if (d.is_live && d.online) {
+        if (d.eta_min === 0) {
+          etaEl.textContent = lang === 'zh' ? `已充 ${d.elapsed_min} 分钟 · 已充满（100%）` : `Elapsed ${d.elapsed_min}m · Fully charged`;
+        } else if (d.eta_min > 0) {
+          etaEl.textContent = lang === 'zh'
+            ? `已充 ${d.elapsed_min} 分钟 · 预计还需约 ${d.eta_min} 分钟充满`
+            : `Elapsed ${d.elapsed_min}m · Est. ~${d.eta_min} min remaining`;
+        } else if (d.eta_min === -2) {
+          etaEl.textContent = lang === 'zh'
+            ? `已插电 ${d.elapsed_min} 分钟 · 当前净放电/输入功率不足`
+            : `Plugged ${d.elapsed_min}m · Net discharging (low input)`;
+        } else {
+          etaEl.textContent = lang === 'zh'
+            ? `已充 ${d.elapsed_min} 分钟 · 正在估算剩余充满时间…`
+            : `Elapsed ${d.elapsed_min}m · Estimating remaining time...`;
+        }
+      } else if (pts.length) {
+        etaEl.textContent = lang === 'zh'
+          ? `历史回看 · 时长 ${d.elapsed_min} 分钟 · ${d.start_soc}% → ${d.end_soc}%`
+          : `History · ${d.elapsed_min} min · ${d.start_soc}% → ${d.end_soc}%`;
+      } else {
+        etaEl.textContent = t('eta_idle');
+      }
+    } catch (_) {}
+  }
+
+  function closeSessSheet() {
+    document.getElementById('sess-scrim').classList.remove('open');
+    document.getElementById('sess-sheet').classList.remove('open');
+  }
+
+  async function openSessSheet() {
+    try {
+      const d = await ctlJson('chg_sessions');
+      const list = document.getElementById('sess-list');
+      list.innerHTML = '';
+
+      const addOpt = (id, title, desc, selected) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sheet-opt' + (selected ? ' selected' : '');
+        btn.innerHTML = `<div><div class="sheet-opt-t">${title}</div><div class="sheet-opt-d">${desc}</div></div><span class="sheet-check"></span>`;
+        btn.addEventListener('click', () => {
+          closeSessSheet();
+          loadChargeChart(id);
+        });
+        list.appendChild(btn);
+      };
+
+      addOpt(
+        'live',
+        lang === 'zh' ? '当前实时充电' : 'Live Session',
+        lang === 'zh' ? '实时追踪本次插电功率与预估剩余时间' : 'Track live power & remaining time',
+        currentSessId === 'live'
+      );
+
+      (d.sessions || []).forEach((s) => {
+        const dur = Math.max(1, Math.round((s.end_ts - s.start_ts) / 60));
+        const tag = s.active ? (lang === 'zh' ? '（进行中）' : ' (Active)') : '';
+        const title = `${fmtMDHM(s.start_ts)}${tag}`;
+        const desc = lang === 'zh'
+          ? `${s.start_soc}% → ${s.end_soc}% · 时长 ${dur} 分钟 · 峰值 ${(s.max_w10 / 10).toFixed(1)}W · 均 ${(s.avg_w10 / 10).toFixed(1)}W`
+          : `${s.start_soc}% → ${s.end_soc}% · ${dur}m · Peak ${(s.max_w10 / 10).toFixed(1)}W · Avg ${(s.avg_w10 / 10).toFixed(1)}W`;
+        addOpt(s.id, title, desc, currentSessId === s.id);
+      });
+
+      document.getElementById('sess-scrim').classList.add('open');
+      document.getElementById('sess-sheet').classList.add('open');
+    } catch (e) { toast(e.message); }
+  }
+
+  document.getElementById('btn-sess-picker').addEventListener('click', openSessSheet);
+  document.getElementById('sess-scrim').addEventListener('click', closeSessSheet);
+  document.getElementById('btn-sess-refresh').addEventListener('click', () => loadChargeChart(currentSessId));
+  document.getElementById('btn-sess-export').addEventListener('click', async () => {
+    try {
+      const r = await ctlJson(`chg_session_export ${currentSessId}`);
+      if (!r || !r.ok) throw new Error((r && r.error) || 'Export failed');
+      toast(`${t('exported_to')} ${r.path}`);
+    } catch (e) { toast(e.message); }
+  });
+  document.getElementById('btn-sess-clear').addEventListener('click', async () => {
+    try {
+      await ctlJson('chg_sessions_clear');
+      currentSessId = 'live';
+      toast(t('restored'));
+      loadChargeChart('live');
+    } catch (e) { toast(e.message); }
+  });
+
+  async function loadLogs() {
+    try {
+      const d = await ctlJson('logs_get');
+      if (d && d.ok) {
+        const box = document.getElementById('log-box');
+        box.textContent = (d.log && d.log.trim()) ? d.log.trim() : (lang === 'zh' ? '暂无日志' : 'No logs yet');
+        box.scrollTop = box.scrollHeight;
+      }
+    } catch (_) {}
+  }
+
+  document.getElementById('btn-log-refresh').addEventListener('click', loadLogs);
+  document.getElementById('btn-log-export').addEventListener('click', async () => {
+    try {
+      const r = await ctlJson('logs_export');
+      if (!r || !r.ok) throw new Error((r && r.error) || 'Export failed');
+      toast(`${t('exported_to')} ${r.path}`);
+    } catch (e) { toast(e.message); }
+  });
+  document.getElementById('btn-log-clear').addEventListener('click', async () => {
+    try {
+      await ctlJson('logs_clear');
+      toast(t('restored'));
+      loadLogs();
+    } catch (e) { toast(e.message); }
+  });
+
   async function loadCharging() {
+    loadChargeChart(currentSessId);
+    try {
+      const en = await ctlJson('cvchg_enabled');
+      if (en && en.ok) document.getElementById('cv-master').checked = !!en.enabled;
+    } catch (_) {}
     try {
       const sv = await ctlJson('svooc_get');
       if (sv.ok) {
         document.getElementById('sv-max-ma').value = sv.svooc_max_ma;
+        updateWattHint('sv-max-ma', 'sv-max-ma-range', 'sv-max-ma-watt', true);
         document.getElementById('sv-shell-c').value = sv.svooc_shell_emul_c;
         document.getElementById('sv-up-limit').value = sv.chg_up_limit;
         document.getElementById('sv-plc').checked = !!sv.plc_bypass;
@@ -442,8 +830,14 @@
         document.getElementById('cv-full-hook').checked = Number(cv.CFG_FULL_HOOK_ENABLE) === 1;
         document.getElementById('cv-ladder-hook').checked = Number(cv.CFG_LADDER_HOOK_ENABLE) === 1;
         if (cv.CFG_THERMAL_TARGET) document.getElementById('cv-thermal').value = cv.CFG_THERMAL_TARGET;
-        if (cv.CFG_CAP_MAX) document.getElementById('cv-cap-max').value = cv.CFG_CAP_MAX;
-        if (cv.CFG_PPS_CAP_MAX) document.getElementById('cv-pps-max').value = cv.CFG_PPS_CAP_MAX;
+        if (cv.CFG_CAP_MAX) {
+          document.getElementById('cv-cap-max').value = cv.CFG_CAP_MAX;
+          updateWattHint('cv-cap-max', 'cv-cap-max-range', 'cv-cap-max-watt', false);
+        }
+        if (cv.CFG_PPS_CAP_MAX) {
+          document.getElementById('cv-pps-max').value = cv.CFG_PPS_CAP_MAX;
+          updateWattHint('cv-pps-max', 'cv-pps-max-range', 'cv-pps-max-watt', false);
+        }
         if (cv.CFG_SETPOINT) document.getElementById('cv-setpoint').value = cv.CFG_SETPOINT;
       }
     } catch (_) {}
@@ -484,6 +878,7 @@
       const cfg = u.config || {};
       const dev = u.device || {};
       document.getElementById('uv-state').textContent = cfg.enabled ? t('active') : t('inactive');
+      document.getElementById('uv-master').checked = !!cfg.enabled;
       if (dev.slider_min_mv && dev.slider_max_mv) {
         document.getElementById('uv-range').textContent = `${dev.slider_min_mv} ~ ${dev.slider_max_mv} mV`;
         document.getElementById('uv-target-mv').min = dev.slider_min_mv;
@@ -499,6 +894,16 @@
   }
 
   async function loadTuning() {
+    loadLogs();
+    try {
+      const th = await ctlJson('thermal_get');
+      if (th && th.ok) {
+        document.getElementById('th-enable').checked = !!th.enabled;
+        document.getElementById('th-horae').checked = !!th.disable_horae;
+        document.getElementById('th-gauge').checked = !!th.gauge_fast;
+        document.getElementById('th-state').textContent = th.enabled ? t('active') : t('inactive');
+      }
+    } catch (_) {}
     try {
       const d = await ctlJson('tuning_get');
       if (!d.ok) return;
@@ -523,7 +928,7 @@
       const tab = btn.getAttribute('data-tab');
       document.getElementById('tab-' + tab).classList.add('active');
       if (tab === 'overview') loadOverview();
-      if (tab === 'charging') loadCharging();
+      if (tab === 'charging') { lockAllSliders(); loadCharging(); }
       if (tab === 'uvctl') loadUvctl();
       if (tab === 'tuning') loadTuning();
     });
@@ -572,6 +977,34 @@
     } catch (e) { toast(e.message); }
   });
 
+  document.getElementById('cv-master').addEventListener('change', async (e) => {
+    try {
+      await ctlJson(`cvchg_toggle ${e.target.checked ? 1 : 0}`);
+      toast(e.target.checked ? t('saved') : t('restored'));
+      loadCharging();
+      loadOverview();
+    } catch (err) { toast(err.message); }
+  });
+
+  document.getElementById('uv-master').addEventListener('change', async (e) => {
+    try {
+      if (e.target.checked) {
+        const mode = document.getElementById('uv-mode').value;
+        const mv = Number(document.getElementById('uv-target-mv').value) || '-';
+        const nops = document.getElementById('uv-no-ps').checked ? 1 : 0;
+        const rs = document.getElementById('uv-real-soc').checked ? 1 : 0;
+        const res = await ctlJson(`uvctl save ${mode} ${mv} ${nops} ${rs}`);
+        if (res && res.ok === false) throw new Error(res.error || 'Failed');
+        toast(t('saved'));
+      } else {
+        await ctlJson('uvctl restore');
+        toast(t('restored'));
+      }
+      loadUvctl();
+      loadOverview();
+    } catch (err) { toast(err.message); }
+  });
+
   document.getElementById('btn-cv-save').addEventListener('click', async () => {
     try {
       const args = [
@@ -582,13 +1015,24 @@
         `FULL_HOOK_ENABLE=${document.getElementById('cv-full-hook').checked ? 1 : 0}`,
         `LADDER_HOOK_ENABLE=${document.getElementById('cv-ladder-hook').checked ? 1 : 0}`,
         `THERMAL_TARGET=${Number(document.getElementById('cv-thermal').value) || 450}`,
-        `CAP_MAX=${Number(document.getElementById('cv-cap-max').value) || 13700}`,
+        `CAP_MAX=${Number(document.getElementById('cv-cap-max').value) || 9100}`,
         `PPS_CAP_MAX=${Number(document.getElementById('cv-pps-max').value) || 5000}`,
         `SETPOINT=${Number(document.getElementById('cv-setpoint').value) || 4560}`
       ].join(' ');
       const res = await ctlKv(`cvchg set_conf ${args}`);
       if (res.RESULT && res.RESULT !== 'ok') throw new Error(res.MSG || res.ERROR || 'Failed');
       toast(t('saved'));
+      loadCharging();
+    } catch (e) { toast(e.message); }
+  });
+
+  document.getElementById('btn-cv-reset').addEventListener('click', async () => {
+    try {
+      const defaults = 'UFCS_ENABLE=1 PPS_ENABLE=1 SHELL_TEMP_INJECT=1 BYPASS_FORCE_BUCK=1 FULL_HOOK_ENABLE=1 LADDER_HOOK_ENABLE=1 THERMAL_TARGET=450 CAP_MAX=9100 PPS_CAP_MAX=5000 SETPOINT=4560';
+      await ctlJson('cvchg_toggle 1');
+      const res = await ctlKv(`cvchg set_conf ${defaults}`);
+      if (res.RESULT && res.RESULT !== 'ok') throw new Error(res.MSG || res.ERROR || 'Failed');
+      toast(t('restored'));
       loadCharging();
     } catch (e) { toast(e.message); }
   });
@@ -630,6 +1074,27 @@
     } catch (e) { toast(e.message); }
   });
 
+  document.getElementById('btn-th-save').addEventListener('click', async () => {
+    try {
+      const args = [
+        `enabled=${document.getElementById('th-enable').checked ? 1 : 0}`,
+        `disable_horae=${document.getElementById('th-horae').checked ? 1 : 0}`,
+        `gauge_fast=${document.getElementById('th-gauge').checked ? 1 : 0}`
+      ].join(' ');
+      await ctlJson(`thermal_set ${args}`);
+      toast(t('saved'));
+      loadTuning();
+    } catch (e) { toast(e.message); }
+  });
+
+  document.getElementById('btn-th-reset').addEventListener('click', async () => {
+    try {
+      await ctlJson('thermal_reset');
+      toast(t('restored'));
+      loadTuning();
+    } catch (e) { toast(e.message); }
+  });
+
   document.getElementById('btn-tun-save').addEventListener('click', async () => {
     try {
       const args = [
@@ -664,6 +1129,8 @@
   setInterval(() => {
     if (document.getElementById('tab-overview').classList.contains('active')) {
       loadOverview();
+    } else if (document.getElementById('tab-charging').classList.contains('active') && currentSessId === 'live') {
+      loadChargeChart('live');
     }
-  }, 3000);
+  }, 5000);
 })();
