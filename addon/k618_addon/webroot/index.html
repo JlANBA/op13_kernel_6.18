@@ -86,7 +86,7 @@
           <div class="kv"><span data-i18n="kernel_ver">内核版本</span><strong id="ov-kver" class="mono">--</strong></div>
           <div class="kv"><span data-i18n="uptime">开机时长</span><strong id="ov-uptime">--</strong></div>
           <div class="kv"><span data-i18n="oplus_disp">一加原生显示驱动</span><strong id="ov-disp">--</strong></div>
-          <div class="kv"><span data-i18n="hmbird">风驰游戏调度</span><strong id="ov-hmbird">--</strong></div>
+          <div class="kv"><span data-i18n="hmbird">hmbird 调度</span><strong id="ov-hmbird">--</strong></div>
           <div class="kv"><span data-i18n="chg_mods">快充与解容组件</span><strong id="ov-mods">--</strong></div>
         </div>
       </div>
@@ -361,6 +361,30 @@
 
     <!-- TAB 4: 调优 -->
     <section class="tab-panel" id="tab-tuning">
+      <div id="hb-card-wrap" style="display:none;">
+        <div class="section-label" data-i18n="sec_hb">hmbird 调度（8E 专属）</div>
+        <div class="card">
+          <div class="card-head">
+            <h2 data-i18n="hb_title">游戏调度策略</h2>
+            <span class="pill" id="hb-mode-pill">自动分档</span>
+          </div>
+          <p class="card-sub" data-i18n="hb_sub">日常默认走系统 WALT 省电调度，游戏自动按负载走 hmbird 分档；也可在分档设置中为任意其他应用手动开启 hmbird。</p>
+          <div class="field-row">
+            <div class="item-title" data-i18n="hb_mode_lbl">全局默认策略</div>
+            <input type="hidden" id="hb-mode" value="auto" />
+            <button type="button" class="coui-select-btn" id="hb-mode-trigger">
+              <span id="hb-mode-label">自动分档（推荐）</span>
+              <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btn-hb-save" style="white-space:nowrap;padding:11px 10px;" data-i18n="save_apply">保存并应用</button>
+            <button class="btn" id="btn-hb-apps" style="white-space:nowrap;padding:11px 10px;" data-i18n="hb_apps_btn">应用分档</button>
+            <button class="btn" id="btn-hb-reset" style="white-space:nowrap;padding:11px 10px;" data-i18n="reset_default">恢复默认</button>
+          </div>
+        </div>
+      </div>
+
       <div class="section-label" data-i18n="sec_th">温控与性能释放</div>
       <div class="card">
         <div class="card-head">
@@ -547,6 +571,60 @@
       <span class="sheet-check"></span>
     </button>
   </div>
+
+  <!-- COUI Bottom Sheet for HMBird game profile picker -->
+  <div class="sheet-scrim" id="hb-scrim"></div>
+  <div class="coui-sheet" id="hb-sheet">
+    <div class="sheet-handle"></div>
+    <h3 class="sheet-title" data-i18n="hb_title">选择风驰调度档位</h3>
+    <button type="button" class="sheet-opt" data-val="auto">
+      <div>
+        <div class="sheet-opt-t" data-i18n="hb_auto_t">自动分档（推荐）</div>
+        <div class="sheet-opt-d" data-i18n="hb_auto_d">按应用负载与场景自动匹配最佳档位，兼顾流畅与省电。</div>
+      </div>
+      <span class="sheet-check"></span>
+    </button>
+    <button type="button" class="sheet-opt" data-val="heavy">
+      <div>
+        <div class="sheet-opt-t" data-i18n="hb_heavy_t">重载 3D 平衡（省电稳帧）</div>
+        <div class="sheet-opt-d" data-i18n="hb_heavy_d">切场景与开仓库瞬间秒提频，稳定跑图自动回落甜点频，兼顾流畅与低温。</div>
+      </div>
+      <span class="sheet-check"></span>
+    </button>
+    <button type="button" class="sheet-opt" data-val="balanced">
+      <div>
+        <div class="sheet-opt-t" data-i18n="hb_bal_t">高帧竞技省电（MOBA / FPS）</div>
+        <div class="sheet-opt-d" data-i18n="hb_bal_d">90/120/144 帧一条直线，功耗压低更凉快。</div>
+      </div>
+      <span class="sheet-check"></span>
+    </button>
+    <button type="button" class="sheet-opt" data-val="extreme">
+      <div>
+        <div class="sheet-opt-t" data-i18n="hb_ext_t">极致稳帧性能</div>
+        <div class="sheet-opt-d" data-i18n="hb_ext_d">最激进的提频与响应曲线，适合超重度场景或极限测试（功耗略高）。</div>
+      </div>
+      <span class="sheet-check"></span>
+    </button>
+  </div>
+
+  <!-- Full-screen subpage for unified game & daily-app HMBird rules -->
+  <div class="subpage" id="subpage-hb-apps">
+    <div class="subpage-bar">
+      <button type="button" class="subpage-back" id="btn-hb-apps-back" aria-label="Back">
+        <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <h2 class="subpage-title" data-i18n="hb_apps_title">应用分档设置</h2>
+      <button type="button" class="pill" id="btn-hb-apps-reset" style="border:none;cursor:pointer;" data-i18n="reset_default">恢复默认</button>
+    </div>
+    <div class="subpage-search-wrap">
+      <input type="text" class="subpage-search" id="hb-apps-search" placeholder="搜索应用名或包名…" />
+    </div>
+    <div class="subpage-body" id="hb-apps-list"></div>
+  </div>
+
+  <!-- Anchored glass popover menu (expands directly from trigger button) -->
+  <div class="pop-scrim" id="pop-scrim"></div>
+  <div class="coui-popover" id="coui-popover"></div>
 
   <!-- COUI Bottom Sheet for charge session history picker -->
   <div class="sheet-scrim" id="sess-scrim"></div>

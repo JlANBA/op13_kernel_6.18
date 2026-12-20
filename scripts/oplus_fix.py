@@ -1019,6 +1019,11 @@ EDITS = [
      "\tdev_map_file.f_flags = O_DSYNC | __O_SYNC | O_NOATIME;\n"
      "\tdev_map_file.f_inode = bdev->bd_mapping->host;\n",
      "bdev_file_open_by_dev(dev, BLK_OPEN_READ | BLK_OPEN_WRITE | BLK_OPEN_EXCL, THIS_MODULE, NULL)"),
+    # k618 gsim (from walunt236 ce4522d): gsi_start_channel calls GSI_ASSERT()=BUG() on HW start
+    # timeout; unlock and return -GSI_STATUS_ERROR so ipa_dp.c rolls back cleanly instead of panicking.
+    ("gsi.c",
+     "\t\tgsi_dump_ch_info(chan_hdl);\n\t\tGSI_ASSERT();\n",
+     "\t\tgsi_dump_ch_info(chan_hdl);\n\t\tmutex_unlock(&gsi_ctx->mlock);\n\t\treturn -GSI_STATUS_ERROR;\n"),
 ]
 
 

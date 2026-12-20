@@ -7,6 +7,8 @@ MODDIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 TUNING_CONF="$MODDIR/k618_tuning.conf"
 SVOOC_CONF="$MODDIR/k618_svooc.conf"
 THERMAL_CONF="$MODDIR/k618_thermal.conf"
+HMBIRD_CONF="$MODDIR/k618_hmbird.conf"
+HMBIRD_APPS_CONF="$MODDIR/k618_hmbird_apps.conf"
 DATA_DIR="$MODDIR/data"
 SESS_DIR="$DATA_DIR/sessions"
 LOG_DIR="$DATA_DIR/logs"
@@ -31,7 +33,12 @@ wr() {
 }
 
 rd() {
-	[ -r "$1" ] && cat "$1" 2>/dev/null | tr -d '\r\n'
+	local _v=""
+	if [ -r "$1" ]; then
+		IFS= read -r _v < "$1" 2>/dev/null || true
+		_v="${_v%$'\r'}"
+	fi
+	printf '%s' "$_v"
 }
 
 json_esc() {
@@ -194,6 +201,7 @@ cmd_tuning_set() {
 	done
 	save_tuning_conf
 	apply_tuning
+	klog "tuning updated: ks=$KSWAPD_SWAPPINESS ds=$DIRECT_SWAPPINESS mp=$MAX_COMP_PCT wm=$WATERMARK_SCALE_FACTOR vfs=$VFS_CACHE_PRESSURE"
 	cmd_tuning_get
 }
 
@@ -201,6 +209,7 @@ cmd_tuning_reset() {
 	load_tuning_defaults
 	save_tuning_conf
 	apply_tuning
+	klog "tuning reset to defaults"
 	cmd_tuning_get
 }
 
@@ -325,6 +334,7 @@ cmd_svooc_set() {
 	done
 	save_svooc_conf
 	apply_svooc_once
+	klog "svooc/plc updated: max_ma=$SVOOC_MAX_MA shell=$SVOOC_SHELL_EMUL_C limit=$CHG_UP_LIMIT plc=$PLC_BYPASS vooc_dis=$VOOC_DISABLE"
 	cmd_svooc_get
 }
 
@@ -332,6 +342,7 @@ cmd_svooc_reset() {
 	load_svooc_defaults
 	save_svooc_conf
 	apply_svooc_once
+	klog "svooc/plc reset to defaults"
 	local emul_path
 	emul_path="$(find_shell_back_emul 2>/dev/null)"
 	[ -n "$emul_path" ] && wr "$emul_path" 0
@@ -445,9 +456,7 @@ cmd_overview() {
 
 	if [ -x "$MODDIR/bin/k618_tuner" ]; then
 		hb_mode="private"
-		local hb_out
-		hb_out="$(/system/bin/service check vendor.oplus.hardware.hummingbird.IOplusHmbirdService/default 2>/dev/null)"
-		if echo "$hb_out" | grep -q "found" && ! echo "$hb_out" | grep -q "not found"; then
+		if pgrep -x k618_tuner >/dev/null 2>&1 || [ -r /sys/kernel/sched_ext/state ]; then
 			hb_ok=1
 		fi
 	fi
@@ -472,7 +481,6 @@ cmd_overview() {
 	vbat_uv="$(rd /sys/class/power_supply/battery/voltage_now)"
 	ibat_ua="$(rd /sys/class/power_supply/battery/current_now)"
 	batt_temp="$(rd /sys/class/power_supply/battery/temp)"
-	shell_temp="$(read_shell_temp_deci)"
 	usb_online="$(rd /sys/class/power_supply/usb/online)"
 	proto="$(rd /sys/class/oplus_chg/common/protocol_type)"
 	plc_st="$(rd /sys/class/oplus_chg/common/plc)"
@@ -549,25 +557,44 @@ EOF
 	[ -z "$design_cap" ] && design_cap=0
 	[ -z "$batt_qmax" ] && batt_qmax=0
 
-	# BTB temp & CPU hotspot temp (deci-C)
-	local btb_temp=0 hotspot_temp=0 tz tz_t tz_v tz_d
-	for tz in /sys/class/thermal/thermal_zone*; do
-		[ -r "$tz/type" ] && [ -r "$tz/temp" ] || continue
-		tz_t="$(cat "$tz/type" 2>/dev/null)"
-		case "$tz_t" in
-			*btb*)
-				tz_v="$(cat "$tz/temp" 2>/dev/null | tr -d '\r\n')"
-				case "$tz_v" in ''|*[!0-9-]*) continue ;; esac
-				[ "$tz_v" -gt 1000 ] && tz_d=$((tz_v / 100)) || tz_d="$tz_v"
-				[ "$tz_d" -gt "$btb_temp" ] && btb_temp="$tz_d"
-				;;
-			cpu-*|cpuss-*)
-				tz_v="$(cat "$tz/temp" 2>/dev/null | tr -d '\r\n')"
-				case "$tz_v" in ''|*[!0-9-]*) continue ;; esac
-				[ "$tz_v" -gt 1000 ] && tz_d=$((tz_v / 100)) || tz_d="$tz_v"
-				[ "$tz_d" -gt "$hotspot_temp" ] && hotspot_temp="$tz_d"
-				;;
-		esac
+	# Cached thermal zone paths (avoids scanning 80+ thermal_zone* on every overview call)
+	local tz_cache="$DATA_DIR/.tz_cache"
+	local TZ_SHELL="" TZ_BTB="" TZ_CPUS=""
+	if [ -r "$tz_cache" ]; then
+		. "$tz_cache" 2>/dev/null || true
+	fi
+	if [ -z "$TZ_SHELL" ] || [ -z "$TZ_CPUS" ]; then
+		mkdir -p "$DATA_DIR" 2>/dev/null
+		local tz tz_t
+		for tz in /sys/class/thermal/thermal_zone*; do
+			[ -r "$tz/type" ] && [ -r "$tz/temp" ] || continue
+			IFS= read -r tz_t < "$tz/type" 2>/dev/null || continue
+			case "$tz_t" in
+				shell_back) TZ_SHELL="$tz/temp" ;;
+				*btb*) [ -z "$TZ_BTB" ] && TZ_BTB="$tz/temp" ;;
+				cpu-0-*|cpu-1-*|cpuss-*|gpuss-0) TZ_CPUS="$TZ_CPUS $tz/temp" ;;
+			esac
+		done
+		printf 'TZ_SHELL="%s"\nTZ_BTB="%s"\nTZ_CPUS="%s"\n' "$TZ_SHELL" "$TZ_BTB" "$TZ_CPUS" > "$tz_cache" 2>/dev/null || true
+	fi
+
+	local shell_temp=0 btb_temp=0 hotspot_temp=0 tz_f tz_v tz_d
+	if [ -n "$TZ_SHELL" ] && [ -r "$TZ_SHELL" ]; then
+		IFS= read -r tz_v < "$TZ_SHELL" 2>/dev/null || tz_v=0
+		case "$tz_v" in ''|*[!0-9-]*) tz_v=0 ;; esac
+		[ "$tz_v" -gt 1000 ] && shell_temp=$((tz_v / 100)) || shell_temp="$tz_v"
+	fi
+	if [ -n "$TZ_BTB" ] && [ -r "$TZ_BTB" ]; then
+		IFS= read -r tz_v < "$TZ_BTB" 2>/dev/null || tz_v=0
+		case "$tz_v" in ''|*[!0-9-]*) tz_v=0 ;; esac
+		[ "$tz_v" -gt 1000 ] && btb_temp=$((tz_v / 100)) || btb_temp="$tz_v"
+	fi
+	for tz_f in $TZ_CPUS; do
+		[ -r "$tz_f" ] || continue
+		IFS= read -r tz_v < "$tz_f" 2>/dev/null || continue
+		case "$tz_v" in ''|*[!0-9-]*) continue ;; esac
+		[ "$tz_v" -gt 1000 ] && tz_d=$((tz_v / 100)) || tz_d="$tz_v"
+		[ "$tz_d" -gt "$hotspot_temp" ] && hotspot_temp="$tz_d"
 	done
 
 	local shutdown_mv=0
@@ -697,6 +724,7 @@ cmd_thermal_set() {
 	done
 	save_thermal_conf
 	cmd_thermal_apply
+	klog "thermal relax updated: enable=$THERMAL_ENABLE horae_off=$THERMAL_DISABLE_HORAE gauge_fast=$THERMAL_GAUGE_FAST"
 	cmd_thermal_get
 }
 
@@ -704,6 +732,7 @@ cmd_thermal_reset() {
 	load_thermal_defaults
 	save_thermal_conf
 	cmd_thermal_apply
+	klog "thermal relax reset to stock"
 	cmd_thermal_get
 }
 
@@ -902,6 +931,116 @@ cmd_logs_export() {
 	printf '{"ok":true,"path":"%s"}\n' "$(json_esc "$out")"
 }
 
+cmd_hmbird_get() {
+	local avail=0 mode="auto"
+	[ -x "$MODDIR/bin/k618_tuner" ] && avail=1
+	if [ -r "$HMBIRD_CONF" ]; then
+		local m
+		m="$(sed -n 's/^MODE=//p' "$HMBIRD_CONF" 2>/dev/null | tr -d '\r\n')"
+		case "$m" in auto|daily|light|balanced|heavy|extreme) mode="$m" ;; esac
+	fi
+	printf '{"ok":true,"avail":%d,"mode":"%s"}\n' "$avail" "$mode"
+}
+
+cmd_hmbird_set() {
+	local mode="$1"
+	case "$mode" in
+		auto|daily|light|balanced|heavy|extreme) ;;
+		*) mode="auto" ;;
+	esac
+	printf 'MODE=%s\n' "$mode" > "$HMBIRD_CONF" 2>/dev/null
+	klog "hmbird profile set to $mode"
+	cmd_hmbird_get
+}
+
+cmd_hmbird_apps_list() {
+	# Single-pass awk over pm list + dumpsys game + /data/app game-engine libs (<120ms total!)
+	local tmp_games="$DATA_DIR/.games_tmp"
+	mkdir -p "$DATA_DIR" 2>/dev/null
+	{
+		dumpsys game 2>/dev/null | awk '/package /{for(i=1;i<=NF;i++) if($i=="package" && $(i+1)!="") print $(i+1)}'
+		local d lib p
+		for d in /data/app/*/*/lib/arm64 /data/app/*/*/lib/arm; do
+			[ -d "$d" ] || continue
+			for lib in "$d"/libunity.so "$d"/libil2cpp.so "$d"/libUE4.so "$d"/libUnreal.so "$d"/libcocos*.so "$d"/libgodot*.so "$d"/libfmod*.so "$d"/libhl.so; do
+				if [ -e "$lib" ]; then
+					p="${d#/data/app/*/}"
+					echo "${p%%-*}"
+					break
+				fi
+			done
+		done
+	} | sort -u > "$tmp_games" 2>/dev/null || : > "$tmp_games"
+	[ -f "$HMBIRD_APPS_CONF" ] || : > "$HMBIRD_APPS_CONF"
+	pm list packages -3 2>/dev/null | sed 's/^package://' | awk -v gfile="$tmp_games" -v cfile="$HMBIRD_APPS_CONF" '
+		BEGIN {
+			while ((getline g < gfile) > 0) { if (g != "") isg[g] = 1 }
+			close(gfile)
+			while ((getline line < cfile) > 0) {
+				n = split(line, a, "=")
+				if (n >= 2 && a[1] != "") { ov[a[1]] = a[2]; seen_c[a[1]] = 1 }
+			}
+			close(cfile)
+			printf "{\"ok\":true,\"apps\":["
+			first = 1
+		}
+		function emit(pkg,   tier, def_t, gflag) {
+			if (pkg == "" || emitted[pkg]) return
+			emitted[pkg] = 1
+			tier = (pkg in ov) ? ov[pkg] : "auto"
+			gflag = 0
+			if (pkg ~ /(kurogame\.kjq|mihoyo\.hyperion|mihoyo\.hoyolab|miyoushe|hypergryph\.skland|tencent\.mobileqq|tencent\.mm|tencent\.tim|tencent\.gamehelper|nearme\.gamecenter|ss\.android\.ugc|smile\.gifmaker|taobao|jingdong|alipay|weibo)/) {
+				def_t = "off"
+			} else if (pkg ~ /(endfield|yuanshen|Genshin|wutheringwaves|mingchao|hkrpg|StarRail|\.nap|Zenless|infinitynikki|nshm|arknights|bh3|honkai|naraka|jujutsu|silverpalace|yh\.laohu|carx|grid|wreckfest)/) {
+				def_t = "heavy"
+				gflag = 1
+			} else if (pkg ~ /(tmgp\.sgame|pubgmhd|deltaforce|dfm|codm|lolm|jkchess|\.cf$|cfm|mf\.uam|valorant|mobile\.legends|brawlstars|speedmobile|qqspeed|popkart|aceforce|Phigros)/) {
+				def_t = "balanced"
+				gflag = 1
+			} else if (pkg in isg) {
+				def_t = "light"
+				gflag = 1
+			} else {
+				def_t = "off"
+			}
+			if (!first) printf ","
+			first = 0
+			printf "{\"pkg\":\"%s\",\"tier\":\"%s\",\"def\":\"%s\",\"is_game\":%d}", pkg, tier, def_t, gflag
+		}
+		{ emit($1) }
+		END {
+			for (p in seen_c) emit(p)
+			printf "]}\n"
+		}
+	'
+	rm -f "$tmp_games" 2>/dev/null || true
+}
+
+cmd_hmbird_app_set() {
+	local pkg="$1" tier="$2"
+	case "$pkg" in
+		''|*[!A-Za-z0-9._-]*) echo '{"ok":false,"error":"invalid pkg"}'; return 1 ;;
+	esac
+	case "$tier" in
+		auto|daily|light|balanced|heavy|extreme|off) ;;
+		*) echo '{"ok":false,"error":"invalid tier"}'; return 1 ;;
+	esac
+	touch "$HMBIRD_APPS_CONF" 2>/dev/null
+	awk -F'=' -v p="$pkg" '$1!=p && NF>=2' "$HMBIRD_APPS_CONF" > "$HMBIRD_APPS_CONF.tmp" 2>/dev/null || true
+	if [ "$tier" != "auto" ]; then
+		printf '%s=%s\n' "$pkg" "$tier" >> "$HMBIRD_APPS_CONF.tmp"
+	fi
+	mv -f "$HMBIRD_APPS_CONF.tmp" "$HMBIRD_APPS_CONF" 2>/dev/null
+	klog "hmbird app rule: $pkg=$tier"
+	printf '{"ok":true,"pkg":"%s","tier":"%s"}\n' "$(json_esc "$pkg")" "$tier"
+}
+
+cmd_hmbird_apps_reset() {
+	rm -f "$HMBIRD_APPS_CONF" 2>/dev/null
+	klog "hmbird per-app rules cleared"
+	echo '{"ok":true}'
+}
+
 cmd_logs_get() {
 	mkdir -p "$LOG_DIR" 2>/dev/null
 	local text=""
@@ -931,6 +1070,11 @@ case "$CMD" in
 	thermal_set) cmd_thermal_set "$@" ;;
 	thermal_apply) cmd_thermal_apply ;;
 	thermal_reset) cmd_thermal_reset ;;
+	hmbird_get) cmd_hmbird_get ;;
+	hmbird_set) cmd_hmbird_set "$@" ;;
+	hmbird_apps_list) cmd_hmbird_apps_list ;;
+	hmbird_app_set) cmd_hmbird_app_set "$@" ;;
+	hmbird_apps_reset) cmd_hmbird_apps_reset ;;
 	chg_sessions) cmd_chg_sessions ;;
 	chg_session_data) cmd_chg_session_data "$@" ;;
 	chg_sessions_clear) cmd_chg_sessions_clear ;;
@@ -948,10 +1092,12 @@ case "$CMD" in
 			touch "$MODDIR/.cvchg_disabled"
 			MODDIR="$CVCHG_DIR" "$CVCHG_DIR/bin/cvchg" webui clear_forces >/dev/null 2>&1 || true
 			pkill -f "[c]vchg/bin/cvchg" >/dev/null 2>&1 || true
+			klog "cvchg disabled by user (restored to stock)"
 			echo '{"ok":true,"enabled":0}'
 		else
 			rm -f "$MODDIR/.cvchg_disabled"
 			MODDIR="$CVCHG_DIR" "$CVCHG_DIR/bin/cvchg" service-daemon >/dev/null 2>&1 || true
+			klog "cvchg enabled by user"
 			echo '{"ok":true,"enabled":1}'
 		fi
 		;;
@@ -969,8 +1115,8 @@ case "$CMD" in
 	uvctl)
 		[ -x "$UVCTL_DIR/bin/uvctl" ] || { echo '{"ok":false,"error":"uvctl binary missing"}'; exit 1; }
 		case "$1" in
-			save) rm -f "$MODDIR/.uvctl_disabled" ;;
-			restore) touch "$MODDIR/.uvctl_disabled" ;;
+			save) rm -f "$MODDIR/.uvctl_disabled"; klog "uvctl saved: $*" ;;
+			restore) touch "$MODDIR/.uvctl_disabled"; klog "uvctl restored to stock" ;;
 		esac
 		MODDIR="$UVCTL_DIR" exec "$UVCTL_DIR/bin/uvctl" webui "$@"
 		;;

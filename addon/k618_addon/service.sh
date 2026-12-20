@@ -54,20 +54,28 @@ while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ]; do
 done
 
 KVER="$(uname -r 2>/dev/null)"
+klog "boot: kernel=$KVER memcomp=$(cat /sys/kernel/mm/memcomp/compressor 2>/dev/null || echo off) bore=$(cat /proc/sys/kernel/sched_bore 2>/dev/null || echo n/a) private=$HAS_PRIVATE"
 case "$KVER" in
 	6.18.*)
 		# 1. Apply VM & memcomp tuning (saved user config or recommended defaults)
 		"$CTL" apply_tuning >/dev/null 2>&1 || true
 		"$CTL" thermal_apply >/dev/null 2>&1 || true
+		klog "boot: applied VM/memcomp & thermal config"
 
 		# 2. Launch cvchg constant-voltage & thermal controller (UFCS/PPS) unless disabled by user
 		if [ -x "$MODDIR/cvchg/bin/cvchg" ] && [ ! -f "$MODDIR/.cvchg_disabled" ]; then
 			MODDIR="$MODDIR/cvchg" "$MODDIR/cvchg/bin/cvchg" service-daemon >/dev/null 2>&1 || true
+			klog "boot: started cvchg daemon"
+		else
+			klog "boot: cvchg skipped (disabled or missing)"
 		fi
 
 		# 3. Apply uvctl battery unlock service unless disabled by user
 		if [ -x "$MODDIR/uvctl/bin/uvctl" ] && [ ! -f "$MODDIR/.uvctl_disabled" ]; then
 			MODDIR="$MODDIR/uvctl" "$MODDIR/uvctl/bin/uvctl" service >/dev/null 2>&1 &
+			klog "boot: started uvctl service"
+		else
+			klog "boot: uvctl skipped (disabled or missing)"
 		fi
 
 		# 4. Launch SVOOC / PLC background thermal guard

@@ -57,14 +57,24 @@ fi
 
 # Preserve user configurations, charge history and logs across upgrades
 OLD_MOD="/data/adb/modules/k618_kernel_tuning"
+HAS_PREV_CFG=0
 if [ -d "$OLD_MOD" ]; then
-	for f in k618_tuning.conf k618_svooc.conf k618_thermal.conf; do
-		[ -f "$OLD_MOD/$f" ] && cp -af "$OLD_MOD/$f" "$MODPATH/$f"
+	for f in k618_tuning.conf k618_svooc.conf k618_thermal.conf k618_hmbird.conf k618_hmbird_apps.conf .cvchg_disabled .uvctl_disabled; do
+		if [ -f "$OLD_MOD/$f" ]; then
+			cp -af "$OLD_MOD/$f" "$MODPATH/$f"
+			HAS_PREV_CFG=1
+		fi
 	done
 	[ -d "$OLD_MOD/data" ] && cp -af "$OLD_MOD/data" "$MODPATH/data"
-	[ -f "$OLD_MOD/cvchg/cvchg.conf" ] && cp -af "$OLD_MOD/cvchg/cvchg.conf" "$MODPATH/cvchg/cvchg.conf"
+	if [ -f "$OLD_MOD/cvchg/cvchg.conf" ]; then
+		cp -af "$OLD_MOD/cvchg/cvchg.conf" "$MODPATH/cvchg/cvchg.conf"
+		HAS_PREV_CFG=1
+	fi
 	[ -d "$OLD_MOD/cvchg/logs" ] && cp -af "$OLD_MOD/cvchg/logs" "$MODPATH/cvchg/logs"
-	[ -f "$OLD_MOD/uvctl/uvctl.conf" ] && cp -af "$OLD_MOD/uvctl/uvctl.conf" "$MODPATH/uvctl/uvctl.conf"
+	if [ -f "$OLD_MOD/uvctl/uvctl.conf" ]; then
+		cp -af "$OLD_MOD/uvctl/uvctl.conf" "$MODPATH/uvctl/uvctl.conf"
+		HAS_PREV_CFG=1
+	fi
 	[ -f "$OLD_MOD/uvctl/state.conf" ] && cp -af "$OLD_MOD/uvctl/state.conf" "$MODPATH/uvctl/state.conf"
 	[ -d "$OLD_MOD/uvctl/logs" ] && cp -af "$OLD_MOD/uvctl/logs" "$MODPATH/uvctl/logs"
 fi
@@ -100,48 +110,70 @@ if [ -x "$MODPATH/cvchg/bin/cvchg" ] && [ ! -f "$MODPATH/cvchg/cvchg.conf" ]; th
 fi
 
 # Interactive volume-key feature selector (8s timeout -> safe default)
+# Uses `getevent -lqc 1` (exits after 1 event -> flushes stdout immediately without pipe buffering)
 vol_choose() {
 	local def="$1"
 	if [ "${K618_NONINTERACTIVE:-0}" = "1" ] || ! command -v getevent >/dev/null 2>&1; then
 		echo "$def"
 		return 0
 	fi
-	local ev_file="$MODPATH/.vol_key_choice"
-	rm -f "$ev_file"
-	(
-		getevent -l 2>/dev/null | while IFS= read -r line; do
-			case "$line" in
-				*KEY_VOLUMEUP*DOWN*)
-					echo "1" > "$ev_file"
-					break
-					;;
-				*KEY_VOLUMEDOWN*DOWN*)
-					echo "0" > "$ev_file"
-					break
-					;;
-			esac
-		done
-	) &
-	local subpid=$!
-	local waited=0
-	while [ "$waited" -lt 80 ]; do
-		[ -f "$ev_file" ] && break
-		sleep 0.1 2>/dev/null || sleep 1
-		waited=$((waited + 1))
+	local now deadline rem ev
+	now="$(date +%s 2>/dev/null || echo 0)"
+	deadline=$((now + 8))
+	while :; do
+		now="$(date +%s 2>/dev/null || echo 0)"
+		rem=$((deadline - now))
+		[ "$rem" -le 0 ] && break
+		ev="$(timeout "$rem" getevent -lqc 1 2>/dev/null)" || true
+		case "$ev" in
+			*KEY_VOLUMEUP*DOWN*)
+				sleep 0.25 2>/dev/null || true
+				echo "1"
+				return 0
+				;;
+			*KEY_VOLUMEDOWN*DOWN*)
+				sleep 0.25 2>/dev/null || true
+				echo "0"
+				return 0
+				;;
+		esac
 	done
-	pkill -P "$subpid" 2>/dev/null || true
-	kill "$subpid" 2>/dev/null || true
-	wait "$subpid" 2>/dev/null || true
-	if [ -f "$ev_file" ]; then
-		local ans
-		ans="$(cat "$ev_file" 2>/dev/null)"
-		rm -f "$ev_file"
-		echo "${ans:-$def}"
-	else
-		echo "$def"
-	fi
+	echo "$def"
 }
 
+KEEP_PREV=0
+if [ "$HAS_PREV_CFG" = "1" ]; then
+	PREV_CV="开"; PREV_CV_EN="ON"
+	[ -f "$MODPATH/.cvchg_disabled" ] && PREV_CV="关" && PREV_CV_EN="OFF"
+	PREV_UV="开"; PREV_UV_EN="ON"
+	[ -f "$MODPATH/.uvctl_disabled" ] && PREV_UV="关" && PREV_UV_EN="OFF"
+	PREV_TH_VAL="$(sed -n 's/^THERMAL_ENABLE=//p' "$MODPATH/k618_thermal.conf" 2>/dev/null | head -n1)"
+	if [ "$PREV_TH_VAL" = "1" ]; then
+		PREV_TH="开"; PREV_TH_EN="ON"
+	else
+		PREV_TH="关"; PREV_TH_EN="OFF"
+	fi
+	if is_zh; then
+		ui_print "----------------------------------------"
+		ui_print "- 检测到上次已有配置（快充：${PREV_CV} | 解容：${PREV_UV} | 温控放宽：${PREV_TH}）"
+		ui_print "- 是否延续上次配置？（8 秒未按键自动延续）"
+		ui_print "  音量+ = 延续上次配置（默认推荐） | 音量- = 重新选择"
+	else
+		ui_print "----------------------------------------"
+		ui_print "- Existing config found (FastChg: ${PREV_CV_EN} | Unlock: ${PREV_UV_EN} | Thermal: ${PREV_TH_EN})"
+		ui_print "- Keep previous configuration? (8s timeout keeps existing)"
+		ui_print "  Vol+ = Keep previous (default) | Vol- = Reconfigure"
+	fi
+	KEEP_PREV="$(vol_choose 1)"
+	if [ "$KEEP_PREV" = "1" ]; then
+		is_zh && ui_print "  -> 已选择：延续上次配置，跳过后续选项" || ui_print "  -> Selected: Keep previous configuration"
+		ui_print "----------------------------------------"
+	else
+		is_zh && ui_print "  -> 已选择：重新配置各项功能开关" || ui_print "  -> Selected: Reconfigure feature toggles"
+	fi
+fi
+
+if [ "$KEEP_PREV" != "1" ]; then
 if is_zh; then
 	ui_print "----------------------------------------"
 	ui_print "- 功能开关选择（8 秒未按键自动使用推荐默认，安装后均可在 WebUI 随时修改）"
@@ -205,6 +237,7 @@ else
 	is_zh && ui_print "  -> 已选择：关闭温控放宽（保持原厂）" || ui_print "  -> Selected: Disable Thermal Relax (stock)"
 fi
 ui_print "----------------------------------------"
+fi
 
 if is_zh; then
 	ui_print "- 安装完成，请重启手机生效（重启后可在 KernelSU 中打开 WebUI）。"

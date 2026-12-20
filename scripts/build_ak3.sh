@@ -60,11 +60,16 @@ if [ -f "$AKHOME/k618_tuning.zip" ]; then
 		ui_print " ";
 		ui_print "Installing bundled 6.18 Kernel Add-on Module...";
 		rm -rf /data/adb/modules/op16_hmbird_plugin 2>/dev/null;
-		if /data/adb/ksud module install "$AKHOME/k618_tuning.zip"; then
+		rm -f "$AKHOME/.ksu_rc";
+		( /data/adb/ksud module install "$AKHOME/k618_tuning.zip" 2>&1; echo $? > "$AKHOME/.ksu_rc" ) | while IFS= read -r _line; do
+			ui_print "${_line:- }";
+		done;
+		if [ "$(cat "$AKHOME/.ksu_rc" 2>/dev/null)" = "0" ]; then
 			ui_print "6.18 Kernel Add-on Module installed via ksud!";
 		else
 			ui_print "Warning: ksud module install returned non-zero";
 		fi;
+		rm -f "$AKHOME/.ksu_rc";
 	elif [ -d /data/adb/modules ]; then
 		ui_print " ";
 		ui_print "Extracting bundled 6.18 Kernel Add-on Module...";

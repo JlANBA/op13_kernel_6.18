@@ -11,6 +11,7 @@ case "$(uname -r 2>/dev/null)" in
 			case "$arg" in
 				rmnet_shs|rmnet_perf|rmnet_offload|qca_cld3*|oplus_data_record*)
 					echo "[k618] blocked stock modprobe ($*) on 6.18" > /dev/kmsg 2>/dev/null || true
+					printf '[%s] guard: blocked stock modprobe (%s)\n' "$(date '+%m-%d %H:%M:%S' 2>/dev/null)" "$*" >> /data/adb/modules/k618_kernel_tuning/data/logs/k618.log 2>/dev/null || true
 					exit 0
 					;;
 			esac

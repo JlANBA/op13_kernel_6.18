@@ -740,3 +740,186 @@ html, body {
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+/* Full-screen ColorOS-style subpage (Per-Game HMBird Rules) */
+.subpage {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: var(--coui-bg);
+  transform: translateX(100%);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  flex-direction: column;
+}
+.subpage.open { transform: translateX(0); }
+.subpage-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(var(--top-inset) + 12px) 16px 12px;
+  background: var(--coui-bg);
+  flex-shrink: 0;
+}
+.subpage-back {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: var(--coui-card);
+  color: var(--coui-text);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--coui-card-shadow);
+}
+.subpage-back svg {
+  width: 20px; height: 20px;
+  stroke: currentColor; fill: none; stroke-width: 2.2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.subpage-title {
+  flex: 1;
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0;
+}
+.subpage-search-wrap {
+  padding: 0 16px 10px;
+  flex-shrink: 0;
+}
+.subpage-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 14px;
+  border-radius: 16px;
+  border: none;
+  background: var(--coui-card);
+  color: var(--coui-text);
+  font-size: 14px;
+  box-shadow: var(--coui-card-shadow);
+  outline: none;
+}
+.subpage-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 16px calc(var(--bottom-inset) + 28px);
+}
+.app-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--coui-card);
+  border-radius: 18px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  box-shadow: var(--coui-card-shadow);
+}
+.app-icon-wrap {
+  width: 42px; height: 42px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--coui-primary-tint);
+  color: var(--coui-primary);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px; font-weight: 700;
+  position: relative;
+}
+.app-icon-wrap img {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.app-meta { flex: 1; min-width: 0; }
+.app-name {
+  font-size: 14px; font-weight: 600;
+  color: var(--coui-text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.app-sub {
+  font-size: 11px;
+  color: var(--coui-text-sec);
+  margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tier-btn {
+  flex-shrink: 0;
+  border: none;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--coui-card-2);
+  color: var(--coui-text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+.tier-btn:active { transform: scale(0.95); }
+.tier-btn.custom {
+  background: var(--coui-primary);
+  color: #fff;
+}
+
+/* KernelSU / ColorOS glass anchored popover menu (expands from trigger button) */
+.pop-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: none;
+}
+.pop-scrim.open { display: block; }
+.coui-popover {
+  position: fixed;
+  z-index: 85;
+  min-width: 168px;
+  max-width: 240px;
+  padding: 8px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  opacity: 0;
+  transform: scale(0.84);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.05);
+}
+[data-theme="dark"] .coui-popover {
+  background: rgba(34, 38, 46, 0.92);
+  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.56), 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .coui-popover {
+    background: rgba(34, 38, 46, 0.92);
+    box-shadow: 0 12px 38px rgba(0, 0, 0, 0.56), 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+  }
+}
+.coui-popover.open {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+.pop-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--coui-text);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 11px 14px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.pop-item:active { background: var(--coui-card-2); }
+.pop-item.selected {
+  color: var(--coui-primary);
+  background: var(--coui-primary-tint);
+}
+.pop-check { font-size: 14px; font-weight: 700; }

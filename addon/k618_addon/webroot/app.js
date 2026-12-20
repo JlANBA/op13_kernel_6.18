@@ -1,7 +1,15 @@
 (() => {
   const CTL = '/data/adb/modules/k618_kernel_tuning/bin/k618_ctl.sh';
+
+  // Enable KernelSU edge-to-edge transparent system bars (keeps status bar & gesture pill visible with zero bars)
+  try {
+    if (window.ksu && typeof window.ksu.fullScreen === 'function') {
+      window.ksu.fullScreen(true);
+    }
+  } catch (_) {}
   let lang = (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
   let theme = localStorage.getItem('k618_theme') || 'auto';
+  const darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
   function applyTheme() {
     const root = document.documentElement;
@@ -10,6 +18,14 @@
     } else {
       root.removeAttribute('data-theme');
     }
+    const isDark = theme === 'dark' || (theme === 'auto' && darkMq && darkMq.matches);
+    let meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      document.head.appendChild(meta);
+    }
+    meta.content = isDark ? '#000000' : '#f4f6f5';
     const ico = document.getElementById('ico-theme');
     if (ico) {
       if (theme === 'dark') {
@@ -20,6 +36,11 @@
         ico.innerHTML = '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/>';
       }
     }
+  }
+  if (darkMq && typeof darkMq.addEventListener === 'function') {
+    darkMq.addEventListener('change', () => {
+      if (theme === 'auto') applyTheme();
+    });
   }
 
   const I18N = {
@@ -61,7 +82,7 @@
       kernel_ver: '内核版本',
       uptime: '开机时长',
       oplus_disp: '一加原生显示驱动',
-      hmbird: '风驰游戏调度',
+      hmbird: 'hmbird 调度',
       chg_mods: '快充与解容组件',
       credits: '鸣谢：palazik · walunt236 · nakixii · aapplle',
       sec_chg_stat: '充电功率与时长统计',
@@ -139,6 +160,22 @@
       uv_master_d: '关闭后自动恢复原厂关机电压与电量策略。',
       watt_est: '估算充电功率：约',
       watt_stock: '原厂默认策略（不限流）',
+      sec_hb: 'hmbird 调度（8E 专属）',
+      hb_title: '游戏调度策略',
+      hb_sub: '日常默认走系统 WALT 省电调度，游戏自动按负载走 hmbird 分档；也可在分档设置中为任意其他应用手动开启 hmbird。',
+      hb_mode_lbl: '全局默认策略',
+      hb_auto_t: '自动分档（推荐）',
+      hb_auto_d: '按应用负载与场景自动匹配最佳档位，兼顾流畅与省电。',
+      hb_daily_t: '日常流畅（省电 120Hz）',
+      hb_heavy_t: '重载 3D 平衡（省电稳帧）',
+      hb_heavy_d: '切场景与开仓库瞬间秒提频，稳定跑图自动回落甜点频，兼顾流畅与低温。',
+      hb_bal_t: '高帧竞技省电（MOBA / FPS）',
+      hb_bal_d: '90/120/144 帧一条直线，功耗压低更凉快。',
+      hb_ext_t: '极致稳帧性能',
+      hb_ext_d: '最激进的提频与响应曲线，适合超重度场景或极限测试（功耗略高）。',
+      hb_apps_btn: '应用分档',
+      hb_apps_title: '应用分档设置',
+      close_sheet: '完成',
       sec_th: '温控与性能释放',
       th_title: '温控放宽',
       th_sub: '放宽主板与壳温降频限制，减少高负载与游戏锁帧；严格保留电池物理温度与 USB-C 端口过热保护，电池达 48°C 自动撤回。',
@@ -309,6 +346,22 @@
       uv_master_d: 'Turning off restores stock shutdown voltage and SOC behavior.',
       watt_est: 'Est. charging power: ~',
       watt_stock: 'Stock default (no cap)',
+      sec_hb: 'HMBird Smart Scheduler (8 Elite)',
+      hb_title: 'Game Scheduling Policy',
+      hb_sub: 'Daily apps use stock WALT for best battery; games auto-match hmbird tiers. You can also manually enable hmbird for any other app.',
+      hb_mode_lbl: 'Global Default Policy',
+      hb_auto_t: 'Auto Tier (Recommended)',
+      hb_auto_d: 'Automatically matches the best tier for each app based on workload.',
+      hb_daily_t: 'Daily Smooth (120Hz Saver)',
+      hb_heavy_t: 'Heavy 3D Balance',
+      hb_heavy_d: 'Instant boost on scene/UI switches, settles to sweet-spot clocks during steady play.',
+      hb_bal_t: 'High-FPS Competitive Saver',
+      hb_bal_d: 'Steady 90/120/144 FPS with low power draw and cool thermals.',
+      hb_ext_t: 'Extreme Performance',
+      hb_ext_d: 'Most aggressive boost curve for extreme workloads (higher power).',
+      hb_apps_btn: 'Per-App Rules',
+      hb_apps_title: 'Per-App Profile Rules',
+      close_sheet: 'Done',
       sec_th: 'Thermal & Performance',
       th_title: 'Thermal Relax',
       th_sub: 'Relaxes board & skin throttling to reduce gaming frame drops. Preserves physical battery & USB-C overheat protection; auto-reverts at 48°C battery.',
@@ -893,8 +946,323 @@
     } catch (_) {}
   }
 
+  function setHbModeUI(val) {
+    const v = ['auto', 'daily', 'light', 'heavy', 'balanced', 'extreme'].includes(val) ? val : 'auto';
+    document.getElementById('hb-mode').value = v;
+    const keyMap = { auto: 'hb_auto_t', daily: 'hb_daily_t', light: 'hb_bal_t', heavy: 'hb_heavy_t', balanced: 'hb_bal_t', extreme: 'hb_ext_t' };
+    document.getElementById('hb-mode-label').textContent = t(keyMap[v]);
+    document.getElementById('hb-mode-pill').textContent = t(keyMap[v]).split('（')[0].split(' (')[0];
+    document.querySelectorAll('#hb-sheet .sheet-opt').forEach((opt) => {
+      opt.classList.toggle('selected', opt.getAttribute('data-val') === v);
+    });
+  }
+
+  function closeHbSheet() {
+    document.getElementById('hb-scrim').classList.remove('open');
+    document.getElementById('hb-sheet').classList.remove('open');
+  }
+
+  // Anchored glass popover menu (expands from trigger button, KernelSU style)
+  function closePopover(fromPop) {
+    const pop = document.getElementById('coui-popover');
+    const wasOpen = pop.classList.contains('open');
+    document.getElementById('pop-scrim').classList.remove('open');
+    pop.classList.remove('open');
+    if (wasOpen && !fromPop && navDepth > 0 && history.state && history.state.k618Nav === 'pop') {
+      navDepth--;
+      history.back();
+    }
+  }
+
+  function openAnchoredPopover(anchorEl, options, currentVal, onSelect) {
+    const pop = document.getElementById('coui-popover');
+    const scrim = document.getElementById('pop-scrim');
+    const alreadyOpen = pop.classList.contains('open');
+    pop.innerHTML = '';
+    options.forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pop-item' + (opt.val === currentVal ? ' selected' : '');
+      btn.innerHTML = `<span>${opt.label}</span><span class="pop-check">${opt.val === currentVal ? '✓' : ''}</span>`;
+      btn.addEventListener('click', () => {
+        closePopover(false);
+        onSelect(opt.val);
+      });
+      pop.appendChild(btn);
+    });
+
+    scrim.classList.add('open');
+    pop.style.left = '0px';
+    pop.style.top = '0px';
+    pop.classList.add('open');
+    if (!alreadyOpen) pushNavState('pop');
+
+    const rect = anchorEl.getBoundingClientRect();
+    const pw = pop.offsetWidth || 180;
+    const ph = pop.offsetHeight || 220;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    let left = rect.right - pw;
+    if (left < 12) left = Math.max(12, rect.left);
+    if (left + pw > vw - 12) left = vw - pw - 12;
+
+    const spaceBelow = vh - rect.bottom;
+    let top, originY;
+    if (spaceBelow >= ph + 16 || spaceBelow >= rect.top) {
+      top = Math.min(vh - ph - 12, rect.bottom + 6);
+      originY = 'top';
+    } else {
+      top = Math.max(12, rect.top - ph - 6);
+      originY = 'bottom';
+    }
+    pop.style.transformOrigin = `right ${originY}`;
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  document.getElementById('pop-scrim').addEventListener('click', closePopover);
+
+  document.getElementById('hb-mode-trigger').addEventListener('click', (e) => {
+    const cur = document.getElementById('hb-mode').value;
+    openAnchoredPopover(
+      e.currentTarget,
+      [
+        { val: 'auto', label: t('hb_auto_t') },
+        { val: 'heavy', label: t('hb_heavy_t') },
+        { val: 'balanced', label: t('hb_bal_t') },
+        { val: 'extreme', label: t('hb_ext_t') }
+      ],
+      cur,
+      (val) => setHbModeUI(val)
+    );
+  });
+  document.getElementById('hb-scrim').addEventListener('click', closeHbSheet);
+
+  document.getElementById('btn-hb-save').addEventListener('click', async () => {
+    try {
+      await ctlJson(`hmbird_set ${document.getElementById('hb-mode').value}`);
+      toast(t('saved'));
+      loadTuning();
+    } catch (e) { toast(e.message); }
+  });
+
+  document.getElementById('btn-hb-reset').addEventListener('click', async () => {
+    try {
+      await ctlJson('hmbird_set auto');
+      toast(t('restored'));
+      loadTuning();
+    } catch (e) { toast(e.message); }
+  });
+
+  let hbAppsCache = [];
+  let hbAppsTab = 'enabled'; // 'enabled' | 'daily'
+  function tierLabel(code) {
+    const zh = { auto: '默认', daily: '日常流畅', light: '轻度省电', balanced: '竞技省电', heavy: '重载平衡', extreme: '极致性能', off: '已关闭' };
+    const en = { auto: 'Default', daily: 'Daily Smooth', light: 'Light', balanced: 'Comp Saver', heavy: 'Heavy Bal', extreme: 'Extreme', off: 'Off' };
+    return (lang === 'zh' ? zh : en)[code] || code;
+  }
+
+  function resolveAppLabels(apps) {
+    // Use KernelSU native PackageManager API (v3.x WebUI) to fetch real app labels instantaneously
+    const labelMap = {
+      'com.tencent.mm': lang === 'zh' ? '微信' : 'WeChat',
+      'com.oplus.camera': lang === 'zh' ? '相机' : 'Camera'
+    };
+    try {
+      if (window.ksu && typeof window.ksu.getPackagesInfo === 'function') {
+        const pkgs = apps.map((a) => a.pkg);
+        const raw = window.ksu.getPackagesInfo(JSON.stringify(pkgs));
+        const infos = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (Array.isArray(infos)) {
+          infos.forEach((info) => {
+            if (info && info.packageName && info.appLabel) {
+              labelMap[info.packageName] = info.appLabel;
+            }
+          });
+        }
+      } else if (window.$packageManager && typeof window.$packageManager.getApplicationLabel === 'function') {
+        apps.forEach((a) => {
+          try {
+            const lbl = window.$packageManager.getApplicationLabel(a.pkg);
+            if (lbl) labelMap[a.pkg] = String(lbl);
+          } catch (_) {}
+        });
+      }
+    } catch (_) {}
+    apps.forEach((a) => {
+      a.label = labelMap[a.pkg] || a.pkg.split('.').pop() || a.pkg;
+    });
+  }
+
+  function renderHbApps(filter = '') {
+    const list = document.getElementById('hb-apps-list');
+    const q = (filter || '').trim().toLowerCase();
+    list.innerHTML = '';
+
+    // Single unified list: Games first -> manually enabled non-game apps -> other non-game apps
+    const rank = (a) => {
+      if (a.is_game) return a.tier !== 'auto' ? 0 : (a.def === 'heavy' ? 1 : (a.def === 'balanced' ? 2 : 3));
+      if (a.tier !== 'auto' && a.tier !== 'off') return 4;
+      return 5;
+    };
+
+    const items = hbAppsCache
+      .filter((a) => !q || a.label.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q))
+      .sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label, 'zh'));
+
+    if (!items.length) {
+      list.innerHTML = `<div class="bar-empty" style="padding:32px 0;">${lang === 'zh' ? '未找到匹配的应用' : 'No matching apps found'}</div>`;
+      return;
+    }
+
+    let hdrGames = false;
+    let hdrOther = false;
+    items.forEach((item) => {
+      if (item.is_game && !hdrGames) {
+        const hdr = document.createElement('div');
+        hdr.className = 'section-label';
+        hdr.textContent = lang === 'zh' ? '游戏' : 'Games';
+        list.appendChild(hdr);
+        hdrGames = true;
+      } else if (!item.is_game && !hdrOther) {
+        const hdr = document.createElement('div');
+        hdr.className = 'section-label';
+        hdr.textContent = lang === 'zh' ? '其他应用（默认走 WALT，可按需手动开启）' : 'Other Apps (Stock WALT by default)';
+        list.appendChild(hdr);
+        hdrOther = true;
+      }
+
+      const row = document.createElement('div');
+      row.className = 'app-row';
+      const effTier = item.tier === 'auto' ? item.def : item.tier;
+      const isCustom = item.tier !== 'auto';
+      const isActive = effTier !== 'off';
+      let sub;
+      if (isCustom) {
+        sub = lang === 'zh' ? `已手动设置 · ${tierLabel(item.tier)}` : `Custom · ${tierLabel(item.tier)}`;
+      } else if (item.is_game) {
+        sub = lang === 'zh' ? `自动默认：${tierLabel(item.def)}` : `Auto: ${tierLabel(item.def)}`;
+      } else {
+        sub = lang === 'zh' ? '默认：走 WALT（关闭）' : 'Default: WALT (Off)';
+      }
+      const initial = (item.label || '?').slice(0, 1).toUpperCase();
+
+      const iconWrap = document.createElement('div');
+      iconWrap.className = 'app-icon-wrap';
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.src = `ksu://icon/${item.pkg}`;
+      img.onerror = () => { iconWrap.textContent = initial; };
+      iconWrap.appendChild(img);
+
+      const meta = document.createElement('div');
+      meta.className = 'app-meta';
+      meta.innerHTML = `<div class="app-name">${item.label}</div><div class="app-sub">${sub}</div>`;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tier-btn' + (isCustom && isActive ? ' custom' : '');
+      const btnText = item.tier === 'auto'
+        ? (item.def === 'off' ? (lang === 'zh' ? '关闭' : 'Off') : tierLabel(item.def))
+        : tierLabel(item.tier);
+      btn.textContent = `${btnText} ▾`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const opts = item.is_game
+          ? [
+              { val: 'auto', label: lang === 'zh' ? `默认（${tierLabel(item.def)}）` : `Default (${tierLabel(item.def)})` },
+              { val: 'light', label: tierLabel('light') },
+              { val: 'balanced', label: tierLabel('balanced') },
+              { val: 'heavy', label: tierLabel('heavy') },
+              { val: 'extreme', label: tierLabel('extreme') },
+              { val: 'off', label: lang === 'zh' ? '关闭（走 WALT）' : 'Off (WALT)' }
+            ]
+          : [
+              { val: 'auto', label: lang === 'zh' ? '关闭（默认 WALT）' : 'Off (Default WALT)' },
+              { val: 'light', label: tierLabel('light') },
+              { val: 'balanced', label: tierLabel('balanced') },
+              { val: 'heavy', label: tierLabel('heavy') },
+              { val: 'extreme', label: tierLabel('extreme') }
+            ];
+        openAnchoredPopover(btn, opts, item.tier, async (val) => {
+          try {
+            await ctlJson(`hmbird_app_set ${item.pkg} ${val}`);
+            item.tier = val;
+            renderHbApps(document.getElementById('hb-apps-search').value);
+            toast(`${item.label} · ${val === 'auto' ? (item.def === 'off' ? (lang === 'zh' ? '已关闭' : 'Off') : tierLabel(item.def)) : tierLabel(val)}`);
+          } catch (err) { toast(err.message); }
+        });
+      });
+
+      row.appendChild(iconWrap);
+      row.appendChild(meta);
+      row.appendChild(btn);
+      list.appendChild(row);
+    });
+  }
+
+  let navDepth = 0;
+  function pushNavState(tag) {
+    try {
+      history.pushState({ k618Nav: tag }, '');
+      navDepth++;
+    } catch (_) {}
+  }
+
+  function closeHbAppsPage(fromPop) {
+    closePopover();
+    const el = document.getElementById('subpage-hb-apps');
+    if (!el.classList.contains('open')) return;
+    el.classList.remove('open');
+    if (!fromPop && navDepth > 0 && history.state && history.state.k618Nav === 'hb-apps') {
+      navDepth--;
+      history.back();
+    }
+  }
+
+  document.getElementById('btn-hb-apps').addEventListener('click', async () => {
+    document.getElementById('hb-apps-search').value = '';
+    const el = document.getElementById('subpage-hb-apps');
+    if (!el.classList.contains('open')) {
+      el.classList.add('open');
+      pushNavState('hb-apps');
+    }
+    if (hbAppsCache.length) {
+      renderHbApps('');
+    } else {
+      document.getElementById('hb-apps-list').innerHTML = `<div class="bar-empty" style="padding:32px 0;">${lang === 'zh' ? '加载中…' : 'Loading...'}</div>`;
+    }
+    try {
+      const d = await ctlJson('hmbird_apps_list');
+      hbAppsCache = (d && d.apps) || [];
+      resolveAppLabels(hbAppsCache);
+      renderHbApps(document.getElementById('hb-apps-search').value);
+    } catch (e) { toast(e.message); }
+  });
+  document.getElementById('hb-apps-search').addEventListener('input', (e) => renderHbApps(e.target.value));
+  document.getElementById('btn-hb-apps-back').addEventListener('click', () => closeHbAppsPage(false));
+  document.getElementById('btn-hb-apps-reset').addEventListener('click', async () => {
+    try {
+      await ctlJson('hmbird_apps_reset');
+      hbAppsCache.forEach((a) => { a.tier = 'auto'; });
+      renderHbApps(document.getElementById('hb-apps-search').value);
+      toast(t('restored'));
+    } catch (e) { toast(e.message); }
+  });
+
   async function loadTuning() {
     loadLogs();
+    try {
+      const hb = await ctlJson('hmbird_get');
+      const wrap = document.getElementById('hb-card-wrap');
+      if (hb && hb.ok && hb.avail) {
+        wrap.style.display = '';
+        setHbModeUI(hb.mode);
+      } else {
+        wrap.style.display = 'none';
+      }
+    } catch (_) {}
     try {
       const th = await ctlJson('thermal_get');
       if (th && th.ok) {
@@ -920,24 +1288,64 @@
     } catch (_) {}
   }
 
+  function switchTab(tab, pushHistory = true) {
+    const prevBtn = document.querySelector('.tab-btn.active');
+    const prevTab = prevBtn ? prevBtn.getAttribute('data-tab') : 'overview';
+    if (prevTab === tab) return;
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === tab));
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + tab));
+    if (pushHistory && tab !== 'overview') {
+      pushNavState('tab:' + tab);
+    }
+    if (tab === 'overview') loadOverview();
+    if (tab === 'charging') { lockAllSliders(); loadCharging(); }
+    if (tab === 'uvctl') loadUvctl();
+    if (tab === 'tuning') loadTuning();
+  }
+
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-      btn.classList.add('active');
-      const tab = btn.getAttribute('data-tab');
-      document.getElementById('tab-' + tab).classList.add('active');
-      if (tab === 'overview') loadOverview();
-      if (tab === 'charging') { lockAllSliders(); loadCharging(); }
-      if (tab === 'uvctl') loadUvctl();
-      if (tab === 'tuning') loadTuning();
+      switchTab(btn.getAttribute('data-tab'), true);
     });
+  });
+
+  window.addEventListener('popstate', () => {
+    if (navDepth > 0) navDepth--;
+    // 1. Close any open popover or bottom sheet first
+    if (document.getElementById('coui-popover').classList.contains('open')) {
+      closePopover(true);
+      return;
+    }
+    const sessSheet = document.getElementById('sess-sheet');
+    if (sessSheet && sessSheet.classList.contains('open')) {
+      closeSessSheet();
+      return;
+    }
+    const uvSheet = document.getElementById('uv-sheet');
+    if (uvSheet && uvSheet.classList.contains('open')) {
+      closeUvSheet();
+      return;
+    }
+    // 2. Close per-app subpage back to Tuning tab
+    if (document.getElementById('subpage-hb-apps').classList.contains('open')) {
+      closeHbAppsPage(true);
+      return;
+    }
+    // 3. Return to Overview tab from other tabs
+    const curBtn = document.querySelector('.tab-btn.active');
+    if (curBtn && curBtn.getAttribute('data-tab') !== 'overview') {
+      switchTab('overview', false);
+    }
   });
 
   document.getElementById('btn-theme').addEventListener('click', () => {
     theme = theme === 'auto' ? 'dark' : (theme === 'dark' ? 'light' : 'auto');
     localStorage.setItem('k618_theme', theme);
     applyTheme();
+    const names = lang === 'zh'
+      ? { auto: '跟随系统深浅色', dark: '深色模式', light: '浅色模式' }
+      : { auto: 'Follow System Theme', dark: 'Dark Mode', light: 'Light Mode' };
+    toast(names[theme]);
   });
 
   document.getElementById('btn-lang').addEventListener('click', () => {
