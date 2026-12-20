@@ -456,7 +456,7 @@ cmd_overview() {
 
 	if [ -x "$MODDIR/bin/k618_tuner" ]; then
 		hb_mode="private"
-		if pgrep -x k618_tuner >/dev/null 2>&1 || [ -r /sys/kernel/sched_ext/state ]; then
+		if [ -d /proc/sys/hmbird_II ] && pgrep -x k618_tuner >/dev/null 2>&1; then
 			hb_ok=1
 		fi
 	fi

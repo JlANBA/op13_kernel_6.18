@@ -630,10 +630,18 @@ grep '^build_walt: ' "$LOG/walt.txt" | tee -a "$LOG/summary.txt" || true
 WSYMS=
 [ -f "$ROOT/out/waltmods/sched-walt.ko" ] && WSYMS=$(find "$ROOT/out/walt" -name Module.symvers | tr '\n' ' ')
 SYMS="$SYMS $WSYMS"
-# the OnePlus 13's Makefile modules that link against WALT (its schedinfo)
+# the OnePlus 13's Makefile modules that link against WALT (its schedinfo, oplus_locking_strategy)
 if [ -n "$WSYMS" ]; then
 	P=$P1; T=$P1/tree
 	mk_again
+fi
+# HMBird II (oplus_bsp_sched_ext) links against g_opt_enable from oplus_locking_strategy,
+# which may have just been built in mk_again above; re-run build_walt if it is still missing.
+if [ -d "$ROOT/vendor_ext/oplus_bsp_sched_ext" ] && [ ! -f "$ROOT/out/waltmods/oplus_bsp_sched_ext.ko" ]; then
+	set +e
+	bash "$ROOT/scripts/build_walt.sh" > "$LOG/walt.txt" 2>&1
+	set -e
+	grep '^build_walt: ' "$LOG/walt.txt" | tee -a "$LOG/summary.txt" || true
 fi
 
 # late SoC modules: the SoC build drops what does not link, and some SoC modules link against
