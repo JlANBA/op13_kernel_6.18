@@ -968,6 +968,10 @@ case "$CMD" in
 		;;
 	uvctl)
 		[ -x "$UVCTL_DIR/bin/uvctl" ] || { echo '{"ok":false,"error":"uvctl binary missing"}'; exit 1; }
+		case "$1" in
+			save) rm -f "$MODDIR/.uvctl_disabled" ;;
+			restore) touch "$MODDIR/.uvctl_disabled" ;;
+		esac
 		MODDIR="$UVCTL_DIR" exec "$UVCTL_DIR/bin/uvctl" webui "$@"
 		;;
 	*)

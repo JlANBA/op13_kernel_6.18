@@ -65,8 +65,8 @@ case "$KVER" in
 			MODDIR="$MODDIR/cvchg" "$MODDIR/cvchg/bin/cvchg" service-daemon >/dev/null 2>&1 || true
 		fi
 
-		# 3. Apply uvctl battery unlock service (runs once & exits; safe no-op if disabled)
-		if [ -x "$MODDIR/uvctl/bin/uvctl" ]; then
+		# 3. Apply uvctl battery unlock service unless disabled by user
+		if [ -x "$MODDIR/uvctl/bin/uvctl" ] && [ ! -f "$MODDIR/.uvctl_disabled" ]; then
 			MODDIR="$MODDIR/uvctl" "$MODDIR/uvctl/bin/uvctl" service >/dev/null 2>&1 &
 		fi
 

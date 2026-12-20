@@ -26,7 +26,7 @@ has_metamodule() {
 
 if is_zh; then
 	ui_print "****************************************"
-	ui_print "  6.18内核附加模块 v3.0"
+	ui_print "  6.18内核附加模块 v3.3"
 	ui_print "  基础调优 + 恒压快充 + 电池解容 + WebUI"
 	ui_print "  鸣谢：palazik、walunt236、nakixii、aapplle"
 	ui_print "****************************************"
@@ -34,7 +34,7 @@ if is_zh; then
 	sed -i "s|^description=.*|description=[等待重启] 为6.18提供基础配置、快充/解容与WebUI面板。鸣谢：palazik、walunt236、nakixii、aapplle。|" "$MODPATH/module.prop"
 else
 	ui_print "****************************************"
-	ui_print "  6.18 Kernel Add-on Module v3.0"
+	ui_print "  6.18 Kernel Add-on Module v3.3"
 	ui_print "  Tuning + CV Charging + Battery Unlock + WebUI"
 	ui_print "  Credits: palazik, walunt236, nakixii, aapplle"
 	ui_print "****************************************"
@@ -55,12 +55,13 @@ if [ -n "$KSU" ] || [ -d /data/adb/ksu ]; then
 	fi
 fi
 
-# Preserve user configurations and logs across upgrades
+# Preserve user configurations, charge history and logs across upgrades
 OLD_MOD="/data/adb/modules/k618_kernel_tuning"
 if [ -d "$OLD_MOD" ]; then
-	for f in k618_tuning.conf k618_svooc.conf; do
+	for f in k618_tuning.conf k618_svooc.conf k618_thermal.conf; do
 		[ -f "$OLD_MOD/$f" ] && cp -af "$OLD_MOD/$f" "$MODPATH/$f"
 	done
+	[ -d "$OLD_MOD/data" ] && cp -af "$OLD_MOD/data" "$MODPATH/data"
 	[ -f "$OLD_MOD/cvchg/cvchg.conf" ] && cp -af "$OLD_MOD/cvchg/cvchg.conf" "$MODPATH/cvchg/cvchg.conf"
 	[ -d "$OLD_MOD/cvchg/logs" ] && cp -af "$OLD_MOD/cvchg/logs" "$MODPATH/cvchg/logs"
 	[ -f "$OLD_MOD/uvctl/uvctl.conf" ] && cp -af "$OLD_MOD/uvctl/uvctl.conf" "$MODPATH/uvctl/uvctl.conf"
@@ -97,6 +98,113 @@ done
 if [ -x "$MODPATH/cvchg/bin/cvchg" ] && [ ! -f "$MODPATH/cvchg/cvchg.conf" ]; then
 	MODDIR="$MODPATH/cvchg" "$MODPATH/cvchg/bin/cvchg" init-conf >/dev/null 2>&1 || true
 fi
+
+# Interactive volume-key feature selector (8s timeout -> safe default)
+vol_choose() {
+	local def="$1"
+	if [ "${K618_NONINTERACTIVE:-0}" = "1" ] || ! command -v getevent >/dev/null 2>&1; then
+		echo "$def"
+		return 0
+	fi
+	local ev_file="$MODPATH/.vol_key_choice"
+	rm -f "$ev_file"
+	(
+		getevent -l 2>/dev/null | while IFS= read -r line; do
+			case "$line" in
+				*KEY_VOLUMEUP*DOWN*)
+					echo "1" > "$ev_file"
+					break
+					;;
+				*KEY_VOLUMEDOWN*DOWN*)
+					echo "0" > "$ev_file"
+					break
+					;;
+			esac
+		done
+	) &
+	local subpid=$!
+	local waited=0
+	while [ "$waited" -lt 80 ]; do
+		[ -f "$ev_file" ] && break
+		sleep 0.1 2>/dev/null || sleep 1
+		waited=$((waited + 1))
+	done
+	pkill -P "$subpid" 2>/dev/null || true
+	kill "$subpid" 2>/dev/null || true
+	wait "$subpid" 2>/dev/null || true
+	if [ -f "$ev_file" ]; then
+		local ans
+		ans="$(cat "$ev_file" 2>/dev/null)"
+		rm -f "$ev_file"
+		echo "${ans:-$def}"
+	else
+		echo "$def"
+	fi
+}
+
+if is_zh; then
+	ui_print "----------------------------------------"
+	ui_print "- 功能开关选择（8 秒未按键自动使用推荐默认，安装后均可在 WebUI 随时修改）"
+	ui_print ""
+	ui_print "[1/3] 是否启用「恒压快充控制（UFCS / PPS）」？"
+	ui_print "  音量+ = 开启（默认推荐） | 音量- = 关闭"
+else
+	ui_print "----------------------------------------"
+	ui_print "- Feature toggles (8s timeout uses default; all changeable anytime in WebUI)"
+	ui_print ""
+	ui_print "[1/3] Enable Fast Charge Controller (UFCS / PPS)?"
+	ui_print "  Vol+ = Enable (default) | Vol- = Disable"
+fi
+CH_CV="$(vol_choose 1)"
+if [ "$CH_CV" = "1" ]; then
+	rm -f "$MODPATH/.cvchg_disabled"
+	is_zh && ui_print "  -> 已选择：开启恒压快充控制" || ui_print "  -> Selected: Enable Fast Charge Controller"
+else
+	touch "$MODPATH/.cvchg_disabled"
+	is_zh && ui_print "  -> 已选择：关闭恒压快充控制" || ui_print "  -> Selected: Disable Fast Charge Controller"
+fi
+
+if is_zh; then
+	ui_print ""
+	ui_print "[2/3] 是否启用「电池解容（硅碳电池关机电压解锁）」？"
+	ui_print "  音量+ = 开启（默认推荐） | 音量- = 关闭"
+else
+	ui_print ""
+	ui_print "[2/3] Enable Battery Cutoff Unlock?"
+	ui_print "  Vol+ = Enable (default) | Vol- = Disable"
+fi
+CH_UV="$(vol_choose 1)"
+if [ "$CH_UV" = "1" ]; then
+	rm -f "$MODPATH/.uvctl_disabled"
+	is_zh && ui_print "  -> 已选择：开启电池解容" || ui_print "  -> Selected: Enable Battery Unlock"
+else
+	touch "$MODPATH/.uvctl_disabled"
+	is_zh && ui_print "  -> 已选择：关闭电池解容" || ui_print "  -> Selected: Disable Battery Unlock"
+fi
+
+if is_zh; then
+	ui_print ""
+	ui_print "[3/3] 是否启用「温控放宽」（保留电池与 USB-C 过热保护）？"
+	ui_print "  音量+ = 开启 | 音量- = 关闭（默认）"
+else
+	ui_print ""
+	ui_print "[3/3] Enable Thermal Relax (preserves battery & USB-C protection)?"
+	ui_print "  Vol+ = Enable | Vol- = Disable (default)"
+fi
+CH_TH="$(vol_choose 0)"
+cat > "$MODPATH/k618_thermal.conf" <<EOF
+THERMAL_ENABLE=$CH_TH
+THERMAL_DISABLE_HORAE=1
+THERMAL_GAUGE_FAST=1
+THERMAL_SHELL_MC=33000
+THERMAL_BOARD_MC=29500
+EOF
+if [ "$CH_TH" = "1" ]; then
+	is_zh && ui_print "  -> 已选择：开启温控放宽" || ui_print "  -> Selected: Enable Thermal Relax"
+else
+	is_zh && ui_print "  -> 已选择：关闭温控放宽（保持原厂）" || ui_print "  -> Selected: Disable Thermal Relax (stock)"
+fi
+ui_print "----------------------------------------"
 
 if is_zh; then
 	ui_print "- 安装完成，请重启手机生效（重启后可在 KernelSU 中打开 WebUI）。"
