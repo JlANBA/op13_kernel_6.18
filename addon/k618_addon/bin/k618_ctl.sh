@@ -456,7 +456,7 @@ cmd_overview() {
 
 	if [ -x "$MODDIR/bin/k618_tuner" ]; then
 		hb_mode="private"
-		if [ -d /proc/sys/hmbird_II ] && pgrep -x k618_tuner >/dev/null 2>&1; then
+		if [ -d /proc/sys/hmbird_II ] && pgrep -x k618_tuner >/dev/null 2>&1 && pgrep -x oplusHmbirdBpfManager >/dev/null 2>&1; then
 			hb_ok=1
 		fi
 	fi
@@ -556,6 +556,14 @@ EOF
 	[ -z "$chip_soc" ] && chip_soc="$soc"
 	[ -z "$design_cap" ] && design_cap=0
 	[ -z "$batt_qmax" ] && batt_qmax=0
+	case "$batt_qmax" in ''|*[!0-9]*) batt_qmax=0 ;; esac
+	# Fallback: oplus_monitor caches QMAX=0 after boot until first charger/BCC read;
+	# reading bcc_parms queries ADSP directly (fields 4 & 5 = qmax_1 + qmax_2).
+	if [ "$batt_qmax" -le 0 ] && [ -r /sys/class/oplus_chg/battery/bcc_parms ]; then
+		local bcc_q
+		bcc_q="$(awk -F',' 'NF>=5 { q = int($4) + int($5); if (q > 500 && q < 20000) print q }' /sys/class/oplus_chg/battery/bcc_parms 2>/dev/null)"
+		case "$bcc_q" in ''|*[!0-9]*) ;; *) [ "$bcc_q" -gt 0 ] && batt_qmax="$bcc_q" ;; esac
+	fi
 
 	# Cached thermal zone paths (avoids scanning 80+ thermal_zone* on every overview call)
 	local tz_cache="$DATA_DIR/.tz_cache"
