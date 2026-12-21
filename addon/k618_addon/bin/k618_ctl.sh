@@ -31,16 +31,14 @@ klog() {
 }
 
 wr() {
-	[ -w "$1" ] && printf '%s' "$2" > "$1" 2>/dev/null
+	[ -w "$1" ] && printf '%s\n' "$2" > "$1" 2>/dev/null
 }
 
 rd() {
-	local _v=""
-	if [ -r "$1" ]; then
-		IFS= read -r _v < "$1" 2>/dev/null || true
-		_v="${_v%$'\r'}"
-	fi
-	printf '%s' "$_v"
+	# Use cat (single 4KB read syscall) instead of mksh `read < file` (which reads 1 byte at a time
+	# and hits Linux sysctl.c `if (*ppos && !write) return 0;` after byte 1, truncating 50->5, 60->6).
+	[ -r "$1" ] || return 0
+	cat "$1" 2>/dev/null | tr -d '\r\n'
 }
 
 json_esc() {
