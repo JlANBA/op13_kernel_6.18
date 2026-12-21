@@ -1404,19 +1404,24 @@
   function renderSwapUI(sw) {
     curSwapSizeMb = Number(sw.size_mb) || 0;
     curSwapRecMb = Number(sw.rec_size_mb) || 4096;
-    document.getElementById('swap-enable').checked = !!sw.enabled;
+    const blocked = !!sw.memcomp_conflict;
+    document.getElementById('swap-enable').checked = !blocked && !!sw.enabled;
+    document.getElementById('swap-enable').disabled = blocked;
     document.getElementById('swap-sw').value = Number(sw.swappiness) || 0;
     document.getElementById('btn-swap-size').textContent = `${swapSizeLabel(curSwapSizeMb, curSwapRecMb)} ▾`;
     document.getElementById('swap-ram').textContent = `${sw.ram_gb || '--'} GB`;
     const capGb = sw.active && sw.total_kb > 0
       ? `${(sw.total_kb / 1048576).toFixed(1)} GB`
-      : (sw.enabled ? `${(sw.eff_size_mb / 1024).toFixed(1)} GB` : '--');
+      : (!blocked && sw.enabled ? `${(sw.eff_size_mb / 1024).toFixed(1)} GB` : '--');
     document.getElementById('swap-cap').textContent = capGb;
     document.getElementById('swap-used').textContent = sw.active
       ? (sw.used_kb >= 1048576 ? `${(sw.used_kb / 1048576).toFixed(2)} GB` : `${Math.round(sw.used_kb / 1024)} MB`)
       : '--';
     const stEl = document.getElementById('swap-state');
-    if (sw.active) {
+    if (blocked) {
+      stEl.textContent = lang === 'zh' ? '由 memcomp 接管' : 'Handled by memcomp';
+      stEl.className = 'pill ok';
+    } else if (sw.active) {
       stEl.textContent = lang === 'zh' ? `已启用 · ${capGb}` : `Active · ${capGb}`;
       stEl.className = 'pill ok';
     } else if (sw.enabled) {
@@ -1428,9 +1433,13 @@
     }
     const recDesc = document.getElementById('swap-rec-desc');
     if (recDesc) {
-      recDesc.textContent = lang === 'zh'
-        ? `识别到 ${sw.ram_gb}GB 内存，推荐 ${Math.round(sw.rec_size_mb / 1024)}GB Swap（swappiness ${sw.rec_swappiness}）。`
-        : `Detected ${sw.ram_gb}GB RAM · Recommended ${Math.round(sw.rec_size_mb / 1024)}GB (swappiness ${sw.rec_swappiness}).`;
+      recDesc.textContent = blocked
+        ? (lang === 'zh'
+          ? '当前内核已启用 memcomp（zstd 内存压缩），与块设备 Swapfile 互斥，已自动禁用磁盘 Swap 防 SIGBUS。'
+          : 'memcomp is active; disk swapfile is disabled automatically to avoid swap-in SIGBUS.')
+        : (lang === 'zh'
+          ? `识别到 ${sw.ram_gb}GB 内存，推荐 ${Math.round(sw.rec_size_mb / 1024)}GB Swap（swappiness ${sw.rec_swappiness}）。`
+          : `Detected ${sw.ram_gb}GB RAM · Recommended ${Math.round(sw.rec_size_mb / 1024)}GB (swappiness ${sw.rec_swappiness}).`);
     }
   }
 

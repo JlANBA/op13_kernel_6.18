@@ -777,7 +777,7 @@ detect_ram_tier() {
 }
 
 load_swap_defaults() {
-	SWAP_ENABLE=1
+	SWAP_ENABLE=0
 	SWAP_SIZE_MB=0
 	SWAP_SWAPPINESS=0
 }
@@ -851,6 +851,15 @@ cmd_swap_apply() {
 	fi
 	load_swap_conf
 	detect_ram_tier
+
+	# Safety guard: CONFIG_MEMCOMP=y hooks mm/swapfile.c (swap_memcomp_transport);
+	# mounting a loop-backed disk swapfile alongside memcomp causes SIGBUS on swap-in (init panic).
+	if [ -d /sys/kernel/mm/memcomp ]; then
+		swap_detach_ours
+		rm -f "$SWAP_FILE" 2>/dev/null || true
+		rmdir "$lockdir" 2>/dev/null || true
+		return 0
+	fi
 
 	local eff_mb="$SWAP_SIZE_MB"
 	[ "$eff_mb" -le 0 ] && eff_mb="$REC_SWAP_MB"
@@ -940,6 +949,15 @@ cmd_swap_apply() {
 cmd_swap_get() {
 	load_swap_conf
 	detect_ram_tier
+
+	# Safety guard: CONFIG_MEMCOMP=y hooks mm/swapfile.c (swap_memcomp_transport);
+	# mounting a loop-backed disk swapfile alongside memcomp causes SIGBUS on swap-in (init panic).
+	if [ -d /sys/kernel/mm/memcomp ]; then
+		swap_detach_ours
+		rm -f "$SWAP_FILE" 2>/dev/null || true
+		rmdir "$lockdir" 2>/dev/null || true
+		return 0
+	fi
 	local eff_mb="$SWAP_SIZE_MB" eff_sw="$SWAP_SWAPPINESS"
 	[ "$eff_mb" -le 0 ] && eff_mb="$REC_SWAP_MB"
 	[ "$eff_sw" -le 0 ] && eff_sw="$REC_SWAPPINESS"
@@ -963,10 +981,12 @@ $line
 EOF
 		fi
 	fi
-	printf '{"ok":true,"enabled":%d,"size_mb":%d,"eff_size_mb":%d,"rec_size_mb":%d,"swappiness":%d,"eff_swappiness":%d,"rec_swappiness":%d,"ram_gb":%d,"active":%d,"total_kb":%d,"used_kb":%d,"dev":"%s"}\n' \
+	local mc_block=0
+	[ -d /sys/kernel/mm/memcomp ] && mc_block=1
+	printf '{"ok":true,"enabled":%d,"size_mb":%d,"eff_size_mb":%d,"rec_size_mb":%d,"swappiness":%d,"eff_swappiness":%d,"rec_swappiness":%d,"ram_gb":%d,"active":%d,"total_kb":%d,"used_kb":%d,"dev":"%s","memcomp_conflict":%d}\n' \
 		"$SWAP_ENABLE" "$SWAP_SIZE_MB" "$eff_mb" "$REC_SWAP_MB" \
 		"$SWAP_SWAPPINESS" "$eff_sw" "$REC_SWAPPINESS" "$RAM_TIER_GB" \
-		"$active" "${total_kb:-0}" "${used_kb:-0}" "$(json_esc "$dev")"
+		"$active" "${total_kb:-0}" "${used_kb:-0}" "$(json_esc "$dev")" "$mc_block"
 }
 
 cmd_swap_set() {
