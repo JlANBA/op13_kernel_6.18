@@ -755,7 +755,7 @@ cmd_thermal_reset() {
 	cmd_thermal_get
 }
 
-# ---- RAM-Adaptive Disk Swap (OnePlus 13: 12GB->6GB, 16GB->4GB, 24GB->2GB) ----
+# ---- RAM-Adaptive Disk Swap (OnePlus 13: 12GB->8GB, 16GB->8GB, 24GB->6GB) ----
 detect_ram_tier() {
 	local mem_kb mem_mb
 	mem_kb="$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)"
@@ -763,16 +763,16 @@ detect_ram_tier() {
 	mem_mb=$((mem_kb / 1024))
 	if [ "$mem_mb" -le 13312 ]; then
 		RAM_TIER_GB=12
-		REC_SWAP_MB=6144
+		REC_SWAP_MB=8192
 		REC_SWAPPINESS=60
 	elif [ "$mem_mb" -le 19456 ]; then
 		RAM_TIER_GB=16
-		REC_SWAP_MB=4096
-		REC_SWAPPINESS=40
+		REC_SWAP_MB=8192
+		REC_SWAPPINESS=50
 	else
 		RAM_TIER_GB=24
-		REC_SWAP_MB=2048
-		REC_SWAPPINESS=20
+		REC_SWAP_MB=6144
+		REC_SWAPPINESS=30
 	fi
 }
 

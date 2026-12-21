@@ -200,7 +200,7 @@
       tun_dedup_d: '查找并合并重复内存页省空间，会带来一定 CPU 开销，日常建议关闭。',
       sec_swap: 'Swap（按内存自动匹配）',
       swap_title: '扩展内存 Swap',
-      swap_sub: '配合 memcomp 做二级冷页缓存，按一加 13 物理内存自动推荐容量（12GB → 6GB · 16GB → 4GB · 24GB → 2GB），卸载自动清理。',
+      swap_sub: '配合 memcomp 做二级冷页缓存，按一加 13 物理内存自动推荐容量（12GB → 8GB · 16GB → 8GB · 24GB → 6GB），卸载自动清理。',
       swap_ram: '物理内存',
       swap_cap: 'Swap 容量',
       swap_used: '当前已用',
@@ -209,7 +209,7 @@
       swap_size_lbl: 'Swap 容量档位',
       swap_size_d: '自动匹配会按本机内存规格选择最均衡容量。',
       swap_sw: '换出积极度 swappiness (0=自动, 1~100)',
-      swap_sw_d: '填 0 按内存自动设置（12G→60 / 16G→40 / 24G→20），数值越低越少写闪存。',
+      swap_sw_d: '填 0 按内存自动设置（12G→60 / 16G→50 / 24G→30），数值越低越少写闪存。',
       sec_vm: '流畅度与读写缓冲',
       tun_vm: '系统内存与磁盘缓冲',
       t_wm: '预留空闲内存水位 (10~500)',
@@ -398,7 +398,7 @@
       tun_dedup_d: 'Deduplicates identical pages at extra CPU cost (default off).',
       sec_swap: 'RAM-Adaptive Swap',
       swap_title: 'Swap Expansion',
-      swap_sub: 'Secondary cold-page swap alongside memcomp, auto-sized for OnePlus 13 RAM tiers (12GB → 6GB · 16GB → 4GB · 24GB → 2GB).',
+      swap_sub: 'Secondary cold-page swap alongside memcomp, auto-sized for OnePlus 13 RAM tiers (12GB → 8GB · 16GB → 8GB · 24GB → 6GB).',
       swap_ram: 'Physical RAM',
       swap_cap: 'Swap Size',
       swap_used: 'Swap Used',
@@ -407,7 +407,7 @@
       swap_size_lbl: 'Swap Size Profile',
       swap_size_d: 'Auto selects the balanced size for your RAM tier.',
       swap_sw: 'Swappiness (0=Auto, 1~100)',
-      swap_sw_d: '0 auto-tunes by RAM (12G→60 / 16G→40 / 24G→20); lower reduces UFS writes.',
+      swap_sw_d: '0 auto-tunes by RAM (12G→60 / 16G→50 / 24G→30); lower reduces UFS writes.',
       sec_vm: 'Smoothness & Storage Buffer',
       tun_vm: 'Memory & Writeback Tuning',
       t_wm: 'Free Memory Reserve Level',
@@ -1440,11 +1440,11 @@
     const recGb = Math.round(curSwapRecMb / 1024);
     const opts = [
       { val: '0', label: lang === 'zh' ? `自动匹配（推荐 ${recGb} GB）` : `Auto (Rec ${recGb} GB)` },
-      { val: '2048', label: '2 GB' },
       { val: '4096', label: '4 GB' },
       { val: '6144', label: '6 GB' },
       { val: '8192', label: '8 GB' },
-      { val: '12288', label: '12 GB' }
+      { val: '12288', label: '12 GB' },
+      { val: '16384', label: '16 GB' }
     ];
     openAnchoredPopover(btn, opts, String(curSwapSizeMb), (val) => {
       curSwapSizeMb = Number(val) || 0;

@@ -471,7 +471,7 @@
           <h2 data-i18n="swap_title">扩展内存 Swap</h2>
           <span class="pill" id="swap-state">--</span>
         </div>
-        <p class="card-sub" data-i18n="swap_sub">配合 memcomp 做二级冷页缓存，按一加 13 物理内存自动推荐容量（12GB → 6GB · 16GB → 4GB · 24GB → 2GB），卸载自动清理。</p>
+        <p class="card-sub" data-i18n="swap_sub">配合 memcomp 做二级冷页缓存，按一加 13 物理内存自动推荐容量（12GB → 8GB · 16GB → 8GB · 24GB → 6GB），卸载自动清理。</p>
 
         <div class="stat-grid" style="margin-bottom:10px;">
           <div class="stat-box"><span data-i18n="swap_ram">物理内存</span><strong id="swap-ram">--</strong></div>
@@ -497,7 +497,7 @@
 
         <div class="field-row">
           <div class="item-title" data-i18n="swap_sw">换出积极度 swappiness (0=自动, 1~100)</div>
-          <div class="item-desc" data-i18n="swap_sw_d">填 0 按内存自动设置（12G→60 / 16G→40 / 24G→20），数值越低越少写闪存。</div>
+          <div class="item-desc" data-i18n="swap_sw_d">填 0 按内存自动设置（12G→60 / 16G→50 / 24G→30），数值越低越少写闪存。</div>
           <input type="number" id="swap-sw" min="0" max="100" value="0" />
         </div>
 
