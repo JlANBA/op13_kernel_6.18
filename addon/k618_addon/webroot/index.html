@@ -429,7 +429,7 @@
           <h2 data-i18n="tun_mc">memcomp 策略</h2>
           <span class="pill ok" id="tun-mc-tier">--</span>
         </div>
-        <p class="card-sub" data-i18n="tun_mc_sub">内核级 zstd 内存压缩 Swap（按一加 13 内存自动分档：12GB→85% · 16GB→75% · 24GB→60%），比磁盘 Swap 更快且零闪存损耗。</p>
+        <p class="card-sub" data-i18n="tun_mc_sub">按内存规格自动分档（12GB→85% · 16GB→75% · 24GB→60%），可按需手动微调。</p>
 
         <div class="field-row">
           <div class="item-title" data-i18n="t_ks">后台内存压缩积极度 (0~200)</div>
@@ -464,50 +464,6 @@
           </div>
           <input type="checkbox" class="toggle" id="tun-dd" />
         </div>
-      </div>
-
-      <div id="swap-card-wrap">
-      <div class="section-label" data-i18n="sec_swap">Swap（按内存自动匹配）</div>
-      <div class="card">
-        <div class="card-head">
-          <h2 data-i18n="swap_title">扩展内存 Swap</h2>
-          <span class="pill" id="swap-state">--</span>
-        </div>
-        <p class="card-sub" data-i18n="swap_sub">配合 memcomp 做二级冷页缓存，按一加 13 物理内存自动推荐容量（12GB → 8GB · 16GB → 8GB · 24GB → 6GB），卸载自动清理。</p>
-
-        <div class="stat-grid" style="margin-bottom:10px;">
-          <div class="stat-box"><span data-i18n="swap_ram">物理内存</span><strong id="swap-ram">--</strong></div>
-          <div class="stat-box"><span data-i18n="swap_cap">Swap 容量</span><strong id="swap-cap">--</strong></div>
-          <div class="stat-box"><span data-i18n="swap_used">当前已用</span><strong id="swap-used">--</strong></div>
-        </div>
-
-        <div class="item-row">
-          <div class="item-text">
-            <div class="item-title" data-i18n="swap_enable">启用 Swap</div>
-            <div class="item-desc" data-i18n="swap_enable_d">关闭后立即停用并删除 /data/adb/k618_swapfile，不留存储残留。</div>
-          </div>
-          <input type="checkbox" class="toggle" id="swap-enable" checked />
-        </div>
-
-        <div class="item-row">
-          <div class="item-text">
-            <div class="item-title" data-i18n="swap_size_lbl">Swap 容量档位</div>
-            <div class="item-desc" id="swap-rec-desc" data-i18n="swap_size_d">自动匹配会按本机内存规格选择最均衡容量。</div>
-          </div>
-          <button type="button" class="tier-btn" id="btn-swap-size">自动匹配 ▾</button>
-        </div>
-
-        <div class="field-row">
-          <div class="item-title" data-i18n="swap_sw">换出积极度 swappiness (0=自动, 1~100)</div>
-          <div class="item-desc" data-i18n="swap_sw_d">填 0 按内存自动设置（12G→60 / 16G→50 / 24G→30），数值越低越少写闪存。</div>
-          <input type="number" id="swap-sw" min="0" max="100" value="0" />
-        </div>
-
-        <div class="btn-row">
-          <button class="btn primary" id="btn-swap-save" data-i18n="save_apply">保存并应用</button>
-          <button class="btn" id="btn-swap-reset" data-i18n="reset_default">恢复默认</button>
-        </div>
-      </div>
       </div>
 
       <div class="section-label" data-i18n="sec_vm">流畅度与读写缓冲</div>

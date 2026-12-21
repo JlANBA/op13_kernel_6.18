@@ -187,7 +187,7 @@
       th_gauge_d: '将电量计轮询周期设为 1000ms，提升功耗与电量读数实时性。',
       sec_mc: '后台留存与 memcomp',
       tun_mc: 'memcomp 策略',
-      tun_mc_sub: '内核级 zstd 内存压缩 Swap（按一加 13 内存自动分档：12GB→85% · 16GB→75% · 24GB→60%），比磁盘 Swap 更快且零闪存损耗。',
+      tun_mc_sub: '按内存规格自动分档（12GB→85% · 16GB→75% · 24GB→60%），可按需手动微调。',
       t_ks: '后台内存压缩积极度 (0~200)',
       t_ks_d: '数值越高，系统越积极把不常用的后台内存压小腾出空间（自动推荐：12G→140 / 16G→120 / 24G→90）。',
       t_ds: '前台吃紧时压缩倾向 (0~200)',
@@ -198,18 +198,6 @@
       tun_recomp_d: '对很久不用的压缩内存再压一遍省空间，但会增加一点耗电，日常建议关闭。',
       tun_dedup: '相同内存内容合并',
       tun_dedup_d: '查找并合并重复内存页省空间，会带来一定 CPU 开销，日常建议关闭。',
-      sec_swap: 'Swap（按内存自动匹配）',
-      swap_title: '扩展内存 Swap',
-      swap_sub: '配合 memcomp 做二级冷页缓存，按一加 13 物理内存自动推荐容量（12GB → 8GB · 16GB → 8GB · 24GB → 6GB），卸载自动清理。',
-      swap_ram: '物理内存',
-      swap_cap: 'Swap 容量',
-      swap_used: '当前已用',
-      swap_enable: '启用 Swap',
-      swap_enable_d: '关闭后立即停用并删除 /data/adb/k618_swapfile，不留存储残留。',
-      swap_size_lbl: 'Swap 容量档位',
-      swap_size_d: '自动匹配会按本机内存规格选择最均衡容量。',
-      swap_sw: '换出积极度 swappiness (0=自动, 1~100)',
-      swap_sw_d: '填 0 按内存自动设置（12G→60 / 16G→50 / 24G→30），数值越低越少写闪存。',
       sec_vm: '流畅度与读写缓冲',
       tun_vm: '系统内存与磁盘缓冲',
       t_wm: '预留空闲内存水位 (10~500)',
@@ -396,18 +384,6 @@
       tun_recomp_d: 'Saves slightly more RAM at a small battery cost (default off).',
       tun_dedup: 'Merge Duplicate RAM Pages',
       tun_dedup_d: 'Deduplicates identical pages at extra CPU cost (default off).',
-      sec_swap: 'RAM-Adaptive Swap',
-      swap_title: 'Swap Expansion',
-      swap_sub: 'Secondary cold-page swap alongside memcomp, auto-sized for OnePlus 13 RAM tiers (12GB → 8GB · 16GB → 8GB · 24GB → 6GB).',
-      swap_ram: 'Physical RAM',
-      swap_cap: 'Swap Size',
-      swap_used: 'Swap Used',
-      swap_enable: 'Enable Swap',
-      swap_enable_d: 'Disabling immediately stops swap and removes /data/adb/k618_swapfile.',
-      swap_size_lbl: 'Swap Size Profile',
-      swap_size_d: 'Auto selects the balanced size for your RAM tier.',
-      swap_sw: 'Swappiness (0=Auto, 1~100)',
-      swap_sw_d: '0 auto-tunes by RAM (12G→60 / 16G→50 / 24G→30); lower reduces UFS writes.',
       sec_vm: 'Smoothness & Storage Buffer',
       tun_vm: 'Memory & Writeback Tuning',
       t_wm: 'Free Memory Reserve Level',
@@ -1297,10 +1273,6 @@
       }
     } catch (_) {}
     try {
-      const sw = await ctlJson('swap_get');
-      if (sw && sw.ok) renderSwapUI(sw);
-    } catch (_) {}
-    try {
       const d = await ctlJson('tuning_get');
       if (!d.ok) return;
       const tierEl = document.getElementById('tun-mc-tier');
@@ -1395,101 +1367,6 @@
     void btn.offsetWidth;
     btn.classList.add('spinning');
     loadOverview(); loadCharging(); loadUvctl(); loadTuning();
-  });
-
-  let curSwapSizeMb = 0;
-  let curSwapRecMb = 4096;
-
-  function swapSizeLabel(mb, recMb) {
-    if (!mb || mb <= 0) {
-      const gb = Math.round((recMb || 4096) / 1024);
-      return lang === 'zh' ? `自动（${gb} GB）` : `Auto (${gb} GB)`;
-    }
-    return `${Math.round(mb / 1024)} GB`;
-  }
-
-  function renderSwapUI(sw) {
-    curSwapSizeMb = Number(sw.size_mb) || 0;
-    curSwapRecMb = Number(sw.rec_size_mb) || 4096;
-    const blocked = !!sw.memcomp_conflict;
-    const swWrap = document.getElementById('swap-card-wrap');
-    if (swWrap) swWrap.style.display = blocked ? 'none' : '';
-    document.getElementById('swap-enable').checked = !blocked && !!sw.enabled;
-    document.getElementById('swap-enable').disabled = blocked;
-    document.getElementById('swap-sw').value = Number(sw.swappiness) || 0;
-    document.getElementById('btn-swap-size').textContent = `${swapSizeLabel(curSwapSizeMb, curSwapRecMb)} ▾`;
-    document.getElementById('swap-ram').textContent = `${sw.ram_gb || '--'} GB`;
-    const capGb = sw.active && sw.total_kb > 0
-      ? `${(sw.total_kb / 1048576).toFixed(1)} GB`
-      : (!blocked && sw.enabled ? `${(sw.eff_size_mb / 1024).toFixed(1)} GB` : '--');
-    document.getElementById('swap-cap').textContent = capGb;
-    document.getElementById('swap-used').textContent = sw.active
-      ? (sw.used_kb >= 1048576 ? `${(sw.used_kb / 1048576).toFixed(2)} GB` : `${Math.round(sw.used_kb / 1024)} MB`)
-      : '--';
-    const stEl = document.getElementById('swap-state');
-    if (blocked) {
-      stEl.textContent = lang === 'zh' ? '由 memcomp 接管' : 'Handled by memcomp';
-      stEl.className = 'pill ok';
-    } else if (sw.active) {
-      stEl.textContent = lang === 'zh' ? `已启用 · ${capGb}` : `Active · ${capGb}`;
-      stEl.className = 'pill ok';
-    } else if (sw.enabled) {
-      stEl.textContent = lang === 'zh' ? '准备中' : 'Pending';
-      stEl.className = 'pill';
-    } else {
-      stEl.textContent = t('inactive');
-      stEl.className = 'pill';
-    }
-    const recDesc = document.getElementById('swap-rec-desc');
-    if (recDesc) {
-      recDesc.textContent = blocked
-        ? (lang === 'zh'
-          ? '当前内核已启用 memcomp（zstd 内存压缩），与块设备 Swapfile 互斥，已自动禁用磁盘 Swap 防 SIGBUS。'
-          : 'memcomp is active; disk swapfile is disabled automatically to avoid swap-in SIGBUS.')
-        : (lang === 'zh'
-          ? `识别到 ${sw.ram_gb}GB 内存，推荐 ${Math.round(sw.rec_size_mb / 1024)}GB Swap（swappiness ${sw.rec_swappiness}）。`
-          : `Detected ${sw.ram_gb}GB RAM · Recommended ${Math.round(sw.rec_size_mb / 1024)}GB (swappiness ${sw.rec_swappiness}).`);
-    }
-  }
-
-  document.getElementById('btn-swap-size').addEventListener('click', (e) => {
-    e.stopPropagation();
-    const btn = e.currentTarget;
-    const recGb = Math.round(curSwapRecMb / 1024);
-    const opts = [
-      { val: '0', label: lang === 'zh' ? `自动匹配（推荐 ${recGb} GB）` : `Auto (Rec ${recGb} GB)` },
-      { val: '4096', label: '4 GB' },
-      { val: '6144', label: '6 GB' },
-      { val: '8192', label: '8 GB' },
-      { val: '12288', label: '12 GB' },
-      { val: '16384', label: '16 GB' }
-    ];
-    openAnchoredPopover(btn, opts, String(curSwapSizeMb), (val) => {
-      curSwapSizeMb = Number(val) || 0;
-      btn.textContent = `${swapSizeLabel(curSwapSizeMb, curSwapRecMb)} ▾`;
-    });
-  });
-
-  document.getElementById('btn-swap-save').addEventListener('click', async () => {
-    try {
-      toast(lang === 'zh' ? '正在配置 Swap…' : 'Applying Swap...');
-      const en = document.getElementById('swap-enable').checked ? 1 : 0;
-      const sw = Number(document.getElementById('swap-sw').value) || 0;
-      const res = await ctlJson(`swap_set enabled=${en} size_mb=${curSwapSizeMb} swappiness=${sw}`);
-      if (res && res.ok) renderSwapUI(res);
-      toast(t('saved'));
-      loadLogs();
-    } catch (e) { toast(e.message); }
-  });
-
-  document.getElementById('btn-swap-reset').addEventListener('click', async () => {
-    try {
-      toast(lang === 'zh' ? '正在恢复自动推荐…' : 'Restoring auto defaults...');
-      const res = await ctlJson('swap_reset');
-      if (res && res.ok) renderSwapUI(res);
-      toast(t('restored'));
-      loadLogs();
-    } catch (e) { toast(e.message); }
   });
 
   document.getElementById('btn-sv-save').addEventListener('click', async () => {
