@@ -78,18 +78,29 @@ case "$KVER" in
 			klog "boot: uvctl skipped (disabled or missing)"
 		fi
 
-		# 4. Launch SVOOC / PLC background thermal guard
+		# 4. Launch SVOOC / PLC background thermal guard & RAM-adaptive Swap setup
 		"$CTL" svooc_daemon >/dev/null 2>&1 &
+		"$CTL" swap_apply >/dev/null 2>&1 &
 
 		# 5. Re-apply VM tuning after late init settles + verify HMBird II if private edition
 		if [ "$HAS_PRIVATE" -eq 1 ]; then
 			if kill -0 "$TUNER_PID" 2>/dev/null; then
 				HB_OK=0
-				for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+				_i=0
+				while [ "$_i" -lt 40 ]; do
+					_i=$((_i + 1))
 					HB_OUT="$(/system/bin/service check vendor.oplus.hardware.hummingbird.IOplusHmbirdService/default 2>/dev/null)"
-					if echo "$HB_OUT" | grep -q "found" && ! echo "$HB_OUT" | grep -q "not found"; then
+					if (echo "$HB_OUT" | grep -q "found" && ! echo "$HB_OUT" | grep -q "not found") || \
+					   ([ -d /proc/sys/hmbird_II ] && pgrep -f /system_ext/bin/oplusHmbirdBpfManager >/dev/null 2>&1); then
 						HB_OK=1
 						break
+					fi
+					# If HMBird II kernel module is loaded but BpfManager exited during early boot race, retry starting it
+					if [ -d /proc/sys/hmbird_II ] && ! pgrep -f /system_ext/bin/oplusHmbirdBpfManager >/dev/null 2>&1; then
+						if [ "$_i" -eq 5 ] || [ "$_i" -eq 15 ] || [ "$_i" -eq 25 ]; then
+							klog "boot: retrying oplusHmbirdBpfManager (attempt $_i)"
+							setprop sys.oplus.hmbird.manager.enable 1 2>/dev/null || true
+						fi
 					fi
 					sleep 3
 				done

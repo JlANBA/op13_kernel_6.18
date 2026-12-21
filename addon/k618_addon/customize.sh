@@ -59,7 +59,7 @@ fi
 OLD_MOD="/data/adb/modules/k618_kernel_tuning"
 HAS_PREV_CFG=0
 if [ -d "$OLD_MOD" ]; then
-	for f in k618_tuning.conf k618_svooc.conf k618_thermal.conf k618_hmbird.conf k618_hmbird_apps.conf .cvchg_disabled .uvctl_disabled; do
+	for f in k618_tuning.conf k618_svooc.conf k618_thermal.conf k618_swap.conf k618_hmbird.conf k618_hmbird_apps.conf .cvchg_disabled .uvctl_disabled; do
 		if [ -f "$OLD_MOD/$f" ]; then
 			cp -af "$OLD_MOD/$f" "$MODPATH/$f"
 			HAS_PREV_CFG=1

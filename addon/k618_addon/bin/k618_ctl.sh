@@ -7,6 +7,8 @@ MODDIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 TUNING_CONF="$MODDIR/k618_tuning.conf"
 SVOOC_CONF="$MODDIR/k618_svooc.conf"
 THERMAL_CONF="$MODDIR/k618_thermal.conf"
+SWAP_CONF="$MODDIR/k618_swap.conf"
+SWAP_FILE="/data/adb/k618_swapfile"
 HMBIRD_CONF="$MODDIR/k618_hmbird.conf"
 HMBIRD_APPS_CONF="$MODDIR/k618_hmbird_apps.conf"
 DATA_DIR="$MODDIR/data"
@@ -744,6 +746,243 @@ cmd_thermal_reset() {
 	cmd_thermal_get
 }
 
+# ---- RAM-Adaptive Disk Swap (OnePlus 13: 12GB->6GB, 16GB->4GB, 24GB->2GB) ----
+detect_ram_tier() {
+	local mem_kb mem_mb
+	mem_kb="$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)"
+	case "$mem_kb" in ''|*[!0-9]*) mem_kb=0 ;; esac
+	mem_mb=$((mem_kb / 1024))
+	if [ "$mem_mb" -le 13312 ]; then
+		RAM_TIER_GB=12
+		REC_SWAP_MB=6144
+		REC_SWAPPINESS=60
+	elif [ "$mem_mb" -le 19456 ]; then
+		RAM_TIER_GB=16
+		REC_SWAP_MB=4096
+		REC_SWAPPINESS=40
+	else
+		RAM_TIER_GB=24
+		REC_SWAP_MB=2048
+		REC_SWAPPINESS=20
+	fi
+}
+
+load_swap_defaults() {
+	SWAP_ENABLE=1
+	SWAP_SIZE_MB=0
+	SWAP_SWAPPINESS=0
+}
+
+load_swap_conf() {
+	load_swap_defaults
+	[ -r "$SWAP_CONF" ] && . "$SWAP_CONF" 2>/dev/null || true
+	case "$SWAP_ENABLE" in 0|1) ;; *) SWAP_ENABLE=1 ;; esac
+	case "$SWAP_SIZE_MB" in ''|*[!0-9]*) SWAP_SIZE_MB=0 ;; esac
+	case "$SWAP_SWAPPINESS" in ''|*[!0-9]*) SWAP_SWAPPINESS=0 ;; esac
+}
+
+save_swap_conf() {
+	cat > "$SWAP_CONF" <<EOF
+SWAP_ENABLE=$SWAP_ENABLE
+SWAP_SIZE_MB=$SWAP_SIZE_MB
+SWAP_SWAPPINESS=$SWAP_SWAPPINESS
+EOF
+}
+
+swap_busybox() {
+	if [ -x /data/adb/ksu/bin/busybox ]; then
+		echo "/data/adb/ksu/bin/busybox"
+	else
+		echo ""
+	fi
+}
+
+swap_run() {
+	local cmd="$1"
+	shift
+	local bb
+	bb="$(swap_busybox)"
+	if [ -n "$bb" ]; then
+		"$bb" "$cmd" "$@"
+	else
+		"$cmd" "$@"
+	fi
+}
+
+swap_detach_ours() {
+	local lp=""
+	[ -r "$DATA_DIR/.swap_loop" ] && lp="$(cat "$DATA_DIR/.swap_loop" 2>/dev/null | tr -d '\r\n')"
+	if [ -n "$lp" ]; then
+		swap_run swapoff "$lp" >/dev/null 2>&1 || swapoff "$lp" >/dev/null 2>&1 || true
+		swap_run losetup -d "$lp" >/dev/null 2>&1 || losetup -d "$lp" >/dev/null 2>&1 || true
+		rm -f "$DATA_DIR/.swap_loop"
+	fi
+	if grep -q "$SWAP_FILE" /proc/swaps 2>/dev/null; then
+		swap_run swapoff "$SWAP_FILE" >/dev/null 2>&1 || swapoff "$SWAP_FILE" >/dev/null 2>&1 || true
+	fi
+	# Also clean any stale loop device still backing SWAP_FILE
+	local stale
+	for stale in $(swap_run losetup -a 2>/dev/null | grep "$SWAP_FILE" | cut -d: -f1); do
+		swap_run swapoff "$stale" >/dev/null 2>&1 || true
+		swap_run losetup -d "$stale" >/dev/null 2>&1 || true
+	done
+}
+
+cmd_swap_off() {
+	swap_detach_ours
+	rm -f "$SWAP_FILE" 2>/dev/null || true
+	klog "swap disabled and swapfile removed"
+}
+
+cmd_swap_apply() {
+	mkdir -p "$DATA_DIR" 2>/dev/null
+	local lockdir="$DATA_DIR/.swap.lock"
+	if ! mkdir "$lockdir" 2>/dev/null; then
+		return 0
+	fi
+	load_swap_conf
+	detect_ram_tier
+
+	local eff_mb="$SWAP_SIZE_MB"
+	[ "$eff_mb" -le 0 ] && eff_mb="$REC_SWAP_MB"
+	local eff_sw="$SWAP_SWAPPINESS"
+	[ "$eff_sw" -le 0 ] && eff_sw="$REC_SWAPPINESS"
+
+	if [ "$SWAP_ENABLE" != "1" ]; then
+		swap_detach_ours
+		rm -f "$SWAP_FILE" 2>/dev/null || true
+		rmdir "$lockdir" 2>/dev/null || true
+		return 0
+	fi
+
+	# Check if our swap is already active with the exact requested size
+	local cur_lp="" cur_sz=0 target_bytes=$((eff_mb * 1048576))
+	[ -r "$DATA_DIR/.swap_loop" ] && cur_lp="$(cat "$DATA_DIR/.swap_loop" 2>/dev/null | tr -d '\r\n')"
+	[ -f "$SWAP_FILE" ] && cur_sz="$(wc -c < "$SWAP_FILE" 2>/dev/null || echo 0)"
+	if [ -n "$cur_lp" ] && grep -q "^${cur_lp}[[:space:]]" /proc/swaps 2>/dev/null && [ "$cur_sz" -eq "$target_bytes" ]; then
+		wr /proc/sys/vm/swappiness "$eff_sw"
+		wr /proc/sys/vm/page-cluster 0
+		rmdir "$lockdir" 2>/dev/null || true
+		return 0
+	fi
+
+	swap_detach_ours
+
+	# Verify /data has enough free space (target + 4GB safety margin)
+	local avail_kb existing_kb need_kb
+	avail_kb="$(df -k /data 2>/dev/null | awk 'NR==2 {print $4}')"
+	case "$avail_kb" in ''|*[!0-9]*) avail_kb=0 ;; esac
+	existing_kb=$((cur_sz / 1024))
+	need_kb=$(( (eff_mb + 4096) * 1024 ))
+	if [ $((avail_kb + existing_kb)) -lt "$need_kb" ]; then
+		klog "swap skipped: insufficient /data free space (avail=${avail_kb}KB need=${need_kb}KB)"
+		rmdir "$lockdir" 2>/dev/null || true
+		return 1
+	fi
+
+	if [ "$cur_sz" -ne "$target_bytes" ]; then
+		rm -f "$SWAP_FILE" 2>/dev/null || true
+		if command -v fallocate >/dev/null 2>&1; then
+			fallocate -l "${eff_mb}M" "$SWAP_FILE" 2>/dev/null || dd if=/dev/zero of="$SWAP_FILE" bs=1048576 count="$eff_mb" 2>/dev/null
+		else
+			dd if=/dev/zero of="$SWAP_FILE" bs=1048576 count="$eff_mb" 2>/dev/null
+		fi
+		chmod 0600 "$SWAP_FILE" 2>/dev/null || true
+	fi
+
+	if [ ! -f "$SWAP_FILE" ]; then
+		klog "swap error: failed to create $SWAP_FILE"
+		rmdir "$lockdir" 2>/dev/null || true
+		return 1
+	fi
+
+	# Attach via loop device (reliable on Android f2fs with inline encryption)
+	local lp=""
+	lp="$(swap_run losetup -f 2>/dev/null | tr -d '\r\n')"
+	if [ -n "$lp" ] && swap_run losetup "$lp" "$SWAP_FILE" >/dev/null 2>&1; then
+		if swap_run mkswap "$lp" >/dev/null 2>&1 && (swap_run swapon -p 10 "$lp" >/dev/null 2>&1 || swap_run swapon "$lp" >/dev/null 2>&1); then
+			printf '%s\n' "$lp" > "$DATA_DIR/.swap_loop"
+			wr /proc/sys/vm/swappiness "$eff_sw"
+			wr /proc/sys/vm/page-cluster 0
+			klog "swap enabled: ${eff_mb}MB (tier=${RAM_TIER_GB}GB, swappiness=${eff_sw}, dev=${lp})"
+			rmdir "$lockdir" 2>/dev/null || true
+			return 0
+		fi
+		swap_run losetup -d "$lp" >/dev/null 2>&1 || true
+	fi
+
+	# Fallback: direct file swapon
+	if swap_run mkswap "$SWAP_FILE" >/dev/null 2>&1 && (swap_run swapon -p 10 "$SWAP_FILE" >/dev/null 2>&1 || swap_run swapon "$SWAP_FILE" >/dev/null 2>&1); then
+		wr /proc/sys/vm/swappiness "$eff_sw"
+		wr /proc/sys/vm/page-cluster 0
+		klog "swap enabled: ${eff_mb}MB (tier=${RAM_TIER_GB}GB, swappiness=${eff_sw}, dev=file)"
+		rmdir "$lockdir" 2>/dev/null || true
+		return 0
+	fi
+
+	klog "swap error: swapon failed on $SWAP_FILE"
+	rmdir "$lockdir" 2>/dev/null || true
+	return 1
+}
+
+cmd_swap_get() {
+	load_swap_conf
+	detect_ram_tier
+	local eff_mb="$SWAP_SIZE_MB" eff_sw="$SWAP_SWAPPINESS"
+	[ "$eff_mb" -le 0 ] && eff_mb="$REC_SWAP_MB"
+	[ "$eff_sw" -le 0 ] && eff_sw="$REC_SWAPPINESS"
+
+	local active=0 total_kb=0 used_kb=0 dev=""
+	local lp=""
+	[ -r "$DATA_DIR/.swap_loop" ] && lp="$(cat "$DATA_DIR/.swap_loop" 2>/dev/null | tr -d '\r\n')"
+	if [ -r /proc/swaps ]; then
+		local line
+		line="$(awk -v lp="$lp" -v sf="$SWAP_FILE" '
+			NR>1 {
+				if ((lp != "" && $1 == lp) || $1 == sf) {
+					printf "%s %d %d", $1, $3, $4; exit
+				}
+			}
+		' /proc/swaps 2>/dev/null)"
+		if [ -n "$line" ]; then
+			active=1
+			read -r dev total_kb used_kb <<EOF
+$line
+EOF
+		fi
+	fi
+	printf '{"ok":true,"enabled":%d,"size_mb":%d,"eff_size_mb":%d,"rec_size_mb":%d,"swappiness":%d,"eff_swappiness":%d,"rec_swappiness":%d,"ram_gb":%d,"active":%d,"total_kb":%d,"used_kb":%d,"dev":"%s"}\n' \
+		"$SWAP_ENABLE" "$SWAP_SIZE_MB" "$eff_mb" "$REC_SWAP_MB" \
+		"$SWAP_SWAPPINESS" "$eff_sw" "$REC_SWAPPINESS" "$RAM_TIER_GB" \
+		"$active" "${total_kb:-0}" "${used_kb:-0}" "$(json_esc "$dev")"
+}
+
+cmd_swap_set() {
+	load_swap_conf
+	local arg k v
+	for arg in "$@"; do
+		k="${arg%%=*}"
+		v="${arg#*=}"
+		case "$v" in ''|*[!0-9]*) continue ;; esac
+		case "$k" in
+			enabled) [ "$v" -le 1 ] && SWAP_ENABLE="$v" ;;
+			size_mb) [ "$v" -le 16384 ] && SWAP_SIZE_MB="$v" ;;
+			swappiness) [ "$v" -le 100 ] && SWAP_SWAPPINESS="$v" ;;
+		esac
+	done
+	save_swap_conf
+	cmd_swap_apply >/dev/null 2>&1 || true
+	cmd_swap_get
+}
+
+cmd_swap_reset() {
+	load_swap_defaults
+	save_swap_conf
+	cmd_swap_apply >/dev/null 2>&1 || true
+	klog "swap reset to RAM-adaptive defaults"
+	cmd_swap_get
+}
+
 # ---- Charge Session History & Logs API ----
 cmd_chg_sessions() {
 	mkdir -p "$SESS_DIR" 2>/dev/null
@@ -1078,6 +1317,11 @@ case "$CMD" in
 	thermal_set) cmd_thermal_set "$@" ;;
 	thermal_apply) cmd_thermal_apply ;;
 	thermal_reset) cmd_thermal_reset ;;
+	swap_get) cmd_swap_get ;;
+	swap_set) cmd_swap_set "$@" ;;
+	swap_apply) cmd_swap_apply ;;
+	swap_reset) cmd_swap_reset ;;
+	swap_off) cmd_swap_off ;;
 	hmbird_get) cmd_hmbird_get ;;
 	hmbird_set) cmd_hmbird_set "$@" ;;
 	hmbird_apps_list) cmd_hmbird_apps_list ;;
