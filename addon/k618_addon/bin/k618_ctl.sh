@@ -864,11 +864,14 @@ cmd_swap_apply() {
 		return 0
 	fi
 
-	# Check if our swap is already active with the exact requested size
-	local cur_lp="" cur_sz=0 target_bytes=$((eff_mb * 1048576))
+	# Check if our swap is already active with the exact requested size (compare in MB to avoid 32-bit mksh overflow >2GB)
+	local cur_lp="" cur_mb=0
 	[ -r "$DATA_DIR/.swap_loop" ] && cur_lp="$(cat "$DATA_DIR/.swap_loop" 2>/dev/null | tr -d '\r\n')"
-	[ -f "$SWAP_FILE" ] && cur_sz="$(wc -c < "$SWAP_FILE" 2>/dev/null || echo 0)"
-	if [ -n "$cur_lp" ] && grep -q "^${cur_lp}[[:space:]]" /proc/swaps 2>/dev/null && [ "$cur_sz" -eq "$target_bytes" ]; then
+	if [ -f "$SWAP_FILE" ]; then
+		cur_mb="$(stat -c%s "$SWAP_FILE" 2>/dev/null | awk '{printf "%d", int($1 / 1048576)}')"
+		case "$cur_mb" in ''|*[!0-9]*) cur_mb=0 ;; esac
+	fi
+	if [ -n "$cur_lp" ] && grep -q "^${cur_lp}[[:space:]]" /proc/swaps 2>/dev/null && [ "$cur_mb" -eq "$eff_mb" ]; then
 		wr /proc/sys/vm/swappiness "$eff_sw"
 		wr /proc/sys/vm/page-cluster 0
 		rmdir "$lockdir" 2>/dev/null || true
@@ -877,11 +880,11 @@ cmd_swap_apply() {
 
 	swap_detach_ours
 
-	# Verify /data has enough free space (target + 4GB safety margin)
+	# Verify /data has enough free space (target + 4GB safety margin, in KB)
 	local avail_kb existing_kb need_kb
 	avail_kb="$(df -k /data 2>/dev/null | awk 'NR==2 {print $4}')"
 	case "$avail_kb" in ''|*[!0-9]*) avail_kb=0 ;; esac
-	existing_kb=$((cur_sz / 1024))
+	existing_kb=$((cur_mb * 1024))
 	need_kb=$(( (eff_mb + 4096) * 1024 ))
 	if [ $((avail_kb + existing_kb)) -lt "$need_kb" ]; then
 		klog "swap skipped: insufficient /data free space (avail=${avail_kb}KB need=${need_kb}KB)"
@@ -889,12 +892,12 @@ cmd_swap_apply() {
 		return 1
 	fi
 
-	if [ "$cur_sz" -ne "$target_bytes" ]; then
+	if [ "$cur_mb" -ne "$eff_mb" ]; then
 		rm -f "$SWAP_FILE" 2>/dev/null || true
 		if command -v fallocate >/dev/null 2>&1; then
-			fallocate -l "${eff_mb}M" "$SWAP_FILE" 2>/dev/null || dd if=/dev/zero of="$SWAP_FILE" bs=1048576 count="$eff_mb" 2>/dev/null
+			fallocate -l "${eff_mb}M" "$SWAP_FILE" 2>/dev/null || swap_run dd if=/dev/zero of="$SWAP_FILE" bs=1M count="$eff_mb" 2>/dev/null
 		else
-			dd if=/dev/zero of="$SWAP_FILE" bs=1048576 count="$eff_mb" 2>/dev/null
+			swap_run dd if=/dev/zero of="$SWAP_FILE" bs=1M count="$eff_mb" 2>/dev/null
 		fi
 		chmod 0600 "$SWAP_FILE" 2>/dev/null || true
 	fi
