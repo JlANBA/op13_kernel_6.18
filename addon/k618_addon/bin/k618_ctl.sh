@@ -150,6 +150,11 @@ apply_tuning() {
 	wr /proc/sys/vm/dirty_expire_centisecs 1500
 	wr /proc/sys/vm/dirty_writeback_centisecs 500
 	wr /proc/sys/vm/compaction_proactiveness "$COMPACTION_PROACTIVENESS"
+	# Trim kernel logging & tracing overhead to reduce standby/active power draw
+	wr /proc/sys/kernel/printk "3 4 1 3"
+	wr /proc/sys/kernel/printk_devkmsg "ratelimit"
+	wr /proc/sys/kernel/sched_schedstats 0
+	wr /sys/kernel/tracing/tracing_on 0
 }
 
 cmd_tuning_get() {
@@ -404,7 +409,7 @@ cmd_svooc_daemon() {
 	echo $$ > "$SVOOC_PIDFILE"
 	mkdir -p "$SESS_DIR" "$LOG_DIR" 2>/dev/null
 	klog "daemon started (pid=$$)"
-	local cur_sess="" last_rec=0 now
+	local cur_sess="" last_rec=0 now vooc_released=0
 	while true; do
 		load_svooc_conf
 		load_thermal_conf
@@ -420,6 +425,7 @@ cmd_svooc_daemon() {
 		online="$(rd /sys/class/power_supply/usb/online)"
 		now="$(date +%s 2>/dev/null || echo 0)"
 		if [ "$online" = "1" ]; then
+			vooc_released=0
 			if [ -z "$cur_sess" ]; then
 				cur_sess="$SESS_DIR/$(date '+%Y%m%d_%H%M%S' 2>/dev/null).csv"
 				printf '%s' "$(basename "$cur_sess" .csv)" > "$DATA_DIR/.active_session" 2>/dev/null
@@ -427,7 +433,7 @@ cmd_svooc_daemon() {
 				last_rec="$now"
 				prune_old_sessions
 				klog "charge session started: $(basename "$cur_sess")"
-			elif [ $((now - last_rec)) -ge 10 ]; then
+			elif [ $((now - last_rec)) -ge 15 ]; then
 				record_charge_sample "$cur_sess"
 				last_rec="$now"
 			fi
@@ -440,11 +446,14 @@ cmd_svooc_daemon() {
 		fi
 		if [ "$online" = "1" ] || [ "$PLC_BYPASS" = "1" ] || [ "$VOOC_DISABLE" = "1" ] || [ "$CHG_UP_LIMIT" -gt 0 ]; then
 			apply_svooc_once
-			sleep 3
+			sleep 5
 		else
-			# Unplugged: make sure VOOC_CURR is released and sleep longer
-			vot_set VOOC_CURR 0 0
-			sleep 10
+			# Unplugged: release VOOC_CURR once and sleep 30s to minimize standby wakeups
+			if [ "$vooc_released" -eq 0 ]; then
+				vot_set VOOC_CURR 0 0
+				vooc_released=1
+			fi
+			sleep 30
 		fi
 	done
 }
