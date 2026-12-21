@@ -54,7 +54,9 @@ while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ]; do
 done
 
 KVER="$(uname -r 2>/dev/null)"
-klog "boot: kernel=$KVER memcomp=$(cat /sys/kernel/mm/memcomp/compressor 2>/dev/null || echo off) bore=$(cat /proc/sys/kernel/sched_bore 2>/dev/null || echo n/a) private=$HAS_PRIVATE"
+LBR="$(cat /proc/last_boot_reason 2>/dev/null | tr '\r\n' ' ' | sed 's/[[:space:]]*$//')"
+RAM_MB="$(awk '/^MemTotal:/ {printf "%d", int($2/1024); exit}' /proc/meminfo 2>/dev/null || echo 0)"
+klog "boot: kver=$KVER ram=${RAM_MB}MB memcomp=$(cat /sys/kernel/mm/memcomp/compressor 2>/dev/null || echo off) bore=$(cat /proc/sys/kernel/sched_bore 2>/dev/null || echo n/a) private=$HAS_PRIVATE last_boot=${LBR:-unknown}"
 case "$KVER" in
 	6.18.*)
 		# 1. Apply VM & memcomp tuning (saved user config or recommended defaults)

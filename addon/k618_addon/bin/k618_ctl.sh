@@ -409,7 +409,7 @@ cmd_svooc_daemon() {
 	echo $$ > "$SVOOC_PIDFILE"
 	mkdir -p "$SESS_DIR" "$LOG_DIR" 2>/dev/null
 	klog "daemon started (pid=$$)"
-	local cur_sess="" last_rec=0 now vooc_released=0
+	local cur_sess="" last_rec=0 now vooc_released=0 th_tripped=0
 	while true; do
 		load_svooc_conf
 		load_thermal_conf
@@ -418,8 +418,17 @@ cmd_svooc_daemon() {
 			bt_chk="$(rd /sys/class/power_supply/battery/temp)"
 			if [ -n "$bt_chk" ] && [ "$bt_chk" -ge 480 ]; then
 				apply_thermal_zones off
-				klog "safety: battery ${bt_chk} >= 48.0C, reverted thermal relax"
+				if [ "$th_tripped" -eq 0 ]; then
+					klog "safety: battery ${bt_chk} >= 48.0C, paused thermal relax"
+					th_tripped=1
+				fi
+			elif [ "$th_tripped" -eq 1 ] && [ -n "$bt_chk" ] && [ "$bt_chk" -le 450 ]; then
+				apply_thermal_zones on
+				klog "safety: battery cooled to ${bt_chk} <= 45.0C, resumed thermal relax"
+				th_tripped=0
 			fi
+		else
+			th_tripped=0
 		fi
 		local online
 		online="$(rd /sys/class/power_supply/usb/online)"
