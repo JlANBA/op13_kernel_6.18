@@ -427,8 +427,9 @@
       <div class="card">
         <div class="card-head">
           <h2 data-i18n="tun_mc">memcomp 策略</h2>
+          <span class="pill ok" id="tun-mc-tier">--</span>
         </div>
-        <p class="card-sub" data-i18n="tun_mc_sub">控制后台应用被压缩和回收的积极程度，默认参数已针对一加 13 做好平衡。</p>
+        <p class="card-sub" data-i18n="tun_mc_sub">内核级 zstd 内存压缩 Swap（按一加 13 内存自动分档：12GB→85% · 16GB→75% · 24GB→60%），比磁盘 Swap 更快且零闪存损耗。</p>
 
         <div class="field-row">
           <div class="item-title" data-i18n="t_ks">后台内存压缩积极度 (0~200)</div>
@@ -465,6 +466,7 @@
         </div>
       </div>
 
+      <div id="swap-card-wrap">
       <div class="section-label" data-i18n="sec_swap">Swap（按内存自动匹配）</div>
       <div class="card">
         <div class="card-head">
@@ -505,6 +507,7 @@
           <button class="btn primary" id="btn-swap-save" data-i18n="save_apply">保存并应用</button>
           <button class="btn" id="btn-swap-reset" data-i18n="reset_default">恢复默认</button>
         </div>
+      </div>
       </div>
 
       <div class="section-label" data-i18n="sec_vm">流畅度与读写缓冲</div>

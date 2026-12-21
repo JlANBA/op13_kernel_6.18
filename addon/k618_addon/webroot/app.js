@@ -187,13 +187,13 @@
       th_gauge_d: '将电量计轮询周期设为 1000ms，提升功耗与电量读数实时性。',
       sec_mc: '后台留存与 memcomp',
       tun_mc: 'memcomp 策略',
-      tun_mc_sub: '控制后台应用被压缩和回收的积极程度，默认参数已针对一加 13 做好平衡。',
+      tun_mc_sub: '内核级 zstd 内存压缩 Swap（按一加 13 内存自动分档：12GB→85% · 16GB→75% · 24GB→60%），比磁盘 Swap 更快且零闪存损耗。',
       t_ks: '后台内存压缩积极度 (0~200)',
-      t_ks_d: '数值越高，系统越积极把不常用的后台内存压小腾出空间，减少杀后台（默认 80）。',
+      t_ks_d: '数值越高，系统越积极把不常用的后台内存压小腾出空间（自动推荐：12G→140 / 16G→120 / 24G→90）。',
       t_ds: '前台吃紧时压缩倾向 (0~200)',
-      t_ds_d: '数值越低，前台打开大应用时越少等待压缩、跟手度更好（默认 40）。',
+      t_ds_d: '数值越低，前台打开大应用时越少等待压缩、跟手度更好（自动推荐：12G→50 / 16G→45 / 24G→35）。',
       t_mp: '允许压缩内存最大占比 (%)',
-      t_mp_d: '限制压缩区最多占总内存的比例，建议 45%~65%（默认 55）。',
+      t_mp_d: '限制逻辑压缩池占总内存的比例（自动推荐：12G→85% / 16G→75% / 24G→60%）。',
       tun_recomp: '冷数据二次深度压缩',
       tun_recomp_d: '对很久不用的压缩内存再压一遍省空间，但会增加一点耗电，日常建议关闭。',
       tun_dedup: '相同内存内容合并',
@@ -1303,6 +1303,13 @@
     try {
       const d = await ctlJson('tuning_get');
       if (!d.ok) return;
+      const tierEl = document.getElementById('tun-mc-tier');
+      if (tierEl && d.ram_gb) {
+        const capGb = ((d.ram_gb * Number(d.max_comp_pct || d.rec_mp || 75)) / 100).toFixed(1);
+        tierEl.textContent = lang === 'zh'
+          ? `${d.ram_gb}GB · ${capGb} GB 压缩池`
+          : `${d.ram_gb}GB · ${capGb} GB Pool`;
+      }
       document.getElementById('tun-ks').value = d.kswapd_swappiness;
       document.getElementById('tun-ds').value = d.direct_swappiness;
       document.getElementById('tun-mp').value = d.max_comp_pct;
@@ -1405,6 +1412,8 @@
     curSwapSizeMb = Number(sw.size_mb) || 0;
     curSwapRecMb = Number(sw.rec_size_mb) || 4096;
     const blocked = !!sw.memcomp_conflict;
+    const swWrap = document.getElementById('swap-card-wrap');
+    if (swWrap) swWrap.style.display = blocked ? 'none' : '';
     document.getElementById('swap-enable').checked = !blocked && !!sw.enabled;
     document.getElementById('swap-enable').disabled = blocked;
     document.getElementById('swap-sw').value = Number(sw.swappiness) || 0;

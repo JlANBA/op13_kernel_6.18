@@ -96,11 +96,35 @@ vot_set() {
 	fi
 }
 
-# ---- Tuning (memcomp + VM) ----
+# ---- Tuning (RAM-adaptive memcomp + VM) ----
+detect_memcomp_tier() {
+	local mem_kb mem_mb
+	mem_kb="$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)"
+	case "$mem_kb" in ''|*[!0-9]*) mem_kb=0 ;; esac
+	mem_mb=$((mem_kb / 1024))
+	if [ "$mem_mb" -le 13312 ]; then
+		MC_RAM_GB=12
+		MC_REC_KS=140
+		MC_REC_DS=50
+		MC_REC_MP=85
+	elif [ "$mem_mb" -le 19456 ]; then
+		MC_RAM_GB=16
+		MC_REC_KS=120
+		MC_REC_DS=45
+		MC_REC_MP=75
+	else
+		MC_RAM_GB=24
+		MC_REC_KS=90
+		MC_REC_DS=35
+		MC_REC_MP=60
+	fi
+}
+
 load_tuning_defaults() {
-	KSWAPD_SWAPPINESS=80
-	DIRECT_SWAPPINESS=40
-	MAX_COMP_PCT=55
+	detect_memcomp_tier
+	KSWAPD_SWAPPINESS="$MC_REC_KS"
+	DIRECT_SWAPPINESS="$MC_REC_DS"
+	MAX_COMP_PCT="$MC_REC_MP"
 	RECOMP=0
 	DEDUP=0
 	WATERMARK_SCALE_FACTOR=50
@@ -132,7 +156,11 @@ EOF
 
 apply_tuning() {
 	load_tuning_conf
-	if [ -w /sys/kernel/mm/memcomp/kswapd_swappiness ]; then
+	if [ -w /sys/module/memcomp/parameters/kswapd_swappiness ]; then
+		wr /sys/module/memcomp/parameters/kswapd_swappiness "$KSWAPD_SWAPPINESS"
+		wr /sys/module/memcomp/parameters/direct_swappiness "$DIRECT_SWAPPINESS"
+		wr /sys/module/memcomp/parameters/max_stored_pct "$MAX_COMP_PCT"
+	elif [ -w /sys/kernel/mm/memcomp/kswapd_swappiness ]; then
 		wr /sys/kernel/mm/memcomp/kswapd_swappiness "$KSWAPD_SWAPPINESS"
 		wr /sys/kernel/mm/memcomp/direct_swappiness "$DIRECT_SWAPPINESS"
 		wr /sys/kernel/mm/memcomp/max_comp_pct "$MAX_COMP_PCT"
@@ -159,10 +187,16 @@ apply_tuning() {
 
 cmd_tuning_get() {
 	load_tuning_conf
+	detect_memcomp_tier
 	local has_mc=0
 	[ -d /sys/kernel/mm/memcomp ] && has_mc=1
 	local cur_ks cur_ds cur_mp cur_rc cur_dd
-	if [ -r /sys/kernel/mm/memcomp/kswapd_swappiness ]; then
+	if [ -r /sys/module/memcomp/parameters/kswapd_swappiness ]; then
+		cur_ks="$(rd /sys/module/memcomp/parameters/kswapd_swappiness)"
+		cur_ds="$(rd /sys/module/memcomp/parameters/direct_swappiness)"
+		cur_mp="$(rd /sys/module/memcomp/parameters/max_stored_pct)"
+		cur_rc="$RECOMP"; cur_dd="$DEDUP"
+	elif [ -r /sys/kernel/mm/memcomp/kswapd_swappiness ]; then
 		cur_ks="$(rd /sys/kernel/mm/memcomp/kswapd_swappiness)"
 		cur_ds="$(rd /sys/kernel/mm/memcomp/direct_swappiness)"
 		cur_mp="$(rd /sys/kernel/mm/memcomp/max_comp_pct)"
@@ -172,8 +206,8 @@ cmd_tuning_get() {
 		cur_ks="$(rd /proc/sys/vm/swappiness)"
 		cur_ds="$DIRECT_SWAPPINESS"; cur_mp="$MAX_COMP_PCT"; cur_rc="$RECOMP"; cur_dd="$DEDUP"
 	fi
-	printf '{"ok":true,"has_memcomp":%d,"kswapd_swappiness":%s,"direct_swappiness":%s,"max_comp_pct":%s,"recomp":%s,"dedup":%s,"watermark_scale_factor":%s,"vfs_cache_pressure":%s,"dirty_ratio":%s,"dirty_background_ratio":%s,"compaction_proactiveness":%s}\n' \
-		"$has_mc" \
+	printf '{"ok":true,"has_memcomp":%d,"ram_gb":%d,"rec_ks":%d,"rec_ds":%d,"rec_mp":%d,"kswapd_swappiness":%s,"direct_swappiness":%s,"max_comp_pct":%s,"recomp":%s,"dedup":%s,"watermark_scale_factor":%s,"vfs_cache_pressure":%s,"dirty_ratio":%s,"dirty_background_ratio":%s,"compaction_proactiveness":%s}\n' \
+		"$has_mc" "$MC_RAM_GB" "$MC_REC_KS" "$MC_REC_DS" "$MC_REC_MP" \
 		"${cur_ks:-$KSWAPD_SWAPPINESS}" \
 		"${cur_ds:-$DIRECT_SWAPPINESS}" \
 		"${cur_mp:-$MAX_COMP_PCT}" \
