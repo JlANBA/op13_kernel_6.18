@@ -117,6 +117,15 @@ def main(argv):
             continue
         open(path, "w", encoding="utf-8", errors="surrogateescape", newline="").write(text.replace(old, new))
         applied += 1
+    # Trim high-frequency smcinvoke piggyback debug spam (500+ lines per boot, harmless)
+    smc = os.path.join(root, "securemsm-kernel/smcinvoke/compat/smcinvoke.c")
+    if os.path.exists(smc):
+        t = open(smc, encoding="utf-8", errors="surrogateescape").read()
+        old_s = '\tpr_err("%s: invalid scenario\\n", __func__);'
+        new_s = '\tpr_debug("%s: invalid scenario\\n", __func__);'
+        if old_s in t:
+            open(smc, "w", encoding="utf-8", errors="surrogateescape", newline="").write(t.replace(old_s, new_s, 1))
+            applied += 1
     print(f"tp_fix: {wrote} generated, {swept} sweep hits, {applied} edits applied, "
           f"{skipped} device-specific skipped, {missing} not found")
     return 0

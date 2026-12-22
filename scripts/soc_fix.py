@@ -131,6 +131,20 @@ EDITS = [
      "\t\tif (!adsp->region_assign_size[offset])\n"
      "\t\t\tcontinue;\n"
      "\t\tperm.vmid = QCOM_SCM_VMID_HLOS;\n"),
+    # Trim OPLUS debug leftover in qcom-hv-haptics that promoted every dev_dbg() to dev_err()
+    # (1400+ lines of vibration dmesg spam every few minutes)
+    ("drivers/input/misc/qcom-hv-haptics.c",
+     "#ifdef OPLUS_FEATURE_CHG_BASIC\n"
+     "#undef dev_dbg\n"
+     "#define dev_dbg dev_err\n"
+     "#endif",
+     "#if 0 /* op13: keep dev_dbg as debug, avoid dmesg spam on every tap vibration */\n"
+     "#undef dev_dbg\n"
+     "#define dev_dbg dev_err\n"
+     "#endif"),
+    ("drivers/input/misc/qcom-hv-haptics.c",
+     "\t\tdev_err(chip->dev, \"aac fill time %d\\n\", fill);",
+     "\t\tdev_dbg(chip->dev, \"aac fill time %d\\n\", fill);"),
 ]
 
 # files the generic 6.18 API rules (scripts/vendor_fix618.py) are run on: SoC modules the stock
