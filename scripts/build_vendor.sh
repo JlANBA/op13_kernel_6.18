@@ -703,6 +703,13 @@ for round in 1 2; do
 	[ "$again" -eq 1 ] || break
 done
 
+# HMBird II (oplus_bsp_sched_ext) links against g_opt_enable from oplus_locking_strategy,
+# which may have been built in second chance round 1/2 above; re-run build_walt if still missing.
+if [ ! -f "$ROOT/out/waltmods/oplus_bsp_sched_ext.ko" ]; then
+	bash "$ROOT/scripts/build_walt.sh" > "$LOG/walt.txt" 2>&1
+	grep '^build_walt: ' "$LOG/walt.txt" | tee -a "$LOG/summary.txt" || true
+fi
+
 n=$(still_wanted "$LOG/failed.txt")
 # the scheduler group's members held out of pass 2 and still not built
 for m in $(cat "$W/sg-held.txt"); do
