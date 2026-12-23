@@ -130,6 +130,7 @@ load_tuning_defaults() {
 	DIRTY_RATIO=20
 	DIRTY_BACKGROUND_RATIO=5
 	COMPACTION_PROACTIVENESS=0
+	WALT_OPT=1
 }
 
 load_tuning_conf() {
@@ -149,6 +150,7 @@ VFS_CACHE_PRESSURE=$VFS_CACHE_PRESSURE
 DIRTY_RATIO=$DIRTY_RATIO
 DIRTY_BACKGROUND_RATIO=$DIRTY_BACKGROUND_RATIO
 COMPACTION_PROACTIVENESS=$COMPACTION_PROACTIVENESS
+WALT_OPT=$WALT_OPT
 EOF
 }
 
@@ -179,15 +181,30 @@ apply_tuning() {
 	# Trim kernel logging & tracing overhead to reduce standby/active power draw
 	wr /proc/sys/kernel/printk "3 4 1 3"
 	# Daily WALT governor sweet-spot tuning (eliminates 4ms DVFS sawtooth & first-frame scroll lag)
-	for _p in 0 6; do
-		_w="/sys/devices/system/cpu/cpufreq/policy$_p/walt"
-		[ -d "$_w" ] || continue
-		wr "$_w/hispeed_load" 80
-		wr "$_w/pl" 1
-		wr "$_w/up_rate_limit_us" 500
-	done
-	wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 2000
-	wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 1000
+	if [ "${WALT_OPT:-1}" -eq 1 ]; then
+		for _p in 0 6; do
+			_w="/sys/devices/system/cpu/cpufreq/policy$_p/walt"
+			[ -d "$_w" ] || continue
+			wr "$_w/hispeed_load" 80
+			wr "$_w/pl" 1
+			wr "$_w/up_rate_limit_us" 500
+		done
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1344000
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1152000
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 2000
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1689600
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1401600
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 1000
+	else
+		for _p in 0 6; do
+			_w="/sys/devices/system/cpu/cpufreq/policy$_p/walt"
+			[ -d "$_w" ] || continue
+			wr "$_w/hispeed_load" 90
+			wr "$_w/pl" 0
+			wr "$_w/up_rate_limit_us" 0
+			wr "$_w/down_rate_limit_us" 0
+		done
+	fi
 	wr /proc/sys/kernel/printk_devkmsg "ratelimit"
 	wr /proc/sys/kernel/sched_schedstats 0
 	wr /sys/kernel/tracing/tracing_on 0
@@ -214,7 +231,7 @@ cmd_tuning_get() {
 		cur_ks="$(rd /proc/sys/vm/swappiness)"
 		cur_ds="$DIRECT_SWAPPINESS"; cur_mp="$MAX_COMP_PCT"; cur_rc="$RECOMP"; cur_dd="$DEDUP"
 	fi
-	printf '{"ok":true,"has_memcomp":%d,"ram_gb":%d,"rec_ks":%d,"rec_ds":%d,"rec_mp":%d,"kswapd_swappiness":%s,"direct_swappiness":%s,"max_comp_pct":%s,"recomp":%s,"dedup":%s,"watermark_scale_factor":%s,"vfs_cache_pressure":%s,"dirty_ratio":%s,"dirty_background_ratio":%s,"compaction_proactiveness":%s}\n' \
+	printf '{"ok":true,"has_memcomp":%d,"ram_gb":%d,"rec_ks":%d,"rec_ds":%d,"rec_mp":%d,"kswapd_swappiness":%s,"direct_swappiness":%s,"max_comp_pct":%s,"recomp":%s,"dedup":%s,"watermark_scale_factor":%s,"vfs_cache_pressure":%s,"dirty_ratio":%s,"dirty_background_ratio":%s,"compaction_proactiveness":%s,"walt_opt":%d}\n' \
 		"$has_mc" "$MC_RAM_GB" "$MC_REC_KS" "$MC_REC_DS" "$MC_REC_MP" \
 		"${cur_ks:-$KSWAPD_SWAPPINESS}" \
 		"${cur_ds:-$DIRECT_SWAPPINESS}" \
@@ -225,7 +242,8 @@ cmd_tuning_get() {
 		"$(rd /proc/sys/vm/vfs_cache_pressure)" \
 		"$(rd /proc/sys/vm/dirty_ratio)" \
 		"$(rd /proc/sys/vm/dirty_background_ratio)" \
-		"$(rd /proc/sys/vm/compaction_proactiveness)"
+		"$(rd /proc/sys/vm/compaction_proactiveness)" \
+		"${WALT_OPT:-1}"
 }
 
 cmd_tuning_set() {
@@ -246,6 +264,7 @@ cmd_tuning_set() {
 			dirty_ratio) [ "$v" -ge 5 ] && [ "$v" -le 60 ] && DIRTY_RATIO="$v" ;;
 			dirty_background_ratio) [ "$v" -ge 1 ] && [ "$v" -le 30 ] && DIRTY_BACKGROUND_RATIO="$v" ;;
 			compaction_proactiveness) [ "$v" -le 100 ] && COMPACTION_PROACTIVENESS="$v" ;;
+			walt_opt) [ "$v" -le 1 ] && WALT_OPT="$v" ;;
 		esac
 	done
 	save_tuning_conf

@@ -168,7 +168,7 @@
       hb_auto_d: '按应用负载与场景自动匹配最佳档位，兼顾流畅与省电。',
       hb_daily_t: '日常流畅（省电 120Hz）',
       hb_heavy_t: '重载 3D 平衡（省电稳帧）',
-      hb_heavy_d: '切场景与开仓库瞬间秒提频，稳定跑图自动回落甜点频，兼顾流畅与低温。',
+      hb_heavy_d: '全 8 核开放 + 自动引导 Unity/UE 主渲染线程至超大核，平衡低温续航与稳帧。',
       hb_bal_t: '高帧竞技省电（MOBA / FPS）',
       hb_bal_d: '90/120/144 帧一条直线，功耗压低更凉快。',
       hb_ext_t: '极致稳帧性能',
@@ -210,6 +210,8 @@
       t_dbr_d: '待写入数据达到该比例时开始在后台平滑写入存储，减少集中卡顿（默认 5）。',
       t_cp: '后台主动内存整理强度 (0~100)',
       t_cp_d: '设为 0 可关闭后台频繁整理碎片，降低日常待机耗电与掉帧（默认 0）。',
+      t_walt: '日常 WALT 调速优化',
+      t_walt_d: '开启预测负载与毫秒级降频阻尼，提升日常滑动顺滑度并抑制锯齿变频耗电（默认开启）。',
       save_apply: '保存并应用',
       restore_stock: '恢复默认',
       restart_svc: '重启服务',
@@ -354,7 +356,7 @@
       hb_auto_d: 'Automatically matches the best tier for each app based on workload.',
       hb_daily_t: 'Daily Smooth (120Hz Saver)',
       hb_heavy_t: 'Heavy 3D Balance',
-      hb_heavy_d: 'Instant boost on scene/UI switches, settles to sweet-spot clocks during steady play.',
+      hb_heavy_d: 'All 8 cores unlocked + auto-guides Unity/UE main & render threads to Prime cores for cool, steady FPS.',
       hb_bal_t: 'High-FPS Competitive Saver',
       hb_bal_d: 'Steady 90/120/144 FPS with low power draw and cool thermals.',
       hb_ext_t: 'Extreme Performance',
@@ -396,6 +398,8 @@
       t_dbr_d: 'Start smooth background flushing at this ratio (default 5).',
       t_cp: 'Background Defrag Intensity',
       t_cp_d: '0 disables proactive background compaction to save power (default 0).',
+      t_walt: 'Daily WALT Governor Tuning',
+      t_walt_d: 'Enables predictive load & rate-limit damping for smoother scrolling and less DVFS sawtooth drain (default on).',
       save_apply: 'Save & Apply',
       restore_stock: 'Reset Defaults',
       restart_svc: 'Restart Service',
@@ -1292,6 +1296,8 @@
       document.getElementById('tun-dr').value = d.dirty_ratio;
       document.getElementById('tun-dbr').value = d.dirty_background_ratio;
       document.getElementById('tun-cp').value = d.compaction_proactiveness;
+      const tw = document.getElementById('tun-walt');
+      if (tw) tw.checked = d.walt_opt === undefined ? true : Number(d.walt_opt) === 1;
     } catch (_) {}
   }
 
@@ -1522,7 +1528,8 @@
         `vfs_cache_pressure=${Number(document.getElementById('tun-vfs').value) || 60}`,
         `dirty_ratio=${Number(document.getElementById('tun-dr').value) || 20}`,
         `dirty_background_ratio=${Number(document.getElementById('tun-dbr').value) || 5}`,
-        `compaction_proactiveness=${Number(document.getElementById('tun-cp').value) || 0}`
+        `compaction_proactiveness=${Number(document.getElementById('tun-cp').value) || 0}`,
+        `walt_opt=${document.getElementById('tun-walt')?.checked ? 1 : 0}`
       ].join(' ');
       await ctlJson(`tuning_set ${args}`);
       toast(t('saved'));

@@ -76,6 +76,8 @@ case "$KVER" in
 		# 1. Apply VM & memcomp tuning (saved user config or recommended defaults)
 		"$CTL" apply_tuning >/dev/null 2>&1 || true
 		"$CTL" thermal_apply >/dev/null 2>&1 || true
+		# Re-apply after 25s so late-boot ColorOS urcc init never overwrites daily WALT sweet-spot
+		(sleep 25; "$CTL" apply_tuning >/dev/null 2>&1 || true) &
 		klog "boot: applied VM/memcomp & thermal config"
 
 		# 2. Launch cvchg constant-voltage & thermal controller (UFCS/PPS) unless disabled by user

@@ -10,7 +10,7 @@
   <header class="topbar">
     <div class="title-wrap">
       <h1 id="app-title">6.18 内核控制台</h1>
-      <span class="badge">v3.3</span>
+      <span class="badge">v3.4</span>
     </div>
     <div class="top-actions">
       <button class="icon-btn" id="btn-theme" title="深浅主题">
@@ -500,6 +500,14 @@
           <div class="item-title" data-i18n="t_cp">后台主动内存整理强度 (0~100)</div>
           <div class="item-desc" data-i18n="t_cp_d">设为 0 可关闭后台频繁整理碎片，降低日常待机耗电与掉帧（默认 0）。</div>
           <input type="number" id="tun-cp" min="0" max="100" value="0" />
+        </div>
+
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="t_walt">日常 WALT 调速优化</div>
+            <div class="item-desc" data-i18n="t_walt_d">开启预测负载与毫秒级降频阻尼，提升日常滑动顺滑度并抑制锯齿变频耗电（默认开启）。</div>
+          </div>
+          <input type="checkbox" class="toggle" id="tun-walt" checked />
         </div>
 
         <div class="btn-row">
