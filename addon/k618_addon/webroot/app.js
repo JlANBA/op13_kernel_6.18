@@ -1,10 +1,10 @@
 (() => {
   const CTL = '/data/adb/modules/k618_kernel_tuning/bin/k618_ctl.sh';
 
-  // Enable KernelSU edge-to-edge transparent system bars (keeps status bar & gesture pill visible with zero bars)
+  // Keep system status bar visible with transparent edge-to-edge insets (matches KernelSU / NoMount WebUI)
   try {
-    if (window.ksu && typeof window.ksu.fullScreen === 'function') {
-      window.ksu.fullScreen(true);
+    if (window.ksu && typeof window.ksu.enableInsets === 'function') {
+      window.ksu.enableInsets(true);
     }
   } catch (_) {}
   let lang = (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
