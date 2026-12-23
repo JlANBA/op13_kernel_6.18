@@ -178,6 +178,16 @@ apply_tuning() {
 	wr /proc/sys/vm/compaction_proactiveness "$COMPACTION_PROACTIVENESS"
 	# Trim kernel logging & tracing overhead to reduce standby/active power draw
 	wr /proc/sys/kernel/printk "3 4 1 3"
+	# Daily WALT governor sweet-spot tuning (eliminates 4ms DVFS sawtooth & first-frame scroll lag)
+	for _p in 0 6; do
+		_w="/sys/devices/system/cpu/cpufreq/policy$_p/walt"
+		[ -d "$_w" ] || continue
+		wr "$_w/hispeed_load" 80
+		wr "$_w/pl" 1
+		wr "$_w/up_rate_limit_us" 500
+	done
+	wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 2000
+	wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 1000
 	wr /proc/sys/kernel/printk_devkmsg "ratelimit"
 	wr /proc/sys/kernel/sched_schedstats 0
 	wr /sys/kernel/tracing/tracing_on 0
