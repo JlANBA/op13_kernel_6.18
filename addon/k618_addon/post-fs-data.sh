@@ -1,26 +1,33 @@
 #!/system/bin/sh
 MODDIR="${0%/*}"
 
-# Protect 6.18 kernel modules from ColorOS scripts attempting to rmmod or insmod stock 6.6 .ko
-# NOTE: Never bind-mount over symlinks (e.g. /vendor/bin/modprobe -> toolbox), which would shadow toolbox itself.
-case "$(uname -r 2>/dev/null)" in
-	6.18.*)
-		GUARD="$MODDIR/bin/wlan_ko_guard.sh"
-		if [ -f "$GUARD" ]; then
-			chmod 0755 "$GUARD" 2>/dev/null || true
-			chcon u:object_r:vendor_file:s0 "$GUARD" 2>/dev/null || true
-			for target in /odm/bin/wlan_ko_insmod.sh /odm/bin/wififtm; do
-				[ -f "$target" ] && [ ! -L "$target" ] && mount --bind "$GUARD" "$target" 2>/dev/null || true
-			done
-		fi
-		DR_GUARD="$MODDIR/bin/data_record_guard.sh"
-		if [ -f "$DR_GUARD" ] && [ -f /odm/bin/insmod_oplus_data_record.sh ] && [ ! -L /odm/bin/insmod_oplus_data_record.sh ]; then
-			chmod 0755 "$DR_GUARD" 2>/dev/null || true
-			chcon u:object_r:vendor_file:s0 "$DR_GUARD" 2>/dev/null || true
-			mount --bind "$DR_GUARD" /odm/bin/insmod_oplus_data_record.sh 2>/dev/null || true
-		fi
+# Safety guard: auto-pause all early hooks/guards on non-6.18 kernels (e.g., after OTA back to stock 6.6)
+KVER="$(uname -r 2>/dev/null)"
+case "$KVER" in
+	6.18.*) ;;
+	*)
+		mkdir -p "$MODDIR/data/logs" 2>/dev/null
+		printf '[%s] post-fs-data: auto-paused (non-6.18 kernel: %s)\n' "$(date '+%m-%d %H:%M:%S' 2>/dev/null)" "$KVER" >> "$MODDIR/data/logs/k618.log" 2>/dev/null
+		exit 0
 		;;
 esac
+
+# Protect 6.18 kernel modules from ColorOS scripts attempting to rmmod or insmod stock 6.6 .ko
+# NOTE: Never bind-mount over symlinks (e.g. /vendor/bin/modprobe -> toolbox), which would shadow toolbox itself.
+GUARD="$MODDIR/bin/wlan_ko_guard.sh"
+if [ -f "$GUARD" ]; then
+	chmod 0755 "$GUARD" 2>/dev/null || true
+	chcon u:object_r:vendor_file:s0 "$GUARD" 2>/dev/null || true
+	for target in /odm/bin/wlan_ko_insmod.sh /odm/bin/wififtm; do
+		[ -f "$target" ] && [ ! -L "$target" ] && mount --bind "$GUARD" "$target" 2>/dev/null || true
+	done
+fi
+DR_GUARD="$MODDIR/bin/data_record_guard.sh"
+if [ -f "$DR_GUARD" ] && [ -f /odm/bin/insmod_oplus_data_record.sh ] && [ ! -L /odm/bin/insmod_oplus_data_record.sh ]; then
+	chmod 0755 "$DR_GUARD" 2>/dev/null || true
+	chcon u:object_r:vendor_file:s0 "$DR_GUARD" 2>/dev/null || true
+	mount --bind "$DR_GUARD" /odm/bin/insmod_oplus_data_record.sh 2>/dev/null || true
+fi
 
 if [ -x "$MODDIR/cvchg/bin/cvchg" ]; then
 	MODDIR="$MODDIR/cvchg" "$MODDIR/cvchg/bin/cvchg" post-fs-data >/dev/null 2>&1 || true

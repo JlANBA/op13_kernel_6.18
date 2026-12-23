@@ -39,6 +39,20 @@ set_status() {
 
 chmod 0755 "$CTL" 2>/dev/null
 
+# Safety guard: check kernel version BEFORE launching any daemon (auto-pause on OTA / kernel switch)
+KVER="$(uname -r 2>/dev/null)"
+case "$KVER" in
+	6.18.*) ;;
+	*)
+		while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ]; do
+			sleep 2
+		done
+		klog "boot: auto-paused (non-6.18 kernel: $KVER); all services skipped for safe boot"
+		set_status "已自动暂停：当前非6.18内核 ($KVER)，刷回6.18后自动恢复" "Auto-paused: non-6.18 kernel ($KVER), auto-resumes on 6.18"
+		exit 0
+		;;
+esac
+
 # Start private HMBird II tuner if bundled
 HAS_PRIVATE=0
 TUNER_PID=""

@@ -145,6 +145,12 @@ EDITS = [
     ("drivers/input/misc/qcom-hv-haptics.c",
      "\t\tdev_err(chip->dev, \"aac fill time %d\\n\", fill);",
      "\t\tdev_dbg(chip->dev, \"aac fill time %d\\n\", fill);"),
+    # 6.18 keeps a boot-on GDSC powered until sync_state(); Qualcomm clock controllers never clear stay_on,
+    # keeping power domains alive at standby (fixes 25-40 mA idle drain, from palazik 70e74d7)
+    ("drivers/clk/qcom/gdsc.c",
+     "\tif (sc->flags & ALWAYS_ON)\n\t\tsc->pd.flags |= GENPD_FLAG_ALWAYS_ON;\n",
+     "\tsc->pd.flags |= GENPD_FLAG_NO_STAY_ON;\t/* op13: 6.18's stay_on */\n"
+     "\tif (sc->flags & ALWAYS_ON)\n\t\tsc->pd.flags |= GENPD_FLAG_ALWAYS_ON;\n"),
 ]
 
 # files the generic 6.18 API rules (scripts/vendor_fix618.py) are run on: SoC modules the stock

@@ -27,6 +27,61 @@ if ! grep -q 'select DRM_DISPLAY_HELPER' $KG; then
 	echo "display helpers added to GKI_HIDDEN_DRM_CONFIGS"
 fi
 
+# 6.18.70 passes rustc two options only Android's own compiler has (1.91.1.p5); public rustc fails at rust/core.o
+MK=$C/Makefile
+if grep -qE '^[[:space:]]*-Zomit-(crate|impl)-disambiguators=y \\$' $MK; then
+	sed -i -E '/^[[:space:]]*-Zomit-(crate|impl)-disambiguators=y \\$/d' $MK
+	echo "rustc: Android's own -Zomit-*-disambiguators left out"
+fi
+if grep -q 'Zomit-.*disambiguators' $MK; then echo "rustc options: edit failed"; exit 1; fi
+
+# Oryon Rust codegen alignment + -Copt-level=3 on rust_binder & core rust crates (from walunt236 b72bd98)
+if [ "$PERF" = 1 ] && ! grep -q 'op13: Oryon Rust codegen' "$C/arch/arm64/Makefile"; then
+	python3 -I - "$C" <<'PYR'
+import os, sys
+C = sys.argv[1]
+p = os.path.join(C, "arch/arm64/Makefile")
+t = open(p, encoding="utf-8", errors="surrogateescape").read()
+old = (
+    'ifeq ($(call rustc-min-version, 108500),y)\n'
+    'KBUILD_RUSTFLAGS += --target=aarch64-unknown-none-softfloat\n'
+    'else\n'
+    'KBUILD_RUSTFLAGS += --target=aarch64-unknown-none -Ctarget-feature="-neon"\n'
+    'endif\n'
+)
+if old in t:
+    add = (
+        '# op13: Oryon Rust codegen (from walunt236 b72bd98)\n'
+        'KBUILD_RUSTFLAGS += -Ctarget-cpu=oryon-1 '
+        '-Cllvm-args=-enable-ext-tsp-block-placement=1 '
+        '-Cllvm-args=-partial-unrolling-threshold=16 '
+        '-Cllvm-args=-enable-load-pre -Cllvm-args=-enable-constraint-elimination '
+        '-Cllvm-args=-enable-misched=true -Cllvm-args=-misched-postra=true '
+        '-Cllvm-args=-enable-aarch64-lsr-cost-opt -Cllvm-args=-enable-aarch64-or-like-select '
+        '-Cllvm-args=-enable-loop-distribute -Cllvm-args=-vectorizer-min-trip-count=2\n'
+    )
+    open(p, "w", encoding="utf-8", errors="surrogateescape", newline="").write(t.replace(old, old + add, 1))
+for rel, mark, lines in (
+    ("drivers/android/binder/Makefile", "# op13: rust_binder -O3",
+     ["RUSTFLAGS_rust_binder_main.o += -Copt-level=3",
+      "CFLAGS_rust_binderfs.o += -O3 -mno-global-merge",
+      "CFLAGS_rust_binder_events.o += -O3 -mno-global-merge",
+      "CFLAGS_rust_binder_hooks.o += -O3 -mno-global-merge"]),
+    ("rust/Makefile", "# op13: rust kernel/pin_init -O3",
+     ["RUSTFLAGS_kernel.o += -Copt-level=3",
+      "RUSTFLAGS_pin_init.o += -Copt-level=3"]),
+):
+    rp = os.path.join(C, rel)
+    if os.path.exists(rp):
+        rt = open(rp, encoding="utf-8", errors="surrogateescape").read()
+        if mark not in rt:
+            if not rt.endswith("\n"): rt += "\n"
+            rt += "\n" + mark + "\n" + "\n".join(lines) + "\n"
+            open(rp, "w", encoding="utf-8", errors="surrogateescape", newline="").write(rt)
+PYR
+	echo "rust: Oryon codegen and -Copt-level=3 applied"
+fi
+
 # a thermal zone without a sensor in the vendor DT is skipped instead of failing the whole parse
 TO=$C/drivers/thermal/thermal_of.c
 if ! grep -q 'k618: a zone without a sensor' $TO; then
