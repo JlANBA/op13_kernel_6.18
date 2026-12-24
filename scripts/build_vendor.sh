@@ -434,6 +434,12 @@ builtin = os.path.join(os.environ.get("O", ""), "modules.builtin")
 if os.path.isfile(builtin):
 	got |= {c(l) for l in open(builtin) if l.strip()}
 skip = {c(l) for l in open(nosrc) if l.strip() and not l.startswith("#")} if os.path.isfile(nosrc) else set()
+cfg_path = os.path.join(os.environ.get("O", ""), ".config")
+cfg_txt = open(cfg_path).read() if os.path.isfile(cfg_path) else ""
+if "CONFIG_MEMCOMP=y" in cfg_txt:
+	skip.add("zram")
+if "CONFIG_SLUB_DEBUG=y" not in cfg_txt:
+	skip.add("oplus_bsp_memleak_detect")
 want = []
 for l in lists:
 	for line in open(l):

@@ -35,3 +35,8 @@ fi
 if [ -x "$MODDIR/uvctl/bin/uvctl" ]; then
 	MODDIR="$MODDIR/uvctl" "$MODDIR/uvctl/bin/uvctl" post-fs-data >/dev/null 2>&1 || true
 fi
+
+# Ensure ART dex2oat explicitly enables Oryon ARMv8.2+ ISA extensions
+if command -v resetprop >/dev/null 2>&1; then
+	resetprop dalvik.vm.isa.arm64.features "lse,crc,fp16,dotprod" 2>/dev/null || true
+fi

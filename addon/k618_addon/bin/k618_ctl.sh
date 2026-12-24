@@ -178,6 +178,9 @@ apply_tuning() {
 	wr /proc/sys/vm/dirty_expire_centisecs 1500
 	wr /proc/sys/vm/dirty_writeback_centisecs 500
 	wr /proc/sys/vm/compaction_proactiveness "$COMPACTION_PROACTIVENESS"
+	# MGLRU: enable page-table walk (0x0003) + 1000ms thrashing guard for foreground working sets
+	wr /sys/kernel/mm/lru_gen/enabled 3
+	wr /sys/kernel/mm/lru_gen/min_ttl_ms 1000
 	# Trim kernel logging & tracing overhead to reduce standby/active power draw
 	wr /proc/sys/kernel/printk "3 4 1 3"
 	# Daily WALT governor sweet-spot tuning (eliminates 4ms DVFS sawtooth & first-frame scroll lag)
@@ -189,12 +192,15 @@ apply_tuning() {
 			wr "$_w/pl" 1
 			wr "$_w/up_rate_limit_us" 500
 		done
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1344000
+		# Note: policy0/walt/hispeed_freq is managed dynamically by ColorOS urcc; rtg_boost_freq=1152000 covers foreground bursts.
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1152000
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 2000
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1689600
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1401600
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 1000
+		wr /proc/sys/walt/sched_conservative_pl 1
+		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
+		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
 	else
 		for _p in 0 6; do
 			_w="/sys/devices/system/cpu/cpufreq/policy$_p/walt"
@@ -204,6 +210,9 @@ apply_tuning() {
 			wr "$_w/up_rate_limit_us" 0
 			wr "$_w/down_rate_limit_us" 0
 		done
+		wr /proc/sys/walt/sched_conservative_pl 0
+		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 0
+		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 0
 	fi
 	wr /proc/sys/kernel/printk_devkmsg "ratelimit"
 	wr /proc/sys/kernel/sched_schedstats 0
