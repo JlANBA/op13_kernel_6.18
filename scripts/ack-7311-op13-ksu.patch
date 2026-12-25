@@ -1,0 +1,17 @@
+diff --git a/drivers/Makefile b/drivers/Makefile
+index 0841ea851..87c05997c 100644
+--- a/drivers/Makefile
++++ b/drivers/Makefile
+@@ -198,3 +198,4 @@ obj-y				+= resctrl/
+ 
+ obj-$(CONFIG_DIBS)		+= dibs/
+ obj-$(CONFIG_S390)		+= s390/
++obj-$(CONFIG_KSU)		+= kernelsu/
+diff --git a/drivers/kernelsu b/drivers/kernelsu
+new file mode 120000
+index 000000000..5ba58b25d
+--- /dev/null
++++ b/drivers/kernelsu
+@@ -0,0 +1 @@
++../../KernelSU-LKM/kernel
+\ No newline at end of file
