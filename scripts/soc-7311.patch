@@ -963,7 +963,7 @@ index 3bc04fb..c12752f 100644
  	dev_dbg(ph->dev, "qcom scmi version %d.%d\n",
  		PROTOCOL_REV_MAJOR(version), PROTOCOL_REV_MINOR(version));
 diff --git a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
-index 0748684..5183d6f 100755
+index 0748684..46e7fad 100755
 --- a/drivers/firmware/qcom/qcom_scm.c
 +++ b/drivers/firmware/qcom/qcom_scm.c
 @@ -3226,7 +3226,7 @@ static int qcom_scm_query_wq_queue_info(struct qcom_scm *scm)
@@ -975,6 +975,15 @@ index 0748684..5183d6f 100755
  
  	scm->waitq.irq = irq_create_fwspec_mapping(&fwspec);
  
+@@ -3378,7 +3378,7 @@ static int __qcom_multi_smc_init(struct qcom_scm *__scm,
+ 		}
+ 		ret = devm_request_irq(__scm->dev, irq,
+ 				qcom_scm_irq_handler,
+-				IRQF_ONESHOT, "qcom-scm", __scm);
++				0, "qcom-scm", __scm);
+ 		if (ret < 0) {
+ 			dev_err(__scm->dev, "Failed to request qcom-scm irq: %d\n", ret);
+ 			return ret;
 diff --git a/drivers/gpu/drm/bridge/lt9611uxc.c b/drivers/gpu/drm/bridge/lt9611uxc.c
 index 9de8830..dfd6c00 100644
 --- a/drivers/gpu/drm/bridge/lt9611uxc.c
@@ -1118,6 +1127,19 @@ index 39f22ba..d7926b3 100644
  	.i2c_xfers = geni_i3c_master_i2c_xfers,
  	.enable_ibi = geni_i3c_master_enable_ibi,
  	.disable_ibi = geni_i3c_master_disable_ibi,
+diff --git a/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c b/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
+index 3734a31..af2ecd7 100644
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
+@@ -1891,7 +1891,7 @@ static int qsmmuv500_tbu_register(struct device *dev, void *cookie)
+ 	struct qsmmuv500_archdata *data = cookie;
+ 
+ 	if (!dev->driver_data) {
+-		dev_err(dev, "TBU failed probe, QSMMUV500 cannot continue!\n");
++		dev_dbg(dev, "TBU not yet probed, deferring QSMMUV500\n");
+ 		return -EINVAL;
+ 	}
+ 
 diff --git a/drivers/iommu/arm/arm-smmu/arm-smmu.c b/drivers/iommu/arm/arm-smmu/arm-smmu.c
 index 72ea581..b89c026 100644
 --- a/drivers/iommu/arm/arm-smmu/arm-smmu.c
@@ -1334,6 +1356,18 @@ index 2011ead..d1084c9 100644
  					   &i2c_pmic_domain_ops, chip);
  	if (!chip->domain) {
  		rc = -ENOMEM;
+diff --git a/drivers/nvmem/qcom-spmi-sdam.c b/drivers/nvmem/qcom-spmi-sdam.c
+index 9aa8f42..3ac522d 100644
+--- a/drivers/nvmem/qcom-spmi-sdam.c
++++ b/drivers/nvmem/qcom-spmi-sdam.c
+@@ -144,6 +144,7 @@ static int sdam_probe(struct platform_device *pdev)
+ 	sdam->sdam_config.owner = THIS_MODULE;
+ 	sdam->sdam_config.add_legacy_fixed_of_cells = true;
+ 	sdam->sdam_config.stride = 1;
++	sdam->sdam_config.size = max_t(unsigned int, SDAM_MEM_START + sdam->size, SDAM_PBS_TRIG_CLR + 1);
+ 	sdam->sdam_config.word_size = 1;
+ 	sdam->sdam_config.reg_read = sdam_read;
+ 	sdam->sdam_config.reg_write = sdam_write;
 diff --git a/drivers/pci/controller/pci-msm-msi.c b/drivers/pci/controller/pci-msm-msi.c
 index 54779be..87ea7de 100644
 --- a/drivers/pci/controller/pci-msm-msi.c
@@ -2205,6 +2239,19 @@ index 8f05d0d..aba73d9 100644
  				response_len, sizeof(response));
  		ret = -EBADMSG;
  		goto err_exit;
+diff --git a/drivers/spi/q2spi-msm-geni.c b/drivers/spi/q2spi-msm-geni.c
+index 2e40283..cc53c91 100644
+--- a/drivers/spi/q2spi-msm-geni.c
++++ b/drivers/spi/q2spi-msm-geni.c
+@@ -4295,7 +4295,7 @@ static int q2spi_sleep_config(struct q2spi_geni *q2spi, struct platform_device *
+ 	Q2SPI_DBG_1(q2spi, "%s Q2SPI doorbell_irq:%d\n", __func__, q2spi->doorbell_irq);
+ 	irq_set_status_flags(q2spi->doorbell_irq, IRQ_NOAUTOEN);
+ 	ret = devm_request_irq(q2spi->dev, q2spi->doorbell_irq,
+-			       q2spi_geni_wakeup_isr, IRQF_TRIGGER_HIGH | IRQF_ONESHOT,
++			       q2spi_geni_wakeup_isr, IRQF_TRIGGER_HIGH,
+ 			       "doorbell_wakeup", q2spi);
+ 	if (unlikely(ret)) {
+ 		Q2SPI_ERROR(q2spi, "%s:Failed to get WakeIRQ ret%d\n", __func__, ret);
 diff --git a/drivers/spmi/spmi-pmic-arb.c b/drivers/spmi/spmi-pmic-arb.c
 index 0d47d81..6fe8469 100644
 --- a/drivers/spmi/spmi-pmic-arb.c
@@ -2315,7 +2362,7 @@ index ea0a277..02f8576 100644
  					thermal_pause_cdev,
  					&thermal_pause_cooling_ops);
 diff --git a/drivers/tty/serial/msm_geni_serial.c b/drivers/tty/serial/msm_geni_serial.c
-index 678e3ff..623f5b0 100644
+index 678e3ff..2a0939e 100644
 --- a/drivers/tty/serial/msm_geni_serial.c
 +++ b/drivers/tty/serial/msm_geni_serial.c
 @@ -53,15 +53,10 @@ static bool con_enabled = IS_ENABLED(CONFIG_SERIAL_MSM_GENI_CONSOLE_DEFAULT_ENAB
@@ -2344,6 +2391,15 @@ index 678e3ff..623f5b0 100644
  	geni_clk_ctrl_ro = geni_read_reg(base, GENI_CLK_CTRL_RO);
  	fifo_if_disable_ro = geni_read_reg(base, GENI_IF_DISABLE_RO);
  
+@@ -5397,7 +5392,7 @@ static int msm_geni_serial_get_irq_pinctrl(struct platform_device *pdev,
+ 		irq_set_status_flags(dev_port->wakeup_irq, IRQ_NOAUTOEN);
+ 		ret = devm_request_irq(uport->dev, dev_port->wakeup_irq,
+ 					msm_geni_wakeup_isr,
+-					IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
++					IRQF_TRIGGER_FALLING,
+ 					"hs_uart_wakeup", uport);
+ 		if (unlikely(ret)) {
+ 			dev_err(uport->dev, "%s:Failed to get WakeIRQ ret%d\n",
 diff --git a/drivers/ufs/host/ufs-qcom-trace.h b/drivers/ufs/host/ufs-qcom-trace.h
 index feeb548..87cab3f 100644
 --- a/drivers/ufs/host/ufs-qcom-trace.h

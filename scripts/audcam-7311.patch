@@ -1,7 +1,25 @@
 diff --git a/late_soc/qcom-hv-haptics.c b/late_soc/qcom-hv-haptics.c
-index 8669afc..4fb14f6 100755
+index 8669afc..8d1cec6 100755
 --- a/late_soc/qcom-hv-haptics.c
 +++ b/late_soc/qcom-hv-haptics.c
+@@ -2544,7 +2544,7 @@ static int haptics_enable_play(struct haptics_chip *chip, bool en)
+ 	}
+ 
+ 	haptics_read(chip, chip->hbst_addr_base, 0x09, &val, 1);
+-	dev_err(chip->dev, "haptics_enable_play, 0xf209=0x%x\n", val);
++	dev_dbg(chip->dev, "haptics_enable_play, 0xf209=0x%x\n", val);
+ 
+ 	if (!en)
+ 		haptics_wait_brake_complete(chip);
+@@ -3506,7 +3506,7 @@ static int haptics_load_custom_effect(struct haptics_chip *chip,
+ 	dev_dbg(chip->dev, "custom data length %d with play-rate %d Hz\n",
+ 			custom_data.length, custom_data.play_rate_hz);
+ #else
+-	dev_err(chip->dev, "custom data %d length %d with play-rate %d Hz,magnitude=0x%x\n",
++	dev_dbg(chip->dev, "custom data %d length %d with play-rate %d Hz,magnitude=0x%x\n",
+ 			custom_data.idx, custom_data.length, custom_data.play_rate_hz, magnitude);
+ #endif
+ 	rc = haptics_convert_sample_period(chip, custom_data.play_rate_hz);
 @@ -7604,8 +7604,7 @@ static int richtap_file_mmap(struct file *filp, struct vm_area_struct *vma)
  	int ret = 0;
  

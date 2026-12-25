@@ -1,0 +1,27 @@
+From 95a8c54b3784e0cb2652b0f6d4e4c0ba99faba62 Mon Sep 17 00:00:00 2001
+From: bushi <bushi@local>
+Date: Fri, 25 Dec 2026 21:02:46 +0800
+Subject: [PATCH] op13: skip malformed DT nvmem cells with invalid bits
+
+---
+ drivers/nvmem/core.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/nvmem/core.c b/drivers/nvmem/core.c
+index 2d6cf10f3..e754e08f8 100644
+--- a/drivers/nvmem/core.c
++++ b/drivers/nvmem/core.c
+@@ -823,8 +823,8 @@ int nvmem_add_cells_from_dt(struct nvmem_device *nvmem, struct device_node *np)
+ 			if (info.bit_offset >= BITS_PER_BYTE * info.bytes ||
+ 			    info.nbits < 1 ||
+ 			    info.bit_offset + info.nbits > BITS_PER_BYTE * info.bytes) {
+-				dev_err(dev, "nvmem: invalid bits on %pOF\n", child);
+-				return -EINVAL;
++				dev_warn(dev, "nvmem: skipping cell with invalid bits on %pOF\n", child);
++				continue;
+ 			}
+ 		}
+ 
+-- 
+2.53.0
+
