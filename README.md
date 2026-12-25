@@ -1,32 +1,35 @@
-# OnePlus 13 · Linux 6.18 (Flashable + Official KernelSU LKM Fork)
+# OnePlus 13 · Linux 6.18 LTS (Flashable + Official KernelSU LKM Fork)
 
-A customized fork of [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) porting Google's Android Common Kernel **6.18.67 LTS** to the **OnePlus 13** (Snapdragon 8 Elite, SM8750 / `sun`), configured for **direct `fastboot flash boot`**, **official KernelSU LKM**, **standard GKI naming**, **cellular `rmnet_shs` QMI leak fix**, **full OnePlus proprietary tuning**, and **gamepad force-feedback / vibration redirection**.
+A customized fork of [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) porting Google's Android Common Kernel **6.18.70 LTS** to the **OnePlus 13** (Snapdragon 8 Elite, SM8750 / `sun`), configured for **direct `fastboot flash boot`**, **official KernelSU LKM**, **standard GKI naming**, **OnePlus 16 native 6.18 HMBird II (`sched_ext`) & ColorOS 17 HANS**, **BORE 7.0.6**, **Pure Rust Binder**, **`memcomp` (zstd)**, **built-in NoMount**, **cellular `rmnet_shs` QMI leak fix**, **gamepad force-feedback**, and an **open-source 6.18 Kernel Add-on Module (`v3.6`) with ColorOS COUI WebUI**.
 
-**Status:** based on upstream **test-86** (`android17-6.18-lts` 6.18.67 with Oryon AutoFDO, `-O3`, ADIOS, BBRv3, kCFI reboot fix, and flashable AVB footer + built-in `CONFIG_CMDLINE`), enhanced with **open-source HMBird II (`sched_ext`) kernel driver**, **`memcomp` in-memory compressed backend (direct LZ4 fast path)**, **Oryon BBML2 linear mapping**, **SLUB sheaves**, **Linux 7.0 `folio_zero_user`**, and **`vmalloc/vmap` CONT_PTE**. Tested on **ColorOS 17 (`PJZ110_17.0.2.301`)** with Kernel Flasher AK3 + direct `fastboot flash boot_a`, normal reboots, gaming stability, and official KernelSU LKM (`32771`) root.
+**Status:** built on ACK **`android17-6.18-lts` (6.18.70)** with LLVM 22 (`OP13_PERF=1`, `OP13_MEMCOMP=1`, Oryon AutoFDO, `-O3`, ADIOS `4.0.0-rc1`, BBRv3 + `fq`, `-d SLUB_DEBUG`, `-d MEM_ALLOC_PROFILING`, and flashable AVB footer + built-in `CONFIG_CMDLINE`). Tested on **ColorOS 17 (`PJZ110_17.0.2.300/301`)** with Kernel Flasher AK3 + direct `fastboot flash boot`, normal reboots, gaming stability, and official KernelSU LKM root.
 
 | | |
 |:--|:--|
 | **Device** | OnePlus 13 (SM8750 / `PJZ110`) |
-| **Tested ROMs** | ColorOS 16.0.10 CN and ColorOS 17 (`PJZ110_17.0.2.301`) |
-| **Kernel** | ACK `android17-6.18-lts` (`6.18.67-android17-0-gc22205f6c5bc-ab20261209-4k`), built with LLVM 22 (`OP13_PERF=1`) |
-| **Root** | Clean kernel (BakaSU removed) + matched official [KernelSU](https://github.com/tiann/KernelSU) (`0bd0e288` / `32771`) out-of-tree LKM (`android17-6.18_kernelsu.ko`) |
-| **Memory** | `memcomp` (`CONFIG_MEMCOMP=y`, `ZRAM=n`, `ZSWAP=n`) with direct LZ4 fast path & `-O3` |
-| **Scheduler** | Qualcomm WALT + open-source HMBird II (`sched_ext`) kernel driver (`oplus_bsp_sched_ext.ko`) & `hmbird` cpufreq governor |
-| **Boot Image** | Directly flashable `boot-full.img` (with stock AVB properties) & dual AnyKernel3 zips (`scripts/build_ak3.sh`, Android Kernel Flasher only) |
-| **Upstream & Credits** | [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) (`test-86`), [walunt236/op13_kernel_6.18](https://github.com/walunt236/op13_kernel_6.18) (6.18 `memcomp` & MM optimizations), [nakixii/memcomp](https://github.com/nakixii/memcomp) |
+| **Tested ROMs** | ColorOS 16.0.10 CN and ColorOS 17 (`PJZ110_17.0.2.300` / `301`) |
+| **Kernel** | ACK `android17-6.18-lts` **`6.18.70`** (`6.18.70-android17-0-gc22205f6c5bc-ab20261209-4k`), built with LLVM 22 (`OP13_PERF=1 OP13_MEMCOMP=1`) |
+| **Root & VFS** | Clean kernel + matched official [KernelSU](https://github.com/tiann/KernelSU) out-of-tree LKM (`android17-6.18_kernelsu.ko`) + built-in [NoMount](https://github.com/maxsteeel/nomount) (`cd1cc931`, `CONFIG_NOMOUNT=y`) |
+| **Memory** | `memcomp` (`CONFIG_MEMCOMP=y`, **zstd** default, `ZRAM=n`, `ZSWAP=n`) with per-VMA lock fault path, 64B same-fill scan & `-O3` |
+| **Scheduler** | Qualcomm WALT + **BORE `7.0.6`** + **OnePlus 16 official native 6.18 HMBird II (`sched_ext`)** (`oplus_bsp_sched_ext.ko`) & `hmbird` cpufreq governor |
+| **IPC & Freezer** | Pure **Rust Binder** (VIP queue, split `Process::threads` lock, HANS bridge, RBTree node cache, `-Copt-level=3`) + **OnePlus 16 native 6.18 HANS** (`oplus_sys_hans.ko`) |
+| **Add-on Module** | Open-source **`6.18-Kernel-Addon` `v3.6`** (ColorOS COUI WebUI, `op13-cvchg v2.4.3` with native `cvchg.ko`, `uvctl v13.0.0`, daily WALT/MGLRU/mTHP/RPS/UFS/TCP tuning) |
+| **Boot Image** | Directly flashable `boot-full.img` (ZSTD initramfs < 96 MB with stock AVB properties) & dual AnyKernel3 zips (`scripts/build_ak3.sh`, Android Kernel Flasher only) |
+| **Upstream & Credits** | [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18), [walunt236/op13_kernel_6.18](https://github.com/walunt236/op13_kernel_6.18), [OnePlusOSS](https://github.com/OnePlusOSS), [nakixii/memcomp](https://github.com/nakixii/memcomp), [firelzrd/bore-scheduler](https://github.com/firelzrd/bore-scheduler) |
 
 ## What this fork changes over upstream
 
-- **Open-source HMBird II (`sched_ext`) kernel support** — enables `CONFIG_SCHED_CLASS_EXT=y`, adds the GPLv2 `oplus_bsp_sched_ext.ko` driver (`vendor_ext/oplus_bsp_sched_ext/`) with 6.18 BTF kfuncs, `hmbird` cpufreq governor (`SCHED_CPUFREQ_IOWAIT` flag isolation), and `fair.c` / WALT / `sched_assist` / `locking_strategy` SCX transition guards. *(Proprietary userspace plugins such as `libhmbirdm.so` and scene XMLs are NOT included in this repository or releases.)*
-- **`memcomp` compressed memory backend (direct LZ4)** — integrates the 15-patch 6.18 `memcomp` series from `walunt236/op13_kernel_6.18` (`CONFIG_MEMCOMP=y`, `ZRAM=n`, `ZSWAP=n`) with direct `LZ4_compress_default` / `LZ4_decompress_safe` fast path and `-O3` on `memcomp.o` / `zsmalloc.o`.
-- **Additional 6.18 MM & ARM64 performance optimizations** — imports Oryon BBML2 no-abort linear block mapping, SLUB per-CPU sheaves (capacity 32) for `dentry`, `filp`, and `skbuff_head_cache`, hot-path `-O3` (`vma`, `mmap`, `huge_memory`, `madvise`, `contpte`), Linux 7.0 `folio_zero_user` contiguous zeroing (`clear_pages()`), and `vmalloc/vmap` v12 arm64 `CONT_PTE` block mapping.
-- **Performance tuning & upstream `test-86` features** — includes `OP13_PERF=1` (Oryon AutoFDO, `-O3`, ADIOS I/O scheduler, BBRv3 + `fq`, Lazy Preemption, NEON LZ4, per-VMA lock page fault retry), `cnss2` kCFI reboot panic fix, flashable AVB footer (`device/op13/stock/avb-boot.txt`) + built-in `CONFIG_CMDLINE`, Wi-Fi MAC / `Android/data` privacy fixes, and extra Netfilter modules (`TTL`/`HL`, `addrtype`, IPv6 NAT/MASQUERADE, `ipset`).
+- **OnePlus 16 (`SM8975`) official native 6.18 HMBird II (`sched_ext`)** — enables `CONFIG_SCHED_CLASS_EXT=y` and integrates OnePlus 16's official native Linux 6.18 `oplus_bsp_sched_ext.ko` (`vendor_ext/oplus_bsp_sched_ext/`) with real 6.18 BTF kfuncs, all 28 `/proc/sys/hmbird_II/` sysctls, `hmbird` cpufreq governor (`SCHED_CPUFREQ_IOWAIT` flag isolation), and `fair.c` / WALT / `sched_assist` / `locking_strategy` SCX transition guards. Also mirrored standalone at [JlANBA/op13_hmbird_II_6.18](https://github.com/JlANBA/op13_hmbird_II_6.18). *(Proprietary userspace plugins such as `libhmbirdm.so` and scene XMLs are NOT included in this repository or releases.)*
+- **OnePlus 16 (`SM8975`) official ColorOS 17 native 6.18 HANS freezer** — ports OnePlus 16's native 6.18 `oplus_sys_hans.ko` (`vendor_ext/oplus_sys_hans/`), providing full ColorOS 17 `ofreezer` `persistent` protocol compatibility and `g_skip_trans_binder_reply=1` support.
+- **BORE `7.0.6` scheduler (`CONFIG_SCHED_BORE=y`)** — integrates [firelzrd/bore-scheduler](https://github.com/firelzrd/bore-scheduler) `7.0.6` rebased onto ACK 6.18 alongside Qualcomm WALT and OnePlus `sched_assist` / `frame_boost`.
+- **Pure Rust Binder with Oplus HANS & performance patches** — enables Rust Binder with sync VIP work queue, split `Process::threads` lock, Oplus HANS vendor-hook bridge, RBTree node cache + 32-entry binary search, `-d RUST_OVERFLOW_CHECKS`, and Oryon `-Copt-level=3`.
+- **`memcomp` compressed memory backend (`zstd`)** — integrates the 6.18 `memcomp` series (`CONFIG_MEMCOMP=y`, `ZRAM=n`, `ZSWAP=n`) using `zstd` compression, fast 64-byte same-fill zero scan (`0019`), per-VMA lock page-fault handling (`0020`), and `-O3` on `memcomp.o` / `zsmalloc.o`.
+- **6.18 MM, FS, I/O, Net & ARM64 performance optimizations** — includes Oryon AutoFDO (`perf/kernel.afdo`), `-O3` hot paths, Oryon BBML2 no-abort linear mapping, SLUB per-CPU sheaves, Linux 7.0 `folio_zero_user` + `clear_pages()`, `vmalloc/vmap` `CONT_PTE`, MGLRU batched young-PTE clear, `madvise` per-VMA lock, F2FS verity large-folio batched read, Zygote RO PMD `ptshare` auto opt-in, **ADIOS `4.0.0-rc1`** I/O scheduler, **BBRv3 + `fq` + AccECN**, `-d SLUB_DEBUG`, `-d MEM_ALLOC_PROFILING`, and `fw_devlink=on` + GDSC `GENPD_FLAG_NO_STAY_ON`.
 - **Native OP13 `rmnet_shs` / `rmnet_perf` + 32 IPA mux channels** — fixes the ~24h mobile network drop (`shsusrd` QMI WDS client ID exhaustion / `SETUP_DATA_CALL 0xffff`) and raises `rmnet_ipa.c` `MAX_NUM_OF_MUX_CHANNEL` from `15` to `32` for ColorOS 17's 21 `rmnet` interfaces.
-- **Standard GKI kernel name & real build date** — uses official GKI long format (`6.18.67-android17-0-gc22205f6c5bc-ab20261209-4k`) and sets `KBUILD_BUILD_TIMESTAMP` to the real English UTC build time instead of a hardcoded date.
-- **Official KernelSU LKM (`32771` / `0bd0e288`)** — builds matched official `android17-6.18_kernelsu.ko` (0-byte `__versions`, verified with KernelSU's `check_symbol` against the built `vmlinux`) via [`scripts/build_ksu_lkm.sh`](scripts/build_ksu_lkm.sh).
+- **Standard GKI kernel name & real build date** — uses official GKI long format (`6.18.70-android17-0-gc22205f6c5bc-ab20261209-4k`) and sets `KBUILD_BUILD_TIMESTAMP` to the real English UTC build time.
+- **Official KernelSU LKM + built-in NoMount** — builds matched official `android17-6.18_kernelsu.ko` (0-byte `__versions`, verified with KernelSU's `check_symbol` against the built `vmlinux`) via [`scripts/build_ksu_lkm.sh`](scripts/build_ksu_lkm.sh), and integrates [maxsteeel/nomount](https://github.com/maxsteeel/nomount) (`cd1cc931`, `CONFIG_NOMOUNT=y`) + `tmpfs` xattr/POSIX ACL natively.
 - **Full gamepad force-feedback (vibration)** — enables `CONFIG_JOYSTICK_XPAD_FF`, `CONFIG_JOYSTICK_XPAD_LEDS`, `CONFIG_HID_PID`, `CONFIG_LOGITECH_FF`, `CONFIG_LOGIRUMBLEPAD2_FF`, `CONFIG_HID_BETOP_FF`, `CONFIG_STEAM_FF`, and `CONFIG_HID_GOOGLE_STADIA_FF` alongside `INPUT_FF_MEMLESS`, `PLAYSTATION_FF`, `SONY_FF`, and `NINTENDO_FF`.
-- **Built-in NoMount VFS + `tmpfs` xattr/ACL (`CONFIG_NOMOUNT=y`, `CONFIG_TMPFS_XATTR=y`, `CONFIG_TMPFS_POSIX_ACL=y`)** — integrates [maxsteeel/nomount](https://github.com/maxsteeel/nomount) and full `tmpfs` SELinux xattr/ACL support directly into the kernel so NoMount and overlayfs/tmpfs KernelSU metamodules work natively on 6.18.
-- **AnyKernel3 packaging** — [`scripts/build_ak3.sh`](scripts/build_ak3.sh) builds Clean and KSU-LKM AnyKernel3 zips (Recovery flashing is intentionally blocked; flash inside Android via Kernel Flasher).
+- **Open-Source 6.18 Kernel Add-on Module (`v3.6`) & AnyKernel3 packaging** — [`addon/k618_addon/`](addon/k618_addon/) provides an optional KernelSU module with a ColorOS COUI edge-to-edge WebUI, bundling open-source [op13-cvchg](https://github.com/aapplle/op13-cvchg) (`v2.4.3`, with kernel-matched native `cvchg.ko`), [op13-battery-unlock](https://github.com/aapplle/op13-battery-unlock) (`uvctl v13.0.0`), daily WALT / MGLRU / mTHP 16kB / `wlan0` RPS / UFS / TCP BBRv3 tuning, Oryon ART ISA properties, and thermal safety shell-temperature protection. [`scripts/build_ak3.sh`](scripts/build_ak3.sh) builds Clean and KSU-LKM AnyKernel3 zips (Recovery flashing is intentionally blocked; flash inside Android via Kernel Flasher).
 
 ## Features
 
@@ -38,16 +41,16 @@ Everything below is supported on ColorOS 16 and 17:
 - **Camera** — photos, video, flashlight, face unlock
 - **Connectivity** — Cellular/5G SIM, mobile data, Wi-Fi, adb over USB
 - **Fingerprint** — under-display fingerprint (FOD)
-- **Scheduler** — Qualcomm's WALT scheduler (`sched_auto_penalty` working) and `walt` CPU governor, with OnePlus' scheduler modules (`sched_assist`, `frame_boost` `/proc/sys/fbg`, `oplus_network_game_first`) and CPU close loop
+- **Scheduler** — Qualcomm WALT + BORE `7.0.6` + OnePlus 16 native 6.18 HMBird II (`sched_ext`), with OnePlus' `sched_assist`, `frame_boost` (`/proc/sys/fbg`), `oplus_network_game_first`, and CPU close loop
 - **GEAS** — OnePlus' frame-aware performance controller for games, with its DDR and LLCC voting in the SoC's `bwmon` and `memlat` and its tuning files in `/proc/sys/geas`
-- **Memory** — OnePlus' hybridswap and zram tuning, and the UX memory pool (`uxmem_opt`) ColorOS 17 uses
-- **Battery and charging** — normal `oplus_chg_v2` gauge/charging and standby drain
+- **Memory** — `memcomp` (`zstd`) in-memory page compression and the UX memory pool (`uxmem_opt`) ColorOS 17 uses
+- **Battery and charging** — normal `oplus_chg_v2` gauge/charging and standby drain, plus optional Add-on `v3.6` (`cvchg v2.4.3` & `uvctl v13.0.0`)
 - **Gamepad vibration** — full USB/Bluetooth HID & XPad force-feedback drivers built in
-- **Root** — matched official KernelSU LKM (`android17-6.18_kernelsu.ko`)
+- **Root** — matched official KernelSU LKM (`android17-6.18_kernelsu.ko`) + built-in NoMount (`CONFIG_NOMOUNT=y`)
 
 ## Notes & compatibility
 
-- **KernelSU metamodule**: [NoMount](https://github.com/maxsteeel/nomount) is built directly into the kernel (`CONFIG_NOMOUNT=y`), so both **NoMount** (zero-mount VFS redirection) and userspace metamodules like **`meta-overlayfs`** work natively on 6.18.67 LTS.
+- **KernelSU metamodule**: [NoMount](https://github.com/maxsteeel/nomount) (`cd1cc931`) is built directly into the kernel (`CONFIG_NOMOUNT=y`), so both **NoMount** (zero-mount VFS redirection) and userspace metamodules like **`meta-overlayfs`** work natively on 6.18.70 LTS.
 - **Gamepad vibration redirection**: to route Android system/game vibration to connected gamepads, enable Android's built-in setting:
   ```bash
   adb shell settings put system vibrate_input_devices 1
@@ -65,6 +68,7 @@ Always back up your stock `boot` and `init_boot` partitions first.
 2. **Flash via AnyKernel3 (Android Kernel Flasher only — Recovery flashing is disabled):**
    - `AnyKernel3-OP13-*-KSU-LKM.zip` — flashes `Image` to `boot` **and** automatically patches & flashes your active `init_boot` with the matched official KernelSU LKM (`android17-6.18_kernelsu.ko`).
    - `AnyKernel3-OP13-*-Clean.zip` — flashes the clean `Image` to `boot` only (leaves `init_boot` untouched).
+   - `6.18-Kernel-Addon-*-OpenSource-KSU.zip` *(optional)* — flash in KernelSU Manager for the COUI WebUI, native `cvchg.ko` fast charging, `uvctl` battery unlock, and daily WALT/MM/I/O/TCP tuning.
 3. **Or flash manually via `fastboot`:**
    ```bash
    fastboot flash boot boot-full.img
@@ -90,13 +94,13 @@ For boot problems the regular image can't log, the bring-up logger can be built 
 
 ## How it works
 
-Drivers built for a 6.6 kernel can't load on 6.18, so most of the work is rebuilding the phone's drivers (over 700 of them) for 6.18. Every build checks each driver's imports against the module that provides them.
+Drivers built for a 6.6 kernel can't load on 6.18, so most of the work is rebuilding the phone's drivers (over 660 of them) for 6.18. Every build checks each driver's imports against the module that provides them.
 
-1. **Kernel** — Google's ACK 6.18, with the hooks and 6.6 behaviour the vendor drivers rely on ([`tools/prep_common.sh`](tools/prep_common.sh)) and its configuration ([`tools/config_gki.sh`](tools/config_gki.sh)).
+1. **Kernel** — Google's ACK 6.18.70 LTS, with the hooks and 6.6 behaviour the vendor drivers rely on ([`tools/prep_common.sh`](tools/prep_common.sh)) and its configuration ([`tools/config_gki.sh`](tools/config_gki.sh)).
 2. **SoC drivers** — clocks, pin control, interconnects, power, IOMMU, storage, USB, PCIe and more, from OnePlus' SM8850 (OnePlus 15) kernel tree, which also covers the SM8750. Adapted to 6.18 following the Xiaomi 13 Pro port ([`scripts/build_soc.sh`](scripts/build_soc.sh), [`configs/op13_overrides.bzl`](configs/op13_overrides.bzl)).
 3. **Qualcomm techpacks** — display, GPU, DSPs, secure world and other multimedia drivers ([`scripts/build_tp.sh`](scripts/build_tp.sh), [`scripts/tp_op13_fix.py`](scripts/tp_op13_fix.py)).
-4. **OnePlus drivers** — built from OnePlus' own build definitions: the OnePlus 13's sources first, the OnePlus 15's for anything that doesn't build from them, with the 6.18 API changes applied ([`scripts/build_vendor.sh`](scripts/build_vendor.sh), [`scripts/vendor_fix618.py`](scripts/vendor_fix618.py), [`scripts/oplus_fix.py`](scripts/oplus_fix.py)). The display driver is the OnePlus 13's own, with OnePlus' extension ([`scripts/build_display.sh`](scripts/build_display.sh)).
-5. **Boot image** ([`scripts/build_bootimg.sh`](scripts/build_bootimg.sh)) — the drivers and their load lists are packed into the kernel as an extra initramfs, unpacked after the phone's own ramdisks. They replace the 6.6 drivers without changing `vendor_boot`, `init_boot` or `vendor_dlkm`, which is why a single `fastboot boot` can run the whole kernel. A small loader (`k618_load`) loads the second-stage drivers right after the first stage.
+4. **OnePlus drivers** — built from OnePlus' own build definitions: the OnePlus 13's sources first, OnePlus 16's native 6.18 sources for `oplus_bsp_sched_ext` (HMBird II) and `oplus_sys_hans` (HANS), and OnePlus 15's for anything that doesn't build from OP13, with the 6.18 API changes applied ([`scripts/build_vendor.sh`](scripts/build_vendor.sh), [`scripts/build_walt.sh`](scripts/build_walt.sh), [`scripts/vendor_fix618.py`](scripts/vendor_fix618.py), [`scripts/oplus_fix.py`](scripts/oplus_fix.py)). The display driver is the OnePlus 13's own, with OnePlus' extension ([`scripts/build_display.sh`](scripts/build_display.sh)).
+5. **Boot image** ([`scripts/build_bootimg.sh`](scripts/build_bootimg.sh)) — the drivers and their load lists are packed into the kernel as an extra ZSTD-compressed initramfs, unpacked after the phone's own ramdisks. They replace the 6.6 drivers without changing `vendor_boot`, `init_boot` or `vendor_dlkm`, which is why a single `fastboot boot` can run the whole kernel. A small loader (`k618_load`) loads the second-stage drivers right after the first stage.
 
 The phone's stock device tree (in `vendor_boot`) stays in use, so every driver has to match OnePlus' SM8750 device tree.
 
@@ -107,33 +111,39 @@ The phone's stock device tree (in `vendor_boot`) stays in use, so every driver h
 | Display | The DRM device wouldn't open: 6.12+ requires drivers to declare unsigned file offsets | Declared in the OnePlus 13 driver (test-66) |
 | GPU | Through shmem, ColorOS' per-app memory limits refused large GPU buffers: black screenshots, Telegram and AOD artifacts | KGSL uses its own page pools, as the OnePlus 13 configures it (test-68) |
 | Video | 6.18's videobuf2 refuses buffer queues without a lock, so every codec open failed and Android fell back to software codecs | The video driver's metadata queues get a lock (test-68) |
-| Scheduler | OnePlus' scheduler modules didn't handle 6.18's delayed dequeue of sleeping tasks | Ported (test-64) |
-| Memory | OnePlus' own zsmalloc copy predates the 6.17 rework | Hybridswap runs on the kernel's zsmalloc, loaded before the kernel's `zram` (test-67) |
-| Memory (ColorOS 17) | OnePlus' UX memory pool (`uxmem_opt`) handed slab pages that still held a reference, and its allocation hook stopped UX threads' large allocations from falling back to vmalloc. GPU buffers failed in app render threads: graphics glitches, Vulkan errors, black screenshots | Pool pages handed out frozen; the hook leaves the allocation flags alone, as the OnePlus 15's version does (test-70) |
-| Mobile data | 6.18.65 flushes the IOMMU's TLB only when an unmap reports its range; Qualcomm's SMMU driver never did, so stale translations stayed. The mobile-data ring was read through one, its channel failed to start and the kernel panicked 12 s into the boot | The SMMU driver reports each unmapped range, so every unmap is flushed again (test-75) |
-| Cellular drop (~24h) | OnePlus 13's obfuscated `rmnet_shs` failed to build on 6.18 (`softnet_data->dropped` removed), falling back to OnePlus 15's `rmnet_shs.ko`. The netlink ABI mismatch made `shsusrd` leak QMI WDS clients until the modem returned `QMI_ERR_CLIENT_IDS_EXHAUSTED_V01` (`SETUP_DATA_CALL 0xffff`) | Patched OP13's `rmnet_shs_main.c` (`numa_drop_add`) and `rmnet_perf_tcp.c` in `scripts/oplus_fix.py` so both build natively from `op13` |
-| Boot image | `boot-full` was larger than the 96 MB `boot` partition: it ran with `fastboot boot` but couldn't be flashed | The driver layer is zstd-compressed (~84 MB), and GKI's own kernel command line is kept; from [JlANBA's fork](https://github.com/JlANBA/op13_kernel_6.18) (test-75) |
-| GPU frequency | The SoC's own copies of the GPU governors registered `msm-adreno-tz` before the GPU driver, whose built-in one then failed: the GPU stayed at its boot frequency | The SoC's copies left out; the GPU driver's governor scales the GPU (test-71) |
+| Scheduler | OnePlus' scheduler modules didn't handle 6.18's delayed dequeue of sleeping tasks | Ported (test-64); HMBird II upgraded to OnePlus 16's official native 6.18 `oplus_bsp_sched_ext` |
+| Freezer (ColorOS 17) | Older 6.6/6.12 `oplus_sys_hans` lacked ColorOS 17 `ofreezer` `persistent` protocol & `g_skip_trans_binder_reply` | Upgraded to OnePlus 16's official native 6.18 `oplus_sys_hans` (`vendor_ext/oplus_sys_hans/`) |
+| Memory | OnePlus' own zsmalloc copy predates the 6.17 rework | Replaced with `memcomp` (`CONFIG_MEMCOMP=y`, zstd) on the kernel's `zsmalloc` (or hybridswap when `OP13_MEMCOMP=0`) |
+| Memory (ColorOS 17) | OnePlus' UX memory pool (`uxmem_opt`) handed slab pages that still held a reference, and its allocation hook stopped UX threads' large allocations from falling back to vmalloc | Pool pages handed out frozen; the hook leaves the allocation flags alone, as the OnePlus 15's version does (test-70) |
+| Mobile data | 6.18.65 flushes the IOMMU's TLB only when an unmap reports its range; Qualcomm's SMMU driver never did, so stale translations stayed | The SMMU driver reports each unmapped range, so every unmap is flushed again (test-75) |
+| Cellular drop (~24h) | OnePlus 13's obfuscated `rmnet_shs` failed to build on 6.18 (`softnet_data->dropped` removed), falling back to OnePlus 15's `rmnet_shs.ko` and leaking QMI WDS clients | Patched OP13's `rmnet_shs_main.c` (`numa_drop_add`) and `rmnet_perf_tcp.c` in `scripts/oplus_fix.py` so both build natively from `op13` |
+| Boot image | `boot-full` was larger than the 96 MB `boot` partition: it ran with `fastboot boot` but couldn't be flashed | The driver layer is zstd-compressed (~67 MB `Image` / < 96 MB `boot-full.img`), and GKI's own kernel command line is kept |
+| GPU frequency | The SoC's own copies of the GPU governors registered `msm-adreno-tz` before the GPU driver, whose built-in one then failed | The SoC's copies left out; the GPU driver's governor scales the GPU (test-71) |
+| Add-on `cvchg.ko` | Disabling `SLUB_DEBUG` & `MEM_ALLOC_PROFILING` changes `module_layout` CRC so prebuilt `cvchg.ko` fails to load | Native `cvchg.ko` is compiled directly against `out/gki` (both locally and in GitHub Actions) |
 
 ## Building
 
-Builds run in [GitHub Actions](https://github.com/palazik/op13_kernel_6.18/actions), started by hand (`gh workflow run build.yml --ref dev`); about 35 minutes with a warm cache. To build locally on an x86_64 or arm64 Linux host with LLVM 22:
+Builds run in [GitHub Actions](https://github.com/JlANBA/op13_kernel_6.18/actions), started by hand (`gh workflow run build.yml --ref main`); about 35 minutes with a warm cache. The workflow builds with `OP13_PERF=1 OP13_MEMCOMP=1`, fetches open-source `op13-cvchg` and `op13-battery-unlock` (`uvctl`), compiles a matched native `cvchg.ko`, and packages the Clean/KSU-LKM AnyKernel3 zips and Open-Source Add-on zip.
+
+To build locally on an x86_64 or arm64 Linux host with LLVM 22:
 
 ```bash
+export OP13_PERF=1 OP13_MEMCOMP=1
 bash scripts/fetch.sh         # all sources at pinned revisions
 bash scripts/get_clang.sh     # optional on x86_64: Google's clang instead of the system's
-bash scripts/build_gki.sh     # kernel
+bash scripts/build_gki.sh     # kernel (ACK 6.18.70 + BORE 7.0.6 + memcomp + Rust Binder + NoMount)
 bash scripts/build_soc.sh     # SoC drivers
 bash scripts/build_tp.sh      # Qualcomm techpacks
 bash scripts/build_oplus.sh   # OnePlus boot drivers
 bash scripts/build_extra.sh   # touch drivers
-bash scripts/build_vendor.sh  # all other OnePlus drivers, and WALT
+bash scripts/build_vendor.sh  # OnePlus drivers, WALT, OnePlus 16 HMBird II & HANS
 bash scripts/build_display.sh # the OnePlus 13's display driver
 bash scripts/build_bootimg.sh # boot images (ZSTD initramfs, < 96 MB)
 bash scripts/build_ksu_lkm.sh # matched official KernelSU LKM (android17-6.18_kernelsu.ko)
+bash scripts/build_ak3.sh     # Clean & KSU-LKM AnyKernel3 zips
 ```
 
-Each CI run produces three images in its artifacts. Only `boot-full` is released; the other two are for narrowing problems down:
+Each CI run produces three boot images in its artifacts alongside the AnyKernel3 and Add-on zips:
 
 | Image | Contents |
 |:--|:--|
@@ -149,20 +159,21 @@ Each CI run produces three images in its artifacts. Only `boot-full` is released
 ## Credits
 
 - **[JiaqiLi404/android_kernel_618_for_sm8550](https://github.com/JiaqiLi404/android_kernel_618_for_sm8550)** — the Xiaomi 13 Pro (SM8550) 6.18 port this project is based on: its SoC adaptation, driver build approach, kernel changes and boot-image method.
-- **[OnePlusOSS](https://github.com/OnePlusOSS)** — [android_kernel_oneplus_sm8850](https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850), [android_kernel_modules_and_devicetree_oneplus_sm8850](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850) and [android_kernel_modules_and_devicetree_oneplus_sm8750](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8750).
+- **[palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18)** & **[palazik/android_kernel_common_oneplus_sm8750](https://github.com/palazik/android_kernel_common_oneplus_sm8750)** — upstream OnePlus 13 6.18 port and base 6.6 reference.
+- **[OnePlusOSS](https://github.com/OnePlusOSS)** — [android_kernel_oneplus_sm8850](https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850), [android_kernel_modules_and_devicetree_oneplus_sm8850](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850), [android_kernel_modules_and_devicetree_oneplus_sm8750](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8750), and [android_kernel_modules_and_devicetree_oneplus_sm8975](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8975) (OnePlus 16 native 6.18 `sched_ext` & `hans`).
 - **[LineageOS/android_kernel_oneplus_sm8650-modules](https://github.com/LineageOS/android_kernel_oneplus_sm8650-modules)** — OnePlus' display extension for the OnePlus 12, used as a reference for the brightness interface.
 - **[tiann/KernelSU](https://github.com/tiann/KernelSU)** — official out-of-tree KernelSU LKM (`android17-6.18_kernelsu.ko`).
-- **[walunt236/op13_kernel_6.18](https://github.com/walunt236/op13_kernel_6.18)** — 6.18 performance tuning (`memcomp`, Pure Rust Binder + Oplus Hans vendor hooks bridge, Sync VIP queue, Oryon Rust `-Copt-level=3`, SLUB sheaves everywhere, `sched_ext` newidle balance fix, Oryon BBML2, 2 MB `.text.hot`, `binder_debug`, `oplus_btuart_ux` fix, and MM/ARM64 backports).
-- **[UserCrazyLove/op13_kernel_6.18](https://github.com/UserCrazyLove/op13_kernel_6.18)** — OnePlus 13 downstream reference (`bushi.love` EXP1 patchset packaging for Rust Binder HANS bridge and ACK-rebased BORE 6.6.1).
-- **[CachyOS/kernel-patches](https://github.com/CachyOS/kernel-patches)** — 6.18 BORE (Burst-Oriented Response Enhancer) scheduler (`CONFIG_SCHED_BORE`).
+- **[maxsteeel/nomount](https://github.com/maxsteeel/nomount)** — built-in zero-mount VFS redirection (`CONFIG_NOMOUNT=y`).
+- **[walunt236/op13_kernel_6.18](https://github.com/walunt236/op13_kernel_6.18)** — 6.18 performance tuning (`memcomp`, Pure Rust Binder + Oplus HANS vendor hooks bridge, Sync VIP queue, Oryon Rust `-Copt-level=3`, SLUB sheaves, `sched_ext` newidle balance fix, Oryon BBML2, 2 MB `.text.hot`, `binder_debug`, `oplus_btuart_ux` fix, and MM/FS/ARM64 backports).
+- **[UserCrazyLove/op13_kernel_6.18](https://github.com/UserCrazyLove/op13_kernel_6.18)** — OnePlus 13 downstream reference (`bushi.love` EXP1 patchset packaging for Rust Binder HANS bridge and ACK-rebased BORE).
+- **[firelzrd/bore-scheduler](https://github.com/firelzrd/bore-scheduler)** & **[CachyOS/kernel-patches](https://github.com/CachyOS/kernel-patches)** — BORE (`7.0.6`, Burst-Oriented Response Enhancer) scheduler (`CONFIG_SCHED_BORE`).
 - **[nakixii/memcomp](https://github.com/nakixii/memcomp)** — in-memory compressed page backend (`CONFIG_MEMCOMP`).
 - **[aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg)** — open-source GPL-2.0 multi-protocol constant-voltage & thermal charging controller (`cvchg` / `cvchg.ko`) integrated into the 6.18 Kernel Add-on Module.
 - **[aapplle/op13-battery-unlock](https://github.com/aapplle/op13-battery-unlock)** — open-source GPL-2.0 silicon-carbon battery shutdown-voltage & DDRC unlock controller (`uvctl` / `uvctl.ko`) and ColorOS COUI WebUI styling reference.
 - **[ItosEO/COUI-Kit](https://github.com/ItosEO/COUI-Kit)** — ColorOS COUI day/night semantic color palette reference for the Add-on WebUI.
 - **Qualcomm** — the SoC and techpack drivers.
 - **Google** — [Android Common Kernel](https://android.googlesource.com/kernel/common), [clang](https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86) and [mkbootimg](https://android.googlesource.com/platform/system/tools/mkbootimg).
-- **[JlANBA/op13_kernel_6.18](https://github.com/JlANBA/op13_kernel_6.18)** — the fix that makes `boot-full.img` flashable: a zstd-compressed driver layer that fits the 96 MB boot partition, and GKI's own kernel command line kept.
-- **[palazik/android_kernel_common_oneplus_sm8750](https://github.com/palazik/android_kernel_common_oneplus_sm8750)** — the OnePlus 13 6.6 kernel this port starts from.
+- **[JlANBA/op13_kernel_6.18](https://github.com/JlANBA/op13_kernel_6.18)** & **[JlANBA/op13_hmbird_II_6.18](https://github.com/JlANBA/op13_hmbird_II_6.18)** — flashable ZSTD driver layer, GKI command line preservation, and standalone OnePlus 16 native 6.18 HMBird II packaging.
 
 ## License
 
