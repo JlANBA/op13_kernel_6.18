@@ -36,6 +36,154 @@ index 5378a2579..963f3801a 100644
  		link->consumer, link->supplier);
  }
  
+diff --git a/drivers/clk/clk.c b/drivers/clk/clk.c
+index 4d69849c6..aa8608de5 100644
+--- a/drivers/clk/clk.c
++++ b/drivers/clk/clk.c
+@@ -27,6 +27,17 @@
+ 
+ #include "clk.h"
+ 
++static inline bool dev_has_sync_state(struct device *dev)
++{
++	if (!dev)
++		return false;
++	if (dev->bus && dev->bus->sync_state)
++		return true;
++	if (dev->driver && dev->driver->sync_state)
++		return true;
++	return false;
++}
++
+ static DEFINE_SPINLOCK(enable_lock);
+ static DEFINE_MUTEX(prepare_lock);
+ 
+@@ -134,6 +145,8 @@ struct clk_core {
+ 	unsigned long		flags;
+ 	bool			orphan;
+ 	bool			rpm_enabled;
++	bool			need_sync;	/* op13: hold boot clock state */
++	bool			boot_enabled;
+ 	unsigned int		enable_count;
+ 	unsigned int		prepare_count;
+ 	unsigned int		protect_count;
+@@ -1521,6 +1534,10 @@ static void __init clk_unprepare_unused_subtree(struct clk_core *core)
+ 	hlist_for_each_entry(child, &core->children, child_node)
+ 		clk_unprepare_unused_subtree(child);
+ 
++	if (dev_has_sync_state(core->dev) &&
++	    !(core->flags & CLK_DONT_HOLD_STATE))
++		return;
++
+ 	if (core->prepare_count)
+ 		return;
+ 
+@@ -1547,6 +1564,10 @@ static void __init clk_disable_unused_subtree(struct clk_core *core)
+ 	hlist_for_each_entry(child, &core->children, child_node)
+ 		clk_disable_unused_subtree(child);
+ 
++	if (dev_has_sync_state(core->dev) &&
++	    !(core->flags & CLK_DONT_HOLD_STATE))
++		return;
++
+ 	if (core->flags & CLK_OPS_PARENT_ENABLE)
+ 		clk_core_prepare_enable(core->parent);
+ 
+@@ -1627,6 +1648,35 @@ static int __init clk_disable_unused(void)
+ }
+ late_initcall_sync(clk_disable_unused);
+ 
++/* Release the bootloader references after the consumers have bound. */
++static void clk_release_boot_subtree(struct clk_core *core, struct device *dev)
++{
++	struct clk_core *child;
++
++	lockdep_assert_held(&prepare_lock);
++	hlist_for_each_entry(child, &core->children, child_node)
++		clk_release_boot_subtree(child, dev);
++
++	if (core->dev != dev || !core->need_sync)
++		return;
++	core->need_sync = false;
++	core->boot_enabled = false;
++	clk_core_disable_unprepare(core);
++}
++
++void clk_sync_state(struct device *dev)
++{
++	struct clk_core *core;
++
++	clk_prepare_lock();
++	hlist_for_each_entry(core, &clk_root_list, child_node)
++		clk_release_boot_subtree(core, dev);
++	hlist_for_each_entry(core, &clk_orphan_list, child_node)
++		clk_release_boot_subtree(core, dev);
++	clk_prepare_unlock();
++}
++EXPORT_SYMBOL_GPL(clk_sync_state);
++
+ static int clk_core_determine_round_nolock(struct clk_core *core,
+ 					   struct clk_rate_request *req)
+ {
+@@ -2126,6 +2176,34 @@ EXPORT_SYMBOL_GPL(clk_hw_get_parent_index);
+ /*
+  * Update the orphan status of @core and all its children.
+  */
++/* op13: restore ACK 6.18 boot-enabled clock hold until sync_state (required by SM8750 UFS/GCC/DISPCC) */
++static void clk_core_hold_state(struct clk_core *core)
++{
++	if (core->need_sync || !core->boot_enabled)
++		return;
++
++	if (core->orphan || !dev_has_sync_state(core->dev))
++		return;
++
++	if (core->flags & CLK_DONT_HOLD_STATE)
++		return;
++
++	core->need_sync = !clk_core_prepare_enable(core);
++}
++
++static void __clk_core_update_orphan_hold_state(struct clk_core *core)
++{
++	struct clk_core *child;
++
++	if (core->orphan)
++		return;
++
++	clk_core_hold_state(core);
++
++	hlist_for_each_entry(child, &core->children, child_node)
++		__clk_core_update_orphan_hold_state(child);
++}
++
+ static void clk_core_update_orphan_status(struct clk_core *core, bool is_orphan)
+ {
+ 	struct clk_core *child;
+@@ -3966,6 +4044,7 @@ static void clk_core_reparent_orphans_nolock(void)
+ 			 * clk_set_rate_range() doesn't drop the frequency.
+ 			 */
+ 			orphan->req_rate = orphan->rate;
++			__clk_core_update_orphan_hold_state(orphan);
+ 		}
+ 	}
+ }
+@@ -4136,6 +4215,7 @@ static int __clk_core_init(struct clk_core *core)
+ 	else
+ 		rate = 0;
+ 	core->rate = core->req_rate = rate;
++	core->boot_enabled = clk_core_is_enabled(core);
+ 
+ 	/*
+ 	 * Enable CLK_IS_CRITICAL clocks so newly added critical clocks
+@@ -4159,6 +4239,7 @@ static int __clk_core_init(struct clk_core *core)
+ 		}
+ 	}
+ 
++	clk_core_hold_state(core);
+ 	clk_core_reparent_orphans_nolock();
+ out:
+ 	clk_pm_runtime_put(core);
 diff --git a/drivers/cpufreq/cpufreq.c b/drivers/cpufreq/cpufreq.c
 index c9969cbdf..8fa676dc4 100644
 --- a/drivers/cpufreq/cpufreq.c
@@ -62,6 +210,60 @@ index c9969cbdf..8fa676dc4 100644
  }
  
  /*
+diff --git a/drivers/gpio/gpiolib-shared.c b/drivers/gpio/gpiolib-shared.c
+index f34315a20..8adbc31fd 100644
+--- a/drivers/gpio/gpiolib-shared.c
++++ b/drivers/gpio/gpiolib-shared.c
+@@ -153,6 +153,16 @@ static bool gpio_shared_of_node_ignore(struct device_node *node)
+ 	if (of_property_present(node, "gpio-hog"))
+ 		return true;
+ 
++	/*
++	 * The downstream Qualcomm SDE binding lists alternative panels under
++	 * the same controller. Only the bootloader-selected panel requests
++	 * these GPIOs, using the legacy integer API. Counting the alternatives
++	 * as consumers reserves the physical reset line for a spurious proxy.
++	 */
++	if (node->parent && of_device_is_compatible(node->parent, "qcom,sde-kms") &&
++	    of_property_present(node, "qcom,mdss-dsi-panel-name"))
++		return true;
++
+ 	return false;
+ }
+ 
+diff --git a/drivers/gpio/gpiolib.c b/drivers/gpio/gpiolib.c
+index 2013d508e..d16341b7b 100644
+--- a/drivers/gpio/gpiolib.c
++++ b/drivers/gpio/gpiolib.c
+@@ -2648,10 +2648,16 @@ int gpiod_request_commit(struct gpio_desc *desc, const char *label)
+ 	if (!guard.gc)
+ 		return -ENODEV;
+ 
+-	if (test_and_set_bit(GPIOD_FLAG_REQUESTED, &desc->flags))
++	offset = gpiod_hwgpio(desc);
++	if (test_and_set_bit(GPIOD_FLAG_REQUESTED, &desc->flags)) {
++		guard(srcu)(&desc->gdev->desc_srcu);
++
++		pr_warn_ratelimited("op13: GPIO %s:%u requested by %s already owned by %s\n",
++				    desc->gdev->label, offset, label ?: "?",
++				    gpiod_get_label(desc) ?: "?");
+ 		return -EBUSY;
++	}
+ 
+-	offset = gpiod_hwgpio(desc);
+ 	if (!gpiochip_line_is_valid(guard.gc, offset)) {
+ 		ret = -EINVAL;
+ 		goto out_clear_bit;
+@@ -2663,6 +2669,9 @@ int gpiod_request_commit(struct gpio_desc *desc, const char *label)
+ 
+ 	if (guard.gc->request) {
+ 		ret = guard.gc->request(guard.gc, offset);
++		if (ret == -EBUSY)
++			pr_warn_ratelimited("op13: GPIO %s:%u requested by %s busy in controller\n",
++					    desc->gdev->label, offset, label ?: "?");
+ 		if (ret > 0)
+ 			ret = -EBADE;
+ 		if (ret)
 diff --git a/drivers/iommu/of_iommu.c b/drivers/iommu/of_iommu.c
 index a18bb60f6..9a47bfc48 100644
 --- a/drivers/iommu/of_iommu.c
@@ -338,7 +540,7 @@ index eb10dbec1..53c7fcf78 100644
  			 sizeof(struct ctl_node)*table_size, GFP_KERNEL_ACCOUNT);
  	if (!header)
 diff --git a/fs/pstore/ram.c b/fs/pstore/ram.c
-index aa056d039..0712b1ece 100644
+index aa056d039..d07c91e59 100644
 --- a/fs/pstore/ram.c
 +++ b/fs/pstore/ram.c
 @@ -11,6 +11,7 @@
@@ -349,7 +551,7 @@ index aa056d039..0712b1ece 100644
  #include <linux/version.h>
  #include <linux/pstore.h>
  #include <linux/io.h>
-@@ -37,6 +38,11 @@ static ulong ramoops_console_size = MIN_MEM_SIZE;
+@@ -37,6 +38,17 @@ static ulong ramoops_console_size = MIN_MEM_SIZE;
  module_param_named(console_size, ramoops_console_size, ulong, 0400);
  MODULE_PARM_DESC(console_size, "size of kernel console log");
  
@@ -358,10 +560,30 @@ index aa056d039..0712b1ece 100644
 +module_param_named(console_pin, op13_console_pin, ulong, 0400);
 +MODULE_PARM_DESC(console_pin, "bytes at the console zone's start a full ring does not overwrite");
 +
++/* Optional trigger for the pinned region on small OP13 console zones. */
++static char op13_console_start[64];
++static bool op13_console_started;
++module_param_string(console_start, op13_console_start, sizeof(op13_console_start), 0400);
++MODULE_PARM_DESC(console_start, "start recording at this console substring (default: immediately)");
++
  static ulong ramoops_ftrace_size = MIN_MEM_SIZE;
  module_param_named(ftrace_size, ramoops_ftrace_size, ulong, 0400);
  MODULE_PARM_DESC(ftrace_size, "size of ftrace log");
-@@ -796,6 +802,11 @@ static int ramoops_probe(struct platform_device *pdev)
+@@ -318,6 +330,13 @@ static int notrace ramoops_pstore_write(struct pstore_record *record)
+ 	if (record->type == PSTORE_TYPE_CONSOLE) {
+ 		if (!cxt->cprz)
+ 			return -ENOMEM;
++		if (op13_console_start[0] && !READ_ONCE(op13_console_started)) {
++			if (!oops_in_progress &&
++			    (strnstr(record->buf, "ramoops.console_start=", record->size) ||
++			     !strnstr(record->buf, op13_console_start, record->size)))
++				return 0;
++			WRITE_ONCE(op13_console_started, true);
++		}
+ 		persistent_ram_write(cxt->cprz, record->buf, record->size);
+ 		return 0;
+ 	} else if (record->type == PSTORE_TYPE_FTRACE) {
+@@ -796,6 +815,11 @@ static int ramoops_probe(struct platform_device *pdev)
  			       cxt->console_size, 0);
  	if (err)
  		goto fail_init;
@@ -373,7 +595,7 @@ index aa056d039..0712b1ece 100644
  
  	err = ramoops_init_prz("pmsg", dev, cxt, &cxt->mprz, &paddr,
  				cxt->pmsg_size, 0);
-@@ -998,3 +1009,20 @@ module_exit(ramoops_exit);
+@@ -998,3 +1022,20 @@ module_exit(ramoops_exit);
  MODULE_LICENSE("GPL");
  MODULE_AUTHOR("Marco Stornelli <marco.stornelli@gmail.com>");
  MODULE_DESCRIPTION("RAM Oops/Panic logger/driver");
@@ -463,6 +685,26 @@ index 5f6946983..b024147f8 100644
  };
  
  struct persistent_ram_zone *persistent_ram_new(phys_addr_t start, size_t size,
+diff --git a/include/linux/clk-provider.h b/include/linux/clk-provider.h
+index d09b2fc02..8352fc2fe 100644
+--- a/include/linux/clk-provider.h
++++ b/include/linux/clk-provider.h
+@@ -45,6 +45,7 @@
+ #define CLK_IS_CRITICAL		BIT(11)
+ #define CLK_OPS_PARENT_ENABLE	BIT(12)
+ #define CLK_DUTY_CYCLE_PARENT	BIT(13)
++#define CLK_DONT_HOLD_STATE	BIT(14) /* Skip boot clock hold until sync_state */
+ 
+ struct clk;
+ struct clk_hw;
+@@ -1443,6 +1444,7 @@ void clk_hw_unregister_composite(struct clk_hw *hw);
+ struct clk *clk_register(struct device *dev, struct clk_hw *hw);
+ struct clk *devm_clk_register(struct device *dev, struct clk_hw *hw);
+ 
++void clk_sync_state(struct device *dev);
+ int __must_check clk_hw_register(struct device *dev, struct clk_hw *hw);
+ int __must_check devm_clk_hw_register(struct device *dev, struct clk_hw *hw);
+ int __must_check of_clk_hw_register(struct device_node *node, struct clk_hw *hw);
 diff --git a/include/linux/netdevice.h b/include/linux/netdevice.h
 index dd9958917..b5e3c1143 100644
 --- a/include/linux/netdevice.h
@@ -678,11 +920,26 @@ index 4fbd67c36..e073e6f72 100644
  }
  
  /* Keep in sync with MODULE_FLAGS_BUF_SIZE !!! */
+diff --git a/kernel/notifier.c b/kernel/notifier.c
+index 2f9fe7c30..edeb819b7 100644
+--- a/kernel/notifier.c
++++ b/kernel/notifier.c
+@@ -82,6 +82,10 @@ static int notifier_call_chain(struct notifier_block **nl,
+ 		}
+ #endif
+ 		trace_notifier_run((void *)nb->notifier_call);
++		if (unlikely(!nb->notifier_call)) {	/* op13: guard NULL notifier_call */
++			nb = next_nb;
++			continue;
++		}
+ 		ret = nb->notifier_call(nb, val, v);
+ 
+ 		if (nr_calls)
 diff --git a/kernel/panic.c b/kernel/panic.c
-index f08453f0d..bb7fcea7b 100644
+index f08453f0d..9447ccd2d 100644
 --- a/kernel/panic.c
 +++ b/kernel/panic.c
-@@ -1280,3 +1280,112 @@ static int __init panic_on_taint_setup(char *s)
+@@ -1280,3 +1280,223 @@ static int __init panic_on_taint_setup(char *s)
  	return 0;
  }
  early_param("panic_on_taint", panic_on_taint_setup);
@@ -788,8 +1045,119 @@ index f08453f0d..bb7fcea7b 100644
 +}
 +static DECLARE_DELAYED_WORK(op13_deadline_work, op13_deadline_fn);
 +
++/* OP13 diagnostic builds only. Publish fixed event names, never printk data. */
++#include <linux/kobject.h>
++#include <linux/sysfs.h>
++
++static bool op13_audio_diag;
++core_param(op13_audio_diag, op13_audio_diag, bool, 0400);
++
++static ssize_t op13_seen_show(struct kobject *obj, struct kobj_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "1\n");
++}
++
++static struct {
++	const char *match;
++	struct kobj_attribute attr;
++} op13_events[] = {
++#define OP13_EVENT(name, text) { text, __ATTR(name, 0444, op13_seen_show, NULL) }
++	OP13_EVENT(adsp_booted, "adsp.mdt booted"),
++	OP13_EVENT(adsp_online, "remoteproc-adsp is now up"),
++	OP13_EVENT(adsp_ssr_up, "audio_notifier_ssr_adsp_cb]: opcode[1]"),
++	OP13_EVENT(pd_mapper_start, "starting service 'vendor.pd_mapper'"),
++	OP13_EVENT(pd_mapper_exit, "Service 'vendor.pd_mapper' (pid"),
++	OP13_EVENT(pdr_audio_lookup, "pdr_add_lookup enabled for avs/audio"),
++	OP13_EVENT(pdr_sensor_lookup, "pdr_add_lookup enabled for tms/servreg"),
++	OP13_EVENT(pdr_audio_up, "(audio_pdr_adsp) is up"),
++	OP13_EVENT(pdr_sensor_up, "(sensors_pdr_adsp) is up"),
++	OP13_EVENT(pdr_ois_missing, "service lookup for msm/adsp/ois_pd"),
++	OP13_EVENT(pdr_audio_missing, "service lookup for msm/adsp/audio_pd"),
++	OP13_EVENT(pdr_sensor_missing, "service lookup for msm/adsp/sensor_pd"),
++	OP13_EVENT(pdr_domain_timeout, "get domain list txn wait failed"),
++	OP13_EVENT(pdr_register_timeout, "register listener txn wait failed"),
++	OP13_EVENT(pdr_failed, "register listener failed"),
++	OP13_EVENT(pdr_register, "service PDR_ADSP is in use"),
++	OP13_EVENT(pdr_notify, "service PDR_ADSP, opcode 0x1"),
++	OP13_EVENT(q6_down, "gpr_send_pkt: q6 state is down"),
++	OP13_EVENT(q6_up, "gpr_adsp_up: Q6 is Up"),
++	OP13_EVENT(gpr_notifier, "gpr_notifier_register: registered"),
++	OP13_EVENT(gpr_probe, "spf_core_probe"),
++	OP13_EVENT(apm_query, "__spf_core_is_apm_ready: send_command"),
++	OP13_EVENT(apm_timeout, "__spf_core_is_apm_ready: command timedout"),
++	OP13_EVENT(apm_response, "spf_core_callback: Payload"),
++	OP13_EVENT(apm_ready, "spf_core_add_child_devices: apm is up"),
++	OP13_EVENT(apm_unready, "spf_core_add_child_devices: apm is not up"),
++	OP13_EVENT(apm_children_failed, "failed to add child nodes"),
++	OP13_EVENT(card_ready, "Sound card sun-mtp-snd-card registered"),
++	OP13_EVENT(qmi_decode_error, "failed to decode incoming message"),
++	OP13_EVENT(qmi_rx_error, "qmi recvmsg failed"),
++	OP13_EVENT(qmi_send_error, "failed to send QMI message"),
++	OP13_EVENT(qmi_lookup_error, "failed to send lookup registration"),
++	OP13_EVENT(qmi_socket_error, "failed to create QMI socket"),
++	OP13_EVENT(qrtr_lookup_error, "failed to send lookup notification"),
++	OP13_EVENT(qrtr_rx_error, "qrtr: qrtr_ns_worker(): error receiving packet"),
++	OP13_EVENT(disp_synced, "disp_cc-sun af00000.clock-controller: sync_state"),
++	OP13_EVENT(te_timeout, "TE check failed"),
++	OP13_EVENT(esd_read_fail, "read status failed on master"),
++	OP13_EVENT(esd_prepare_fail, "prepare for rx cmd transfer failed"),
++	OP13_EVENT(esd_rx_fail, "rx cmd transfer failed"),
++	OP13_EVENT(esd_work_fail, "esd check failed report PANEL_DEAD"),
++	OP13_EVENT(esd_pending, "ESD recovery already pending"),
++	OP13_EVENT(esd_check_fail, "[ESD]: check failed"),
++	OP13_EVENT(pp_timeout, "pingpong timeout"),
++	OP13_EVENT(frame_timeout, "frame done timeout"),
++	OP13_EVENT(dsi_timeout, "DSI command transfer failed"),
++	OP13_EVENT(gpio_busy, "already owned by shared"),
++	OP13_EVENT(drm_ready, "Initialized msm_drm"),
++	OP13_EVENT(bpf_load_error, "BPF_PROG_LOAD failed"),
++	OP13_EVENT(warn, "WARNING: CPU:"),
++	OP13_EVENT(oops, "Unable to handle kernel"),
++	OP13_EVENT(bad_module, "did not load ("),
++	OP13_EVENT(netd_restart, "Service 'netd' (pid"),
++#undef OP13_EVENT
++};
++
++static void op13_audio_scan(struct work_struct *work)
++{
++	static struct kobject *events;
++	static unsigned int scans;
++	static u64 next;
++	static char line[1024];
++	struct kmsg_dump_iter it;
++	size_t n;
++	unsigned int i;
++
++	if (!events) {
++		events = kobject_create_and_add("op13_boot", kernel_kobj);
++		if (!events)
++			return;
++	}
++	kmsg_dump_rewind(&it);
++	it.cur_seq = max(it.cur_seq, next);
++	while (it.cur_seq < it.next_seq &&
++	       kmsg_dump_get_line(&it, true, line, sizeof(line) - 1, &n)) {
++		line[n] = '\0';
++		if (line[0] != '<' || line[1] < '0' || line[1] > '7' || line[2] != '>')
++			continue;
++		for (i = 0; i < ARRAY_SIZE(op13_events); i++) {
++			if (!op13_events[i].match || !strstr(line, op13_events[i].match))
++				continue;
++			if (!sysfs_create_file(events, &op13_events[i].attr.attr))
++				op13_events[i].match = NULL;
++		}
++		cond_resched();
++	}
++	next = it.cur_seq;
++	if (++scans < 40)
++		schedule_delayed_work(to_delayed_work(work), 2 * HZ);
++}
++static DECLARE_DELAYED_WORK(op13_audio_work, op13_audio_scan);
++
 +static int __init op13_deadline_init(void)
 +{
++	if (op13_audio_diag)
++		schedule_delayed_work(&op13_audio_work, 4 * HZ);
 +	if (op13_deadline)
 +		queue_delayed_work(system_highpri_wq, &op13_deadline_work, op13_deadline * HZ);
 +	return 0;
@@ -825,6 +1193,25 @@ index b7eb66287..d96c0bc74 100644
  	kernel_restart_prepare(cmd);
  	do_kernel_restart_prepare();
  	migrate_to_reboot_cpu();
+diff --git a/lib/bootconfig.c b/lib/bootconfig.c
+index 740683d4f..e53c8ab35 100644
+--- a/lib/bootconfig.c
++++ b/lib/bootconfig.c
+@@ -1121,12 +1121,8 @@ static int __init xbc_parse_tree(void)
+ 		}
+ 	} while (!ret);
+ 
+-	if (!ret) {
+-		while (p < xbc_data + xbc_data_size - 1 && *p == '\0')
+-			p++;
+-		if (p < xbc_data + xbc_data_size - 1)
+-			ret = xbc_parse_error("Unexpected data after null character", p);
+-	}
++	/* op13: OnePlus 13 ABL leaves trailing padding after NUL in bootconfig; accept as 6.18 did */
++	(void)p;
+ 
+ 	return ret;
+ }
 diff --git a/mm/shmem.c b/mm/shmem.c
 index 2c9f15609..5f240ffb5 100644
 --- a/mm/shmem.c

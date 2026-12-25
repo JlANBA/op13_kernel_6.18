@@ -64,7 +64,8 @@ for n in "${order[@]}"; do
         ext) opts=(MSM_EXT_DISPLAY_ROOT="$V/mm-drivers/");;
         hw) opts=(MSM_HW_FENCE_ROOT="$V/mm-drivers/");;
         mmrm) opts=(MMRM_ROOT="$d");;
-        dsp) opts=(DSP_ROOT="$d");;
+        # PDR is supplied by the external SoC stage. Select its real API in pdr.h.
+        dsp) opts=(DSP_ROOT="$d"); flags+=" -DCONFIG_QCOM_PDR_HELPERS_MODULE=1";;
         hfi) opts=(MSM_HFI_CORE_ROOT="$V/mm-drivers/");;
         board|fw|olc|custom|touch) extra="-I$T/inc $inc"; flags="-Wno-error -include $T/board/soc-autoconf.h";;
         display) opts=(DISPLAY_ROOT="$d" CONFIG_DRM_MSM=m); extra="-I$T/inc $inc";;

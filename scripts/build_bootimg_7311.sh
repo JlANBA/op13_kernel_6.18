@@ -31,7 +31,7 @@ test -d "$MOD_SRC/updates" && test -d "$MOD_SRC/kernel"
 
 RAMOOPS_ADDR=${RAMOOPS_ADDR:-0xdffdbf000}
 RAMOOPS="op13_ramoops=0x240000@${RAMOOPS_ADDR} ramoops.mem_address=${RAMOOPS_ADDR} ramoops.mem_size=0x240000 ramoops.console_size=0x40000 ramoops.pmsg_size=0x200000 ramoops.record_size=0 ramoops.ftrace_size=0 ramoops.mem_type=0 ramoops.ecc=0 loglevel=7 ramoops.console_pin=98304"
-BASE="printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 initcall_blacklist=qcom_geni_serial_init android_arch_task_struct_size=1024 sched_proxy_exec=0 erofs.reserved_pages=64 restrict_cma_redirect=false sysctl.kernel.sched_util_clamp_min_rt_default=0 fw_devlink=on"
+BASE="printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 initcall_blacklist=qcom_geni_serial_init android_arch_task_struct_size=512 sched_proxy_exec=0 erofs.reserved_pages=64 restrict_cma_redirect=false sysctl.kernel.sched_util_clamp_min_rt_default=0 fw_devlink=on"
 [ "$LOGGER" = 1 ] && BASE="$BASE $RAMOOPS"
 FULL="op13_modload_tolerate=1 driver_async_probe=synaptics_tcm_spi,synaptics_tcm_hbp oplus_bsp_synaptics_tcm2.async_probe=1 msm_drm.k618_bl_level=1433 $BASE"
 [ "$LOGGER" = 1 ] && FULL="op13_deadline=60 op13_hold_reboot=1 $FULL panic=0"
@@ -69,7 +69,7 @@ done
 
 # 3. Drop conflicting / bring-up-unsafe / non-OP13 modules
 DROP="governor_msm_adreno_tz governor_gpubw_mon oplus_bsp_memleak_detect"
-[ "$LOGGER" = 1 ] && DROP="$DROP qcom-dload-mode qcom_dynamic_ramoops"
+[ "$LOGGER" = 1 ] && DROP="$DROP qcom-dload-mode qcom_dynamic_ramoops qcom_wdt_core gh_virt_wdt"
 mods_drop=$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$ROOT/device/op13/mods-drop.txt")
 n_drop=0; sz_drop=0
 for d in $mods_drop; do
@@ -159,6 +159,11 @@ EOF
 
 mkdir -p "$B/full"
 python3 -I "$ROOT/scripts/mklists.py" "$T/rd/lib/modules" "$ST" "$B/full" "$B/late-extras.list"
+# Preserve the unfiltered order for bisection. The PJZ110 test4b all1/all2
+# boots reset before ADB. all3 boots with the eight trace modules held back.
+if [[ $VARIANT == test4b && ${OP13_LOAD_TRACE:-0} != 1 ]]; then
+    python3 -I "$ROOT/scripts/hold_trace_7311.py" "$T/rd/lib/modules" "$B/full"
+fi
 python3 -I "$ROOT/scripts/k618_stage_crc.py" "$O/Module.symvers" "$T/rd/lib/modules" > "$B/crc.txt"
 tail -12 "$B/crc.txt"
 

@@ -1,0 +1,85 @@
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c
+index ef35e85..a32fc71 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c
+@@ -4127,6 +4127,13 @@ static int dp_display_probe(struct platform_device *pdev)
+ 	rc = component_add(&pdev->dev, &dp_display_comp_ops);
+ 	if (rc) {
+ 		DP_ERR("component add failed, rc=%d\n", rc);
++		g_dp_display[index] = NULL;
++		platform_set_drvdata(pdev, NULL);
++		destroy_workqueue(dp->wq);
++		if (dp_display->dp_ipc_log)
++			ipc_log_context_destroy(dp_display->dp_ipc_log);
++		if (dp_display->dp_aux_ipc_log)
++			ipc_log_context_destroy(dp_display->dp_aux_ipc_log);
+ 		goto error;
+ 	}
+ 
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_panel.c b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_panel.c
+index c31f98b..890ac46 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_panel.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_panel.c
+@@ -168,7 +168,8 @@ static int dsi_panel_gpio_request(struct dsi_panel *panel)
+ 	if (gpio_is_valid(r_config->reset_gpio)) {
+ 		rc = gpio_request(r_config->reset_gpio, "reset_gpio");
+ 		if (rc) {
+-			DSI_ERR("request for reset_gpio failed, rc=%d\n", rc);
++			DSI_ERR("request for reset_gpio=%d failed, rc=%d\n",
++				r_config->reset_gpio, rc);
+ #if defined(CONFIG_PXLW_IRIS)
+ 			if (iris_is_chip_supported()) {
+ 				if (!strcmp(panel->type, "primary"))
+diff --git a/vendor/qcom/opensource/display-drivers/msm/msm_drv.c b/vendor/qcom/opensource/display-drivers/msm/msm_drv.c
+index 119c304..cedd4bf 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/msm_drv.c
++++ b/vendor/qcom/opensource/display-drivers/msm/msm_drv.c
+@@ -573,6 +573,7 @@ static int msm_drm_uninit(struct device *dev)
+ 
+ 	destroy_workqueue(priv->wq);
+ 
++	platform_set_drvdata(pdev, NULL);
+ 	drm_dev_put(ddev);
+ 
+ 	return 0;
+@@ -917,6 +918,7 @@ dbg_init_fail:
+ 	sde_power_resource_deinit(pdev, &priv->phandle);
+ power_init_fail:
+ priv_alloc_fail:
++	platform_set_drvdata(pdev, NULL);
+ 	drm_dev_put(ddev);
+ 	return ret;
+ }
+@@ -969,7 +971,8 @@ static int msm_drm_component_init(struct device *dev)
+ 
+ 	kms = _msm_drm_component_init_helper(priv, ddev, dev, pdev);
+ 	if (IS_ERR_OR_NULL(kms)) {
+-		DISP_DEV_ERR(dev, "msm_drm_component_init_helper failed\n");
++		ret = kms ? PTR_ERR(kms) : -ENODEV;
++		DISP_DEV_ERR(dev, "msm_drm_component_init_helper failed: %d\n", ret);
+ 		goto fail;
+ 	}
+ 
+@@ -1068,10 +1071,12 @@ fail:
+ 	msm_drm_uninit(dev);
+ 	return ret;
+ bind_fail:
++	destroy_workqueue(priv->wq);
+ 	msm_mdss_destroy(ddev);
+ mdss_init_fail:
+ 	sde_dbg_destroy();
+ 	sde_power_resource_deinit(pdev, &priv->phandle);
++	platform_set_drvdata(pdev, NULL);
+ 	drm_dev_put(ddev);
+ 
+ 	return ret;
+@@ -2386,6 +2391,9 @@ int msm_get_dsc_count(struct msm_drm_private *priv,
+ 
+ static int msm_drm_bind(struct device *dev)
+ {
++	/* A failed bind may have released the DRM device before a retry. */
++	if (!dev_get_drvdata(dev))
++		return -ENODEV;
+ 	return msm_drm_component_init(dev);
+ }
+ 

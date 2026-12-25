@@ -28,6 +28,7 @@ check(len(prev) == 341 and len(added) == 64 and added == listed and prev < set(r
       f'Unexpected audcam module set: prev={len(prev)} added={len(added)} listed={len(listed)}')
 
 required_imports = {
+    'q6_pdr_dlkm.ko': {'pdr_handle_alloc', 'pdr_add_lookup', 'pdr_handle_release'},
     'qcom-hv-haptics.ko': {'register_hboost_event_notifier', 'remap_pfn_range'},
     'leds-qti-flash.ko': {'devm_led_classdev_flash_register_ext'},
     'machine_dlkm.ko': {'soc_aux_init_only_sia81xx', 'snd_soc_of_parse_card_name'},

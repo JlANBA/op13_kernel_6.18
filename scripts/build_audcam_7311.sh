@@ -44,7 +44,8 @@ SPECS=(
     "late|bzl|leds-qcom-flash|late_soc||"
     "late|bzl|leds-qti-flash|late_soc||"
     "late|bzl|qcom-hv-haptics|late_soc||"
-    "audio|bzl|q6_pdr_dlkm|vendor/qcom/opensource/audio-kernel||"
+    # External pdr_interface.ko supplies the lookup functions used by audio_pdr.c.
+    "audio|bzl|q6_pdr_dlkm|vendor/qcom/opensource/audio-kernel||-DCONFIG_QCOM_PDR_HELPERS_MODULE=1"
     "audio|bzl|q6_notifier_dlkm|vendor/qcom/opensource/audio-kernel||"
     "audio|bzl|snd_event_dlkm|vendor/qcom/opensource/audio-kernel||"
     "audio|bzl|gpr_dlkm|vendor/qcom/opensource/audio-kernel||"

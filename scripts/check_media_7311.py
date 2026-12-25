@@ -47,6 +47,7 @@ check(len(panel) == 22 and {'oplus_adfr.o', 'oplus_display_bl.o', 'oplus_display
       'Missing OnePlus display extension')
 for name, required in {
     touch: {'of_drm_find_panel', 'drm_panel_put'},
+    'frpc-adsprpc.ko': {'pdr_handle_alloc', 'pdr_add_lookup', 'pdr_handle_release'},
     'msm_drm.ko': {'drm_dp_dpcd_read', 'drm_client_init', 'is_project',
                    'touchpanel_event_register_notifier', 'drm_atomic_helper_bridge_create_state'},
     'msm_kgsl.ko': {'dma_fence_wait_any_timeout', 'dma_fence_wait_timeout', 'synx_signal'},

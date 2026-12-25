@@ -25,8 +25,14 @@ mkdir "$work/soc"
 git -C "$base" archive d46605817eb914bbda210c507bf4771bd5693d1b | tar -x -C "$work/soc"
 (cd "$work/soc"
  export GIT_CEILING_DIRECTORIES="$work"
- git apply --check "$root/scripts/soc-7311.patch"
- git apply "$root/scripts/soc-7311.patch"
+ opts=()
+ # Kernels with ACK clock handoff keep the original qcom sync_state call
+ # and the display/GPU clocks explicitly excluded from boot-time holds.
+ if grep -q '^void clk_sync_state(' "$src/include/linux/clk-provider.h"; then
+     opts+=(--exclude=drivers/clk/qcom/{common,dispcc-sun,gpucc-sun}.c)
+ fi
+ git apply --check "${opts[@]}" "$root/scripts/soc-7311.patch"
+ git apply "${opts[@]}" "$root/scripts/soc-7311.patch"
  cmp drivers/char/hw_random/qcom-rng.c "$src/drivers/char/hw_random/qcom-rng.c"
  test "$(grep -c '^obj-m ' Kbuild)" = 249
 )

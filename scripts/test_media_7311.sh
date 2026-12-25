@@ -23,6 +23,7 @@ git -C "$base" archive "$touch_base" touch | tar -x -C "$MEDIA_SRC"
  export GIT_CEILING_DIRECTORIES="$work"
  git -c core.whitespace=cr-at-eol apply --check "$root/scripts/media-7311.patch"
  git -c core.whitespace=cr-at-eol apply "$root/scripts/media-7311.patch"
+ git apply "$root/scripts/media-7311-drm.patch"
  test -s board/Kbuild
 )
 bash scripts/build_media_7311.sh
