@@ -9,6 +9,10 @@ O=$ROOT/out/gki-7311-test4b
 B=$ROOT/out/boot-test4b
 RD=$B/stage/rd-$NAME
 test -d "$RD"
+if [[ ${OP13_NOMOUNT:-0} == 1 && ${OP13_KSU:-0} != 1 ]]; then
+    echo "Use OP13_KSU=1 with OP13_NOMOUNT=1" >&2
+    exit 2
+fi
 exec 8>"$O/.buildlock"
 flock -n 8 || { echo "GKI build in progress" >&2; exit 1; }
 # Pin the ABI of the completed Image + modules build before relinking.
@@ -38,6 +42,16 @@ if [[ ${OP13_KSU:-0} == 1 ]]; then
     test "$(git -C "$ksu" rev-parse --is-shallow-repository)" = false
     export KBUILD_KCONFIG="$B/Kconfig.$NAME"
     { printf '%s\n' "$(<"$O/Kconfig.pjz110")"; printf '\nsource "drivers/kernelsu/Kconfig"\n'; } > "$KBUILD_KCONFIG"
+    if [[ ${OP13_NOMOUNT:-0} == 1 ]]; then
+        nm=$ROOT/src/nomount
+        nm_pin=$(awk '$1 == "src/nomount" {print $3}' configs/sources.lock)
+        test -n "$nm_pin" && test -f "$nm/kernel/src/Kconfig" || exit 1
+        test "$(git -C "$nm" rev-parse HEAD)" = "$nm_pin"
+        test -z "$(git -C "$nm" status --porcelain -- kernel/src)"
+        test "$(realpath "$C/fs/nomount")" = "$nm/kernel/src"
+        grep -Eq '^#define[[:space:]]+NOMOUNT_BASE_VERSION[[:space:]]+"24"$' "$nm/kernel/src/nomount.h"
+        printf '\nsource "fs/nomount/Kconfig"\n' >> "$KBUILD_KCONFIG"
+    fi
 fi
 restore_cfg() {
     export KBUILD_KCONFIG="$O/Kconfig.pjz110"
@@ -57,6 +71,9 @@ if [[ ${OP13_KSU:-0} == 1 ]]; then
     for opt in DEBUG DISABLE_MANAGER DISABLE_POLICY; do
         grep -qx "# CONFIG_KSU_$opt is not set" "$O/.config"
     done
+    if [[ ${OP13_NOMOUNT:-0} == 1 ]]; then
+        grep -qx 'CONFIG_NOMOUNT=y' "$O/.config"
+    fi
     cp "$O/.config" "$B/config-$NAME"
     "${KMAKE[@]}" -j10 security/selinux/ > "$B/selinux-$NAME.log" 2>&1
 fi
@@ -67,6 +84,9 @@ if [[ ${OP13_KSU:-0} == 1 ]]; then
     grep -Eq ' [tT] kernelsu_init(_early)?$' "$O/System.map"
     grep -F -- '-- KernelSU version:' "$B/relink-$NAME.log"
     test -s "$O/drivers/kernelsu/preinit/runner.elf"
+    if [[ ${OP13_NOMOUNT:-0} == 1 ]]; then
+        grep -Fx 'kernel/fs/nomount/nomount.ko' "$O/modules.builtin"
+    fi
 fi
 
 RAMOOPS_ADDR=0xdffdbf000

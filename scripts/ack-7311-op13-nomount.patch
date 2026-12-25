@@ -1,0 +1,17 @@
+diff --git a/fs/Makefile b/fs/Makefile
+index 0042988fd..75a310abd 100644
+--- a/fs/Makefile
++++ b/fs/Makefile
+@@ -129,3 +129,4 @@ obj-$(CONFIG_VBOXSF_FS)		+= vboxsf/
+ obj-$(CONFIG_ZONEFS_FS)		+= zonefs/
+ obj-$(CONFIG_BPF_LSM)		+= bpf_fs_kfuncs.o
+ obj-$(CONFIG_RESCTRL_FS)	+= resctrl/
++obj-$(CONFIG_NOMOUNT)		+= nomount/
+diff --git a/fs/nomount b/fs/nomount
+new file mode 120000
+index 000000000..731ff6718
+--- /dev/null
++++ b/fs/nomount
+@@ -0,0 +1 @@
++../../nomount/kernel/src
+\ No newline at end of file
