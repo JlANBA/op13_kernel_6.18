@@ -1,0 +1,1364 @@
+diff --git a/vendor/nxp/opensource/driver/nfc/nfc_vbat_monitor.c b/vendor/nxp/opensource/driver/nfc/nfc_vbat_monitor.c
+index 931953f..e56aef2 100755
+--- a/vendor/nxp/opensource/driver/nfc/nfc_vbat_monitor.c
++++ b/vendor/nxp/opensource/driver/nfc/nfc_vbat_monitor.c
+@@ -218,7 +218,7 @@ static void nfc_vbat_monitor_workqueue_handler(struct work_struct *work)
+ int nfc_vbat_monitor_init_workqueue(struct nfc_vbat_monitor *nfc_vbat_monitor)
+ {
+ 	nfc_vbat_monitor->wq =
+-		alloc_workqueue(NFC_VBAT_MONITOR_WORKQUEUE_NAME, 0, 0);
++		alloc_workqueue(NFC_VBAT_MONITOR_WORKQUEUE_NAME, WQ_PERCPU, 0);
+ 
+ 	if (!nfc_vbat_monitor->wq)
+ 		pr_err("%s: failed to allocate workqueue\n", __func__);
+diff --git a/vendor/oplus/kernel/boot/bootloader_log/bootloader_log.c b/vendor/oplus/kernel/boot/bootloader_log/bootloader_log.c
+index 3f3adce..560b8b3 100755
+--- a/vendor/oplus/kernel/boot/bootloader_log/bootloader_log.c
++++ b/vendor/oplus/kernel/boot/bootloader_log/bootloader_log.c
+@@ -190,9 +190,8 @@ fail_out:
+ 	return err;
+ }
+ 
+-static int __exit bootloader_log_remove(struct platform_device *pdev)
++static void bootloader_log_remove(struct platform_device *pdev)
+ {
+-	return -EBUSY;
+ }
+ 
+ static const struct of_device_id bootloader_log_of_match[] = {
+@@ -203,7 +202,7 @@ MODULE_DEVICE_TABLE(of, bootloader_log_of_match);
+ 
+ static struct platform_driver bootloader_log_driver = {
+ 	.probe		= bootloader_log_probe,
+-	.remove		= __exit_p(bootloader_log_remove),
++	.remove		= bootloader_log_remove,
+ 	.driver		= {
+ 		.name	= "bootloader_log",
+ 		.owner	= THIS_MODULE,
+diff --git a/vendor/oplus/kernel/charger/bazel/config/oplus_cfg.c b/vendor/oplus/kernel/charger/bazel/config/oplus_cfg.c
+index c0ce5c9..8951b66 100755
+--- a/vendor/oplus/kernel/charger/bazel/config/oplus_cfg.c
++++ b/vendor/oplus/kernel/charger/bazel/config/oplus_cfg.c
+@@ -169,12 +169,12 @@ oplus_cfg_get_param_data_size(struct oplus_param_head *param_head)
+ static int oplus_verify_signature(u8 *s, u32 s_size, u8 *digest,
+ 				      u8 digest_size)
+ {
+-	struct public_key_signature sig;
++	struct public_key_signature sig = {};
+ 
+ 	sig.s = s;
+ 	sig.s_size = s_size;
+-	sig.digest = digest;
+-	sig.digest_size = digest_size;
++	sig.m = digest;
++	sig.m_size = digest_size;
+ 	sig.pkey_algo = "rsa";
+ 	sig.hash_algo = "sha256";
+ 	sig.encoding = "pkcs1";
+diff --git a/vendor/oplus/kernel/charger/bazel/v2/charger_ic/oplus_hal_adsp.c b/vendor/oplus/kernel/charger/bazel/v2/charger_ic/oplus_hal_adsp.c
+index a9bd71b..338b967 100644
+--- a/vendor/oplus/kernel/charger/bazel/v2/charger_ic/oplus_hal_adsp.c
++++ b/vendor/oplus/kernel/charger/bazel/v2/charger_ic/oplus_hal_adsp.c
+@@ -886,7 +886,8 @@ static int oplus_set_bcc_debug_parameters(struct oplus_chg_ic_dev *ic_dev, const
+ 
+ #ifdef BCC_SET_DEBUG_PARMS
+ 	if (strlen(buf) <= BCC_PAGE_SIZE) {
+-		if (strncpy(temp_buf, buf, 7)) {
++		strscpy(temp_buf, buf, sizeof(temp_buf));
++		if (temp_buf[0]) {
+ 			chg_info("temp_buf:%s\n", temp_buf);
+ 		}
+ 		if (!strncmp(temp_buf, "Y_DEBUG", 7)) {
+@@ -896,7 +897,7 @@ static int oplus_set_bcc_debug_parameters(struct oplus_chg_ic_dev *ic_dev, const
+ 			bcc_debug_mode = BCC_N_DEBUG;
+ 			chg_info("BCC_N_DEBUG:%d\n", bcc_debug_mode);
+ 		}
+-		strncpy(bcc_debug_buf, buf + BCC_DEBUG_PARAM_SIZE, BCC_PAGE_SIZE);
++		strscpy(bcc_debug_buf, buf + BCC_DEBUG_PARAM_SIZE, BCC_PAGE_SIZE);
+ 		chg_info("bcc_debug_buf:%s, temp_buf:%s\n", bcc_debug_buf, temp_buf);
+ 		return ret;
+ 	}
+diff --git a/vendor/oplus/kernel/charger/bazel/v2/debug/oplus_debug_auth.c b/vendor/oplus/kernel/charger/bazel/v2/debug/oplus_debug_auth.c
+index 3dfb3e2..52cbb76 100644
+--- a/vendor/oplus/kernel/charger/bazel/v2/debug/oplus_debug_auth.c
++++ b/vendor/oplus/kernel/charger/bazel/v2/debug/oplus_debug_auth.c
+@@ -134,12 +134,12 @@ static int oplus_debug_auth_dev_open(struct inode *inode, struct file *filp)
+ 
+ static int oplus_verify_signature(u8 *s, u32 s_size, u8 *digest, u8 digest_size)
+ {
+-	struct public_key_signature sig;
++	struct public_key_signature sig = {};
+ 
+ 	sig.s = s;
+ 	sig.s_size = s_size;
+-	sig.digest = digest;
+-	sig.digest_size = digest_size;
++	sig.m = digest;
++	sig.m_size = digest_size;
+ 	sig.pkey_algo = "rsa";
+ 	sig.hash_algo = "sha256";
+ 	sig.encoding = "pkcs1";
+diff --git a/vendor/oplus/kernel/charger/bazel/v2/mms/oplus_mms_wired.c b/vendor/oplus/kernel/charger/bazel/v2/mms/oplus_mms_wired.c
+index a3b6e8e..2df81be 100644
+--- a/vendor/oplus/kernel/charger/bazel/v2/mms/oplus_mms_wired.c
++++ b/vendor/oplus/kernel/charger/bazel/v2/mms/oplus_mms_wired.c
+@@ -2600,9 +2600,9 @@ static void  oplus_usbtemp_restart_work(struct work_struct *work)
+ 			chg_err("can't set typec mode to try sink, rc=%d\n", rc);
+ 		if (alarmtimer_get_rtcdev()) {
+ 			if (usbtemp_recover_interval > USBTEMP_CC_RECOVER_INTERVAL)
+-				alarm_start_relative(&chip->usbtemp_alarm_timer, ms_to_ktime(usbtemp_recover_interval- USBTEMP_CC_RECOVER_INTERVAL));
++				alarm_start_timer(&chip->usbtemp_alarm_timer, ms_to_ktime(usbtemp_recover_interval- USBTEMP_CC_RECOVER_INTERVAL), true);
+ 			else
+-				alarm_start_relative(&chip->usbtemp_alarm_timer, ms_to_ktime(10000));
++				alarm_start_timer(&chip->usbtemp_alarm_timer, ms_to_ktime(10000), true);
+ 		} else {
+ 			chg_err("Failed to get soc alarm-timer");
+ 		}
+@@ -2695,7 +2695,7 @@ static void oplus_usbtemp_set_recover(struct oplus_mms_wired *chip)
+ {
+ 	if (alarmtimer_get_rtcdev()) {
+ 		chip->usbtemp_timer_stage = OPLUS_USBTEMP_TIMER_STAGE0;
+-		alarm_start_relative(&chip->usbtemp_alarm_timer, ms_to_ktime(USBTEMP_CC_RECOVER_INTERVAL));
++		alarm_start_timer(&chip->usbtemp_alarm_timer, ms_to_ktime(USBTEMP_CC_RECOVER_INTERVAL), true);
+ 	} else {
+ 		chg_err("Failed to get soc alarm-timer");
+ 	}
+diff --git a/vendor/oplus/kernel/charger/bazel/v2/monitor/oplus_chg_track.c b/vendor/oplus/kernel/charger/bazel/v2/monitor/oplus_chg_track.c
+index 76118e3..af4333b 100755
+--- a/vendor/oplus/kernel/charger/bazel/v2/monitor/oplus_chg_track.c
++++ b/vendor/oplus/kernel/charger/bazel/v2/monitor/oplus_chg_track.c
+@@ -1966,7 +1966,7 @@ int oplus_chg_track_set_app_info(const char *buf)
+ 	p_app_status = &(track_chip->track_status.app_status);
+ 	mutex_lock(&p_app_status->app_lock);
+ 	if (charger_exist)
+-		strncpy(p_app_status->curr_top_name,
++		strscpy(p_app_status->curr_top_name,
+ 			buf, TRACK_APP_REAL_NAME_LEN - 1);
+ 	mutex_unlock(&p_app_status->app_lock);
+ 	return 0;
+@@ -3028,7 +3028,7 @@ static int oplus_chg_track_set_bcc_si(
+ 	}
+ 
+ 	bcc_si->bcc_si.type = cmd->cmd;
+-	strncpy(bcc_si->bcc_si.data_buf, cmd->data_buf, sizeof(bcc_si->bcc_si.data_buf) - 1);
++	strscpy(bcc_si->bcc_si.data_buf, cmd->data_buf, sizeof(bcc_si->bcc_si.data_buf) - 1);
+ 	mutex_unlock(&bcc_si->bcc_si_lock);
+ 
+ 	schedule_delayed_work(&bcc_si->bcc_si_load_trigger_work, 0);
+@@ -3143,7 +3143,7 @@ static int oplus_chg_track_set_eis(
+ 	}
+ 
+ 	eis->eis.type = cmd->cmd;
+-	strncpy(eis->eis.data_buf, cmd->data_buf, sizeof(eis->eis.data_buf) - 1);
++	strscpy(eis->eis.data_buf, cmd->data_buf, sizeof(eis->eis.data_buf) - 1);
+ 	mutex_unlock(&eis->eis_lock);
+ 
+ 	schedule_delayed_work(&eis->eis_load_trigger_work, 0);
+@@ -3373,7 +3373,7 @@ static int oplus_chg_track_set_voocphy_name(struct oplus_chg_track *track_chip)
+ 	for (i = 0; i < ARRAY_SIZE(voocphy_info_table); i++) {
+ 		if (voocphy_info_table[i].voocphy_type ==
+ 		    track_chip->track_cfg.voocphy_type) {
+-			strncpy(track_chip->voocphy_name,
++			strscpy(track_chip->voocphy_name,
+ 				voocphy_info_table[i].name,
+ 				OPLUS_CHG_TRACK_VOOCPHY_NAME_LEN - 1);
+ 			break;
+@@ -3381,7 +3381,7 @@ static int oplus_chg_track_set_voocphy_name(struct oplus_chg_track *track_chip)
+ 	}
+ 
+ 	if (i == ARRAY_SIZE(voocphy_info_table))
+-		strncpy(track_chip->voocphy_name, voocphy_info_table[0].name,
++		strscpy(track_chip->voocphy_name, voocphy_info_table[0].name,
+ 			OPLUS_CHG_TRACK_VOOCPHY_NAME_LEN - 1);
+ 
+ 	return 0;
+@@ -3395,7 +3395,7 @@ static int oplus_chg_track_get_wired_type_info(int charge_type,
+ 
+ 	for (i = 0; i < ARRAY_SIZE(wired_type_table); i++) {
+ 		if (wired_type_table[i].type == charge_type) {
+-			strncpy(track_status->power_info.wired_info.adapter_type,
++			strscpy(track_status->power_info.wired_info.adapter_type,
+ 				wired_type_table[i].name,
+ 				OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 			track_status->power_info.wired_info.power =
+@@ -3407,7 +3407,7 @@ static int oplus_chg_track_get_wired_type_info(int charge_type,
+ 	for (i = 0; i < ARRAY_SIZE(wired_vbus_vol_type_table); i++) {
+ 		if (wired_vbus_vol_type_table[i].type == charge_type &&
+ 		    wired_vbus_vol_type_table[i].vbus_vol_type == vbus_vol_type) {
+-			strncpy(track_status->power_info.wired_info.adapter_type,
++			strscpy(track_status->power_info.wired_info.adapter_type,
+ 				wired_vbus_vol_type_table[i].name, OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 			track_status->power_info.wired_info.power = wired_vbus_vol_type_table[i].power;
+ 			break;
+@@ -3426,7 +3426,7 @@ oplus_chg_track_get_vooc_type_info(int vooc_type,
+ 
+ 	for (i = 0; i < ARRAY_SIZE(vooc_type_table); i++) {
+ 		if (vooc_type_table[i].chg_type == vooc_type) {
+-			strncpy(track_status->power_info.wired_info.adapter_type,
++			strscpy(track_status->power_info.wired_info.adapter_type,
+ 				vooc_type_table[i].name,
+ 				OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 			track_status->power_info.wired_info.power =
+@@ -3450,10 +3450,10 @@ static void oplus_chg_track_get_ufcs_type_info(struct oplus_chg_track_status *tr
+ 		return;
+ 
+ 	if (is_oplus)
+-		strncpy(track_status->power_info.wired_info.adapter_type, "ufcs_oplus",
++		strscpy(track_status->power_info.wired_info.adapter_type, "ufcs_oplus",
+ 			OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 	else
+-		strncpy(track_status->power_info.wired_info.adapter_type, "ufcs_third",
++		strscpy(track_status->power_info.wired_info.adapter_type, "ufcs_third",
+ 			OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 
+ 	track_status->power_info.wired_info.adapter_id = id;
+@@ -3470,7 +3470,7 @@ __maybe_unused static int oplus_chg_track_get_wls_adapter_type_info(
+ 
+ 	for (i = 0; i < ARRAY_SIZE(wls_adapter_type_table); i++) {
+ 		if (wls_adapter_type_table[i].type == charge_type) {
+-			strncpy(track_status->power_info.wls_info.adapter_type,
++			strscpy(track_status->power_info.wls_info.adapter_type,
+ 				wls_adapter_type_table[i].name,
+ 				OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 			track_status->power_info.wls_info.power =
+@@ -3491,7 +3491,7 @@ __maybe_unused static int oplus_chg_track_get_wls_dock_type_info(
+ 
+ 	for (i = 0; i < ARRAY_SIZE(wls_dock_type_table); i++) {
+ 		if (wls_dock_type_table[i].type == charge_type) {
+-			strncpy(track_status->power_info.wls_info.dock_type,
++			strscpy(track_status->power_info.wls_info.dock_type,
+ 				wls_dock_type_table[i].name,
+ 				OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 			charge_index = i;
+@@ -3510,7 +3510,7 @@ static int oplus_chg_track_get_batt_full_reason_info(
+ 
+ 	for (i = 0; i < ARRAY_SIZE(batt_full_reason_table); i++) {
+ 		if (batt_full_reason_table[i].notify_flag == notify_flag) {
+-			strncpy(track_status->batt_full_reason,
++			strscpy(track_status->batt_full_reason,
+ 				batt_full_reason_table[i].reason,
+ 				OPLUS_CHG_TRACK_BATT_FULL_REASON_LEN - 1);
+ 			charge_index = i;
+@@ -3567,14 +3567,14 @@ int oplus_chg_track_get_gague_err_reason(int err_type, char *err_reason, int len
+ 
+ 	for (i = 0; i < ARRAY_SIZE(gague_err_reason_table); i++) {
+ 		if (gague_err_reason_table[i].err_type == err_type) {
+-			strncpy(err_reason, gague_err_reason_table[i].err_name, len);
++			strscpy(err_reason, gague_err_reason_table[i].err_name, len);
+ 			charge_index = i;
+ 			break;
+ 		}
+ 	}
+ 
+ 	if (i == ARRAY_SIZE(gague_err_reason_table))
+-		strncpy(err_reason, "unknow_err", len);
++		strscpy(err_reason, "unknow_err", len);
+ 
+ 	return charge_index;
+ }
+@@ -3983,10 +3983,10 @@ oplus_chg_track_record_charger_info(struct oplus_monitor *monitor,
+ 
+ 	if (track_status->power_info.power_type == TRACK_CHG_TYPE_WIRE) {
+ 		if (monitor->track->track_cfg.track_ver >= TRACK_VER_4_0 && track_status->chg_speed_is_slow)
+-			strncpy(adapter_type,
++			strscpy(adapter_type,
+ 				monitor->track->slowchg_info.first_adapter_type, OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 		else
+-			strncpy(adapter_type,
++			strscpy(adapter_type,
+ 				track_status->power_info.wired_info.adapter_type, OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 		index += scnprintf(&(p_trigger_data->crux_info[index]),
+ 			OPLUS_CHG_TRACK_CURX_INFO_LEN - index, "$$adapter_t@@%s", adapter_type);
+@@ -5719,7 +5719,7 @@ static int oplus_chg_track_init(struct oplus_chg_track *track_dev)
+ 
+ 	chip->track_status.app_status.app_cal = false;
+ 	chip->track_status.app_status.curr_top_index = TRACK_APP_TOP_INDEX_DEFAULT;
+-	strncpy(chip->track_status.app_status.curr_top_name,
++	strscpy(chip->track_status.app_status.curr_top_name,
+ 		TRACK_APP_REAL_NAME_DEFAULT, TRACK_APP_REAL_NAME_LEN - 1);
+ 	chip->track_status.once_mmi_chg = false;
+ 	chip->track_status.once_chg_cycle_status = CHG_CYCLE_VOTER__NONE;
+@@ -5869,7 +5869,7 @@ static int oplus_chg_track_get_type_tag(int type_reason, char *type_reason_tag)
+ 
+ 	for (i = 0; i < ARRAY_SIZE(track_type_reason_table); i++) {
+ 		if (track_type_reason_table[i].type_reason == type_reason) {
+-			strncpy(type_reason_tag,
++			strscpy(type_reason_tag,
+ 				track_type_reason_table[i].type_reason_tag,
+ 				OPLUS_CHG_TRIGGER_REASON_TAG_LEN - 1);
+ 			break;
+@@ -5884,7 +5884,7 @@ static int oplus_chg_track_get_flag_tag(int flag_reason, char *flag_reason_tag)
+ 
+ 	for (i = 0; i < ARRAY_SIZE(track_flag_reason_table); i++) {
+ 		if (track_flag_reason_table[i].flag_reason == flag_reason) {
+-			strncpy(flag_reason_tag,
++			strscpy(flag_reason_tag,
+ 				track_flag_reason_table[i].flag_reason_tag,
+ 				OPLUS_CHG_TRIGGER_REASON_TAG_LEN - 1);
+ 			break;
+@@ -6014,7 +6014,7 @@ static int oplus_chg_track_upload_trigger_data(oplus_chg_track_trigger *data)
+ 	memset(&chip->trigger_data, 0, sizeof(oplus_chg_track_trigger));
+ 	chip->trigger_data.type_reason = trigger_info->type_reason;
+ 	chip->trigger_data.flag_reason = trigger_info->flag_reason;
+-	strncpy(chip->trigger_data.crux_info, trigger_info->crux_info,
++	strscpy(chip->trigger_data.crux_info, trigger_info->crux_info,
+ 		OPLUS_CHG_TRACK_CURX_INFO_LEN - 1);
+ 	kfree(trigger_info);
+ 	chg_info("type_reason:%d, flag_reason:%d, crux_info[%s]\n",
+@@ -6142,14 +6142,14 @@ int oplus_chg_track_get_bidirect_cp_err_reason(int err_type, char *err_reason, i
+ 
+ 	for (i = 0; i < ARRAY_SIZE(bidirect_cp_err_reason_table); i++) {
+ 		if (bidirect_cp_err_reason_table[i].err_type == err_type) {
+-			strncpy(err_reason, bidirect_cp_err_reason_table[i].err_name, len);
++			strscpy(err_reason, bidirect_cp_err_reason_table[i].err_name, len);
+ 			charge_index = i;
+ 			break;
+ 		}
+ 	}
+ 
+ 	if (i == ARRAY_SIZE(bidirect_cp_err_reason_table))
+-		strncpy(err_reason, "unknow_err", len);
++		strscpy(err_reason, "unknow_err", len);
+ 
+ 	return charge_index;
+ }
+@@ -6472,7 +6472,7 @@ int oplus_chg_track_handle_wired_type_info(
+ 	}
+ 
+ 	if (monitor->pd_svooc && !strcmp(track_status->power_info.wired_info.adapter_type, "svooc"))
+-		strncpy(track_status->power_info.wired_info.adapter_type,
++		strscpy(track_status->power_info.wired_info.adapter_type,
+ 			"pd_svooc", OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 
+ 	chg_info("power_mode:%s, type:%s, adapter_id:0x%0x, power:%d, emark_power:%d\n",
+@@ -6956,7 +6956,7 @@ oplus_chg_track_cal_app_stats(struct oplus_monitor *monitor,
+ 		   monitor->batt_status != POWER_SUPPLY_STATUS_CHARGING);
+ 	if (chg_start || (!track_status->led_on && monitor->led_on) ||
+ 	    (track_status->prop_status != POWER_SUPPLY_STATUS_CHARGING)) {
+-		strncpy(track_status->app_status.pre_top_name,
++		strscpy(track_status->app_status.pre_top_name,
+ 			track_status->app_status.curr_top_name,
+ 			TRACK_APP_REAL_NAME_LEN - 1);
+ 		track_status->app_status.pre_top_name[TRACK_APP_REAL_NAME_LEN - 1] = '\0';
+@@ -6981,7 +6981,7 @@ oplus_chg_track_cal_app_stats(struct oplus_monitor *monitor,
+ 				curr_time - track_status->app_status.change_t;
+ 		}
+ 		track_status->app_status.change_t = curr_time;
+-		strncpy(track_status->app_status.pre_top_name,
++		strscpy(track_status->app_status.pre_top_name,
+ 			track_status->app_status.curr_top_name,
+ 			TRACK_APP_REAL_NAME_LEN - 1);
+ 		track_status->app_status.pre_top_name[TRACK_APP_REAL_NAME_LEN - 1] = '\0';
+@@ -7470,7 +7470,7 @@ static int oplus_chg_track_match_mcu_voocphy_break_reason(
+ 	for (i = 0; i < ARRAY_SIZE(mcu_voocphy_break_table); i++) {
+ 		if (mcu_voocphy_break_table[i].code ==
+ 		    track_status->fastchg_break_info.code) {
+-			strncpy(track_status->fastchg_break_info.name,
++			strscpy(track_status->fastchg_break_info.name,
+ 				mcu_voocphy_break_table[i].name,
+ 				OPLUS_CHG_TRACK_FASTCHG_BREAK_REASON_LEN - 1);
+ 			break;
+@@ -7488,7 +7488,7 @@ static int oplus_chg_track_match_adsp_voocphy_break_reason(
+ 	for (i = 0; i < ARRAY_SIZE(adsp_voocphy_break_table); i++) {
+ 		if (adsp_voocphy_break_table[i].code ==
+ 		    track_status->fastchg_break_info.code) {
+-			strncpy(track_status->fastchg_break_info.name,
++			strscpy(track_status->fastchg_break_info.name,
+ 				adsp_voocphy_break_table[i].name,
+ 				OPLUS_CHG_TRACK_FASTCHG_BREAK_REASON_LEN - 1);
+ 			break;
+@@ -7506,7 +7506,7 @@ static int oplus_chg_track_match_ap_voocphy_break_reason(
+ 	for (i = 0; i < ARRAY_SIZE(ap_voocphy_break_table); i++) {
+ 		if (ap_voocphy_break_table[i].code ==
+ 		    track_status->fastchg_break_info.code) {
+-			strncpy(track_status->fastchg_break_info.name,
++			strscpy(track_status->fastchg_break_info.name,
+ 				ap_voocphy_break_table[i].name,
+ 				OPLUS_CHG_TRACK_FASTCHG_BREAK_REASON_LEN - 1);
+ 			break;
+@@ -7803,7 +7803,7 @@ static int oplus_chg_track_cp_abnormal_type_vector_ele_add(char *err_reason)
+ 
+ 	if (len > OPLUS_CHG_TRACK_DEVICE_NAME_LEN - 1)
+ 		len = OPLUS_CHG_TRACK_DEVICE_NAME_LEN - 1;
+-	strncpy(err_type_vector, str, len);
++	strscpy(err_type_vector, str, len);
+ 
+ 	cp_abnormal_info = &g_track_chip->cp_abnormal_info;
+ 	mutex_lock(&cp_abnormal_info->lock);
+@@ -7814,7 +7814,7 @@ static int oplus_chg_track_cp_abnormal_type_vector_ele_add(char *err_reason)
+ 		return ret;
+ 	}
+ 
+-	strncpy(cp_abnormal_info->err_type_vector[cp_abnormal_info->record_cnt],
++	strscpy(cp_abnormal_info->err_type_vector[cp_abnormal_info->record_cnt],
+ 		err_type_vector, OPLUS_CHG_TRACK_DEVICE_ERR_NAME_LEN);
+ 	cp_abnormal_info->record_cnt++;
+ 
+@@ -8000,7 +8000,7 @@ static int oplus_chg_track_update_mul_break_single_ele(struct oplus_chg_track *t
+ 			record_ele->wls_type.dock_type, record_ele->wls_type.adapter_type);
+ 	} else {
+ 		record_ele->break_jiffies = jiffies / HZ;
+-		strncpy(record_ele->reason, track_status->fastchg_break_info.name,
++		strscpy(record_ele->reason, track_status->fastchg_break_info.name,
+ 			OPLUS_CHG_TRACK_FASTCHG_BREAK_REASON_LEN - 1);
+ 		memcpy(&(record_ele->wired_type), &(power_info->wired_info), sizeof(struct oplus_chg_track_wired_type));
+ 
+@@ -8041,7 +8041,7 @@ static int oplus_chg_track_update_mul_break_wired_info(
+ 	}
+ 
+ 	if (mul_break_info->reason[0] == '\0' && temp_buffer->reason[0] != '\0') {
+-		strncpy(mul_break_info->reason, temp_buffer->reason, OPLUS_CHG_TRACK_FASTCHG_BREAK_REASON_LEN - 1);
++		strscpy(mul_break_info->reason, temp_buffer->reason, OPLUS_CHG_TRACK_FASTCHG_BREAK_REASON_LEN - 1);
+ 		mul_break_info->reason[OPLUS_CHG_TRACK_FASTCHG_BREAK_REASON_LEN - 1] = '\0';
+ 	}
+ 
+@@ -8073,7 +8073,7 @@ static int oplus_chg_track_update_mul_break_info(struct oplus_chg_track *track_c
+ 				mul_break_info->ele_vector[i].wired_type.adapter_id,
+ 				mul_break_info->ele_vector[i].wired_type.adapter_type);
+ 			oplus_chg_track_update_mul_break_wired_info(mul_break_info, &mul_break_info->ele_vector[i]);
+-			strncpy(track_chip->slowchg_info.first_adapter_type,
++			strscpy(track_chip->slowchg_info.first_adapter_type,
+ 				mul_break_info->wired_type.adapter_type, OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 		} else if (!strcmp(chg_type, "wireless")) {
+ 			chg_info("break_jiffies:%ld, wls_type_info:%d,%s,%s\n",
+@@ -8382,7 +8382,7 @@ int oplus_chg_track_check_wired_mul_break_stat(int vbus_rising)
+ 			}
+ 		}
+ 		track_chip->mul_break_info.ui_online_check_status = TRACK_UI_ONLINE_CHECK_END;
+-		strncpy(track_chip->slowchg_info.last_fastchg_break_reason,
++		strscpy(track_chip->slowchg_info.last_fastchg_break_reason,
+ 		track_status->fastchg_break_info.name, OPLUS_CHG_TRACK_FASTCHG_BREAK_REASON_LEN - 1);
+ 		memset(&(track_status->fastchg_break_info), 0, sizeof(track_status->fastchg_break_info));
+ 		memset(&(track_status->power_info), 0, sizeof(track_status->power_info));
+@@ -8396,9 +8396,9 @@ int oplus_chg_track_check_wired_mul_break_stat(int vbus_rising)
+ 		oplus_chg_track_handle_wired_type_info(monitor, TRACK_CHG_GET_LAST_TIME_TYPE);
+ 		vooc_user_exit = oplus_chg_track_check_vooc_user_exit(&(track_status->power_info));
+ 		power_info = track_status->power_info;
+-		strncpy(track_chip->mul_break_info.last_wired_adapter_type,
++		strscpy(track_chip->mul_break_info.last_wired_adapter_type,
+ 			power_info.wired_info.adapter_type, OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+-		strncpy(track_chip->slowchg_info.last_adapter_type,
++		strscpy(track_chip->slowchg_info.last_adapter_type,
+ 			power_info.wired_info.adapter_type, OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 		if (track_chip->mul_break_info.break_cnt)
+ 			schedule_delayed_work(&track_chip->wired_mul_break_trigger_work,
+@@ -8462,14 +8462,14 @@ static void oplus_chg_track_check_wls_mul_break_info_update(struct oplus_chg_tra
+ 
+ 	adapter_type = power_info->wls_info.adapter_type;
+ 	if (adapter_type && strcmp(adapter_type, "unknow") && power_info->wls_info.adapter_type[0] != '\0') {
+-		strncpy(wls_mul_break_info->wls_type.adapter_type,
++		strscpy(wls_mul_break_info->wls_type.adapter_type,
+ 			power_info->wls_info.adapter_type, OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 		wls_mul_break_info->wls_type.adapter_type[OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1] = '\0';
+ 	}
+ 
+ 	dock_type = power_info->wls_info.dock_type;
+ 	if (dock_type && strcmp(dock_type, "model_0") && power_info->wls_info.dock_type[0] != '\0') {
+-		strncpy(wls_mul_break_info->wls_type.dock_type,
++		strscpy(wls_mul_break_info->wls_type.dock_type,
+ 			power_info->wls_info.dock_type, OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 		wls_mul_break_info->wls_type.dock_type[OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1] = '\0';
+ 	}
+@@ -8479,7 +8479,7 @@ static void oplus_chg_track_check_wls_mul_break_info_update(struct oplus_chg_tra
+ 
+ 	if (!strcmp(wls_mul_break_info->wls_type.first_wls_adapter_type, "unknow") &&
+ 	    wls_mul_break_info->wls_type.adapter_type[0] != '\0') {
+-		strncpy(wls_mul_break_info->wls_type.first_wls_adapter_type,
++		strscpy(wls_mul_break_info->wls_type.first_wls_adapter_type,
+ 			wls_mul_break_info->wls_type.adapter_type, OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 		wls_mul_break_info->wls_type.first_wls_adapter_type[OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1] = '\0';
+ 	}
+@@ -10692,7 +10692,7 @@ static int oplus_chg_track_update_device_id(struct oplus_chg_track *chip)
+ 				temp_str = strstr(str, "oplus,");
+ 				if (temp_str)
+ 					str = temp_str + strlen("oplus,");
+-				strncpy(chip->device_ic_name[device_name[i].index], str,
++				strscpy(chip->device_ic_name[device_name[i].index], str,
+ 					OPLUS_CHG_TRACK_DEVICE_NAME_LEN - 1);
+ 				chg_debug("str=%s, index=%d\n", str, device_name[i].index);
+ 				break;
+@@ -10903,7 +10903,7 @@ static int oplus_chg_track_upload_shutdown_vol_info(struct oplus_chg_track *chip
+ 
+ 	trigger->type_reason = TRACK_NOTIFY_TYPE_GENERAL_RECORD;
+ 	trigger->flag_reason = TRACK_NOTIFY_FLAG_SHUTDOWN_VOL;
+-	strncpy(trigger->crux_info, data.strval, OPLUS_CHG_TRACK_CURX_INFO_LEN - 1);
++	strscpy(trigger->crux_info, data.strval, OPLUS_CHG_TRACK_CURX_INFO_LEN - 1);
+ 	trigger->crux_info[OPLUS_CHG_TRACK_CURX_INFO_LEN - 1] = '\0';
+ 
+ 	oplus_chg_track_upload_trigger_data(trigger);
+@@ -11583,7 +11583,7 @@ oplus_chg_track_status_reset(struct oplus_chg_track_status *track_status)
+ 	track_status->app_status.app_cal = false;
+ 	track_status->app_status.curr_top_index = TRACK_APP_TOP_INDEX_DEFAULT;
+ 	mutex_lock(&track_status->app_status.app_lock);
+-	strncpy(track_status->app_status.curr_top_name,
++	strscpy(track_status->app_status.curr_top_name,
+ 		TRACK_APP_REAL_NAME_DEFAULT, TRACK_APP_REAL_NAME_LEN - 1);
+ 	mutex_unlock(&track_status->app_status.app_lock);
+ 	oplus_chg_track_clear_app_time();
+@@ -11630,7 +11630,7 @@ static int oplus_chg_track_status_reset_when_plugin(
+ 		&track_status->chg_plugin_rtc_t);
+ 	oplus_chg_track_cal_period_chg_capaticy(g_track_chip);
+ 	track_status->prop_status = monitor->batt_status;
+-	strncpy(track_status->app_status.pre_top_name,
++	strscpy(track_status->app_status.pre_top_name,
+ 		track_status->app_status.curr_top_name, TRACK_APP_REAL_NAME_LEN - 1);
+ 	track_status->app_status.pre_top_name[TRACK_APP_REAL_NAME_LEN - 1] = '\0';
+ 	track_status->app_status.change_t = track_status->chg_start_time;
+@@ -11818,7 +11818,7 @@ record_continue:
+ 	oplus_chg_track_no_record_reason(monitor, track_status);
+ 	if(!strcmp(g_track_chip->slowchg_info.first_adapter_type, "unknow") &&
+ 	    track_recording_time >= TRACK_CYCLE_RECORDIING_TIME_90S)
+-		strncpy(g_track_chip->slowchg_info.first_adapter_type,
++		strscpy(g_track_chip->slowchg_info.first_adapter_type,
+ 			track_status->power_info.wired_info.adapter_type, OPLUS_CHG_TRACK_POWER_TYPE_LEN - 1);
+ 	track_status->prop_status = monitor->batt_status;
+ 	if (!track_record_charger_info &&
+diff --git a/vendor/oplus/kernel/charger/bazel/v2/oplus_chg_core.c b/vendor/oplus/kernel/charger/bazel/v2/oplus_chg_core.c
+index 352e24f..232ed56 100644
+--- a/vendor/oplus/kernel/charger/bazel/v2/oplus_chg_core.c
++++ b/vendor/oplus/kernel/charger/bazel/v2/oplus_chg_core.c
+@@ -769,4 +769,5 @@ subsys_initcall(oplus_chg_class_init);
+ module_exit(oplus_chg_class_exit);
+ 
+ MODULE_DESCRIPTION("oplus charge management subsystem");
++MODULE_IMPORT_NS("IIO_CONSUMER");
+ MODULE_LICENSE("GPL");
+diff --git a/vendor/oplus/kernel/charger/bazel/v2/oplus_chg_wls.c b/vendor/oplus/kernel/charger/bazel/v2/oplus_chg_wls.c
+index 50c15f4..4afda8f 100644
+--- a/vendor/oplus/kernel/charger/bazel/v2/oplus_chg_wls.c
++++ b/vendor/oplus/kernel/charger/bazel/v2/oplus_chg_wls.c
+@@ -5661,7 +5661,7 @@ ssize_t oplus_chg_wls_bt_info_store(struct oplus_mms *mms, const char *buf, size
+ 	if (name_str) {
+ 		name_str = name_str + strlen("btname=");
+ 		memset(wls_dev->bt_info.name, '\0', sizeof(wls_dev->bt_info.name));
+-		strncpy(wls_dev->bt_info.name, name_str, sizeof(wls_dev->bt_info.name) - 1);
++		strscpy(wls_dev->bt_info.name, name_str, sizeof(wls_dev->bt_info.name));
+ 	}
+ 	chg_info("connect[%d], incar[%d], car+[%d], bttype[%d], name[%s]\n", wls_dev->bt_info.connect, wls_dev->bt_info.incar,
+ 		wls_dev->bt_info.carlink, wls_dev->bt_info.bttype, wls_dev->bt_info.name);
+diff --git a/vendor/oplus/kernel/charger/bazel/v2/oplus_configfs.c b/vendor/oplus/kernel/charger/bazel/v2/oplus_configfs.c
+index 2f7ff00..b976e4f 100755
+--- a/vendor/oplus/kernel/charger/bazel/v2/oplus_configfs.c
++++ b/vendor/oplus/kernel/charger/bazel/v2/oplus_configfs.c
+@@ -962,7 +962,7 @@ static ssize_t historic_soh_date_store(struct device *dev,
+ 		chg_err("sizeof(set_soh_data) > 128 failed\n");
+ 		return 0;
+ 	}
+-	strncpy((char *)original_data, set_soh_data, SOH_BUFFER_SIZE - 1);
++	strscpy((char *)original_data, set_soh_data, SOH_BUFFER_SIZE);
+ 	original_data[SOH_BUFFER_SIZE - 1] = '\0';
+ 
+ 	chg_err("write digital signature %s\n", original_data);
+@@ -4199,8 +4199,8 @@ int oplus_update_chg_up_limit_parms(struct oplus_configfs_device *chip, const ch
+ 		chg_info("buf:%s\n", buf);
+ 		return -ENOMEM;
+ 	}
+-	strncpy(temp_buf, buf, strlen(buf));
+-	strncpy(chg_up_buf, buf, strlen(buf));
++	strscpy(temp_buf, buf, sizeof(temp_buf));
++	strscpy(chg_up_buf, buf, sizeof(chg_up_buf));
+ 
+ 	while ((*buf_temp != '\0') && (n < 10)) {
+ 		if (n >= PARMS_LEN) {
+@@ -4230,7 +4230,7 @@ int oplus_update_chg_up_limit_parms(struct oplus_configfs_device *chip, const ch
+ 			return -ENOMEM;
+ 		}
+ 
+-		strncpy(buf_atoi, buf_to_int_begian, (lenth_before - lenth_after - 1));
++		memcpy(buf_atoi, buf_to_int_begian, min_t(size_t, lenth_before - lenth_after - 1, sizeof(buf_atoi) - 1));
+ 		if (kstrtos32(buf_atoi, 0, &parms[n])) {
+ 			chg_err("buf_atoi[%d] error\n", n);
+ 		}
+diff --git a/vendor/oplus/kernel/charger/bazel/v2/oplus_reverse_chg.c b/vendor/oplus/kernel/charger/bazel/v2/oplus_reverse_chg.c
+index 3ea9c2b..73d34df 100755
+--- a/vendor/oplus/kernel/charger/bazel/v2/oplus_reverse_chg.c
++++ b/vendor/oplus/kernel/charger/bazel/v2/oplus_reverse_chg.c
+@@ -1153,7 +1153,7 @@ PARSE_RESULT parse_numbers(const char *str, int *num1, int *num2, int *num3)
+ 	char buffer[32] = {0};
+ 	int parsed  = 0;
+ 	char verify[8] = {0};
+-	strncpy(buffer, str, sizeof(buffer) - 1);
++	strscpy(buffer, str, sizeof(buffer));
+ 
+ 	parsed = sscanf(buffer, "%7d,%7d,%7d", num1, num2, num3);
+ 	if (parsed != MAX_DIGITS_NUM) {
+@@ -1289,7 +1289,7 @@ int oplus_reverse_chg_info_show(char *buf)
+ 		return -1;
+ 	}
+ 
+-	strncpy(buf, str_buf, str_len);
++	memcpy(buf, str_buf, str_len);
+ 	buf[str_len] = '\0';
+ 
+ 	chg_info("buf data  %s\n", buf);
+diff --git a/vendor/oplus/kernel/charger/bazel/v2/oplus_smart_chg.c b/vendor/oplus/kernel/charger/bazel/v2/oplus_smart_chg.c
+index b1ae11b..d90ce12 100644
+--- a/vendor/oplus/kernel/charger/bazel/v2/oplus_smart_chg.c
++++ b/vendor/oplus/kernel/charger/bazel/v2/oplus_smart_chg.c
+@@ -1429,7 +1429,8 @@ int oplus_smart_chg_set_bcc_debug_parameters(const char *buf)
+ 
+ #ifdef BCC_SET_DEBUG_PARMS
+ 	if (strlen(buf) <= BCC_PAGE_SIZE) {
+-		if (strncpy(temp_buf, buf, 7)) {
++		strscpy(temp_buf, buf, sizeof(temp_buf));
++		if (temp_buf[0]) {
+ 			chg_info("temp_buf:%s\n", temp_buf);
+ 		}
+ 		if (!strncmp(temp_buf, "Y_DEBUG", 7)) {
+@@ -1439,7 +1440,7 @@ int oplus_smart_chg_set_bcc_debug_parameters(const char *buf)
+ 			bcc_debug_mode = BCC_N_DEBUG;
+ 			chg_info("BCC_N_DEBUG:%d\n", bcc_debug_mode);
+ 		}
+-		strncpy(bcc_debug_buf, buf + 8, strlen(buf) - 8);
++		strscpy(bcc_debug_buf, buf + 8, sizeof(bcc_debug_buf));
+ 		chg_info("bcc_debug_buf:%s, temp_buf:%s\n",
+ 			 bcc_debug_buf, temp_buf);
+ 		return ret;
+diff --git a/vendor/oplus/kernel/device_info/magtransfer/magcvr_notify.c b/vendor/oplus/kernel/device_info/magtransfer/magcvr_notify.c
+new file mode 100755
+index 0000000..8e20110
+--- /dev/null
++++ b/vendor/oplus/kernel/device_info/magtransfer/magcvr_notify.c
+@@ -0,0 +1,74 @@
++/***
++  notify for other driver
++**/
++
++/*
++ * Copyright (C) 2018-2020 Oplus. All rights reserved.
++ * SPDX-License-Identifier: GPL-2.0-only
++ */
++
++#include "magcvr_notify.h"
++#include <linux/printk.h>
++#include <linux/spinlock.h>
++
++#define MAGCVR_MAX_INSTANCE 2
++
++static int g_magcvr_current_pos[MAGCVR_MAX_INSTANCE] = {-1, -1};
++static DEFINE_RWLOCK(magcvr_pos_lock);
++
++static BLOCKING_NOTIFIER_HEAD(magcvr_notifier_list);
++
++int magcvr_event_register_notifier(struct notifier_block *nb)
++{
++	return blocking_notifier_chain_register(&magcvr_notifier_list, nb);
++}
++EXPORT_SYMBOL(magcvr_event_register_notifier);
++
++int magcvr_event_unregister_notifier(struct notifier_block *nb)
++{
++	return blocking_notifier_chain_unregister(&magcvr_notifier_list, nb);
++}
++EXPORT_SYMBOL(magcvr_event_unregister_notifier);
++
++int magcvr_event_call_notifier(unsigned long action, void *data)
++{
++	blocking_notifier_call_chain(&magcvr_notifier_list, action, data);
++	return 0;
++}
++EXPORT_SYMBOL(magcvr_event_call_notifier);
++
++void magcvr_set_current_pos(int magcvr_index, int magcvr_pos)
++{
++	if (magcvr_index >= 0 && magcvr_index < MAGCVR_MAX_INSTANCE) {
++		write_lock(&magcvr_pos_lock);
++		pr_err("[magcvr_set_current_pos]->index:%d pos:%d\n", magcvr_index, magcvr_pos);
++		g_magcvr_current_pos[magcvr_index] = magcvr_pos;
++		write_unlock(&magcvr_pos_lock);
++	}
++}
++EXPORT_SYMBOL(magcvr_set_current_pos);
++
++int magcvr_get_current_pos(void)
++{
++	int pos;
++	read_lock(&magcvr_pos_lock);
++	pos = g_magcvr_current_pos[MAGCVR_INSTANCE_CHARGE];
++	read_unlock(&magcvr_pos_lock);
++	pr_err("[magcvr_get_current_pos]->pos:%d\n", pos);
++	return pos;
++}
++EXPORT_SYMBOL(magcvr_get_current_pos);
++
++int magcvr_get_current_pos_pen(void)
++{
++	int pos;
++	read_lock(&magcvr_pos_lock);
++	pos = g_magcvr_current_pos[MAGCVR_INSTANCE_PEN];
++	read_unlock(&magcvr_pos_lock);
++	pr_err("[magcvr_get_current_pos_pen]->pos:%d\n", pos);
++	return pos;
++}
++EXPORT_SYMBOL(magcvr_get_current_pos_pen);
++
++MODULE_DESCRIPTION("magcvr Event Notify Driver");
++MODULE_LICENSE("GPL");
+diff --git a/vendor/oplus/kernel/device_info/magtransfer/magcvr_notify.h b/vendor/oplus/kernel/device_info/magtransfer/magcvr_notify.h
+new file mode 100755
+index 0000000..e92dc36
+--- /dev/null
++++ b/vendor/oplus/kernel/device_info/magtransfer/magcvr_notify.h
+@@ -0,0 +1,39 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (C) 2018-2020 Oplus. All rights reserved.
++ */
++
++#ifndef _MAGCVR_EVENTNOTIFY_H
++#define _MAGCVR_EVENTNOTIFY_H
++
++#define EVENT_ACTION_FOR_MAGCVR 0x01
++
++enum MAGCVR_CALL_PARA {
++	MAGCVR_CALL_FAR  = 0,
++	MAGCVR_CALL_NEAR = 1,
++	MAGCVR_CALL_IIC_FAIL = 100,
++	MAGCVR_CALL_IC_FAIL  = 101,
++};
++
++enum MAGCVR_INSTANCE_INDEX {
++	MAGCVR_INSTANCE_CHARGE = 0,
++	MAGCVR_INSTANCE_PEN = 1,
++};
++
++#include <linux/module.h>
++#include <linux/export.h>
++#include <linux/notifier.h>
++
++struct magcvr_notify_event {
++	int type;
++};
++
++/* caller API */
++int magcvr_event_register_notifier(struct notifier_block *nb);
++int magcvr_event_unregister_notifier(struct notifier_block *nb);
++int magcvr_event_call_notifier(unsigned long action, void *data);
++void magcvr_set_current_pos(int magcvr_index, int magcvr_pos);
++int magcvr_get_current_pos(void);
++int magcvr_get_current_pos_pen(void);
++
++#endif /* _MAGCVR_EVENTNOTIFY_H */
+diff --git a/vendor/oplus/kernel/device_info/tri_state_key/oplus_tri_key.c b/vendor/oplus/kernel/device_info/tri_state_key/oplus_tri_key.c
+index 663a28b..de5dcc8 100755
+--- a/vendor/oplus/kernel/device_info/tri_state_key/oplus_tri_key.c
++++ b/vendor/oplus/kernel/device_info/tri_state_key/oplus_tri_key.c
+@@ -2057,14 +2057,14 @@ struct drm_panel *trikey_dev_get_panel(struct device_node *of_node, int panel_id
+ 		TRI_KEY_LOG("[oplus,dsi-display-dev] is missing, try to find [panel] node \n");
+ 		np = of_node;
+ 		TRI_KEY_LOG("np full name = %s \n", np->full_name);
+-		strncpy(disp_node, "panel", sizeof("panel"));
++		strscpy(disp_node, "panel", sizeof(disp_node));
+ 	} else {
+ 		TRI_KEY_LOG("[oplus,dsi-display-dev] node found \n");
+ 		/* for primary panel */
+ 		if (!panel_id) {
+-			strncpy(disp_node, "oplus,dsi-panel-primary", sizeof("oplus,dsi-panel-primary"));
++			strscpy(disp_node, "oplus,dsi-panel-primary", sizeof(disp_node));
+ 		} else {
+-			strncpy(disp_node, "oplus,dsi-panel-secondary", sizeof("oplus,dsi-panel-secondary"));
++			strscpy(disp_node, "oplus,dsi-panel-secondary", sizeof(disp_node));
+ 		}
+ 	}
+ 	TRI_KEY_LOG("disp_node = %s \n", disp_node);
+diff --git a/vendor/oplus/kernel/graphics/oplus_sync_fence.c b/vendor/oplus/kernel/graphics/oplus_sync_fence.c
+index 5772ca6..73c0f76 100755
+--- a/vendor/oplus/kernel/graphics/oplus_sync_fence.c
++++ b/vendor/oplus/kernel/graphics/oplus_sync_fence.c
+@@ -22,7 +22,7 @@
+ #include <linux/version.h>
+ 
+ #define CREATE_TRACE_POINTS
+-#include "drivers/dma-buf/sync_trace.h"
++#include "oplus_sync_trace.h"
+ 
+ #define DEVICE_COUNT 1
+ #define DEVICE_NAME "oplus_sync"
+@@ -197,7 +197,7 @@ static void sync_timeline_signal(struct sync_timeline *obj, unsigned int inc)
+ {
+ 	struct sync_pt *pt, *next;
+ 
+-	trace_sync_timeline(obj);
++	trace_oplus_sync_timeline(obj);
+ 
+ 	spin_lock_irq(&obj->lock);
+ 
+diff --git a/vendor/oplus/kernel/graphics/oplus_sync_trace.h b/vendor/oplus/kernel/graphics/oplus_sync_trace.h
+new file mode 100644
+index 0000000..c506cc6
+--- /dev/null
++++ b/vendor/oplus/kernel/graphics/oplus_sync_trace.h
+@@ -0,0 +1,33 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#undef TRACE_SYSTEM
++#define TRACE_INCLUDE_PATH .
++#define TRACE_INCLUDE_FILE oplus_sync_trace
++#define TRACE_SYSTEM oplus_sync_trace
++
++#if !defined(_TRACE_OPLUS_SYNC_H) || defined(TRACE_HEADER_MULTI_READ)
++#define _TRACE_OPLUS_SYNC_H
++
++#include "drivers/dma-buf/sync_debug.h"
++#include <linux/tracepoint.h>
++
++TRACE_EVENT(oplus_sync_timeline,
++	TP_PROTO(struct sync_timeline *timeline),
++
++	TP_ARGS(timeline),
++
++	TP_STRUCT__entry(
++			__string(name, timeline->name)
++			__field(u32, value)
++	),
++
++	TP_fast_assign(
++			__assign_str(name);
++			__entry->value = timeline->value;
++	),
++
++	TP_printk("name=%s value=%d", __get_str(name), __entry->value)
++);
++
++#endif /* _TRACE_OPLUS_SYNC_H */
++
++#include <trace/define_trace.h>
+diff --git a/vendor/oplus/kernel/power/power_hook/alarmtimer_hook/oplus_alarmtimer_hook.c b/vendor/oplus/kernel/power/power_hook/alarmtimer_hook/oplus_alarmtimer_hook.c
+index 5e3c11f..8b13d96 100755
+--- a/vendor/oplus/kernel/power/power_hook/alarmtimer_hook/oplus_alarmtimer_hook.c
++++ b/vendor/oplus/kernel/power/power_hook/alarmtimer_hook/oplus_alarmtimer_hook.c
+@@ -126,7 +126,7 @@ void ntf_alarms_init(ntf_alarm_info *ntf_alarms)
+ 
+ void ntf_alarms_add(struct alarm *alarm, struct alarm_info *alarm_elm)
+ {
+-	strncpy(alarm_elm->comm, current->comm, TASK_COMM_LEN - 1);
++	strscpy(alarm_elm->comm, current->comm, TASK_COMM_LEN - 1);
+ 	alarm_elm->comm[TASK_COMM_LEN - 1] = '\0';
+ 
+ 	alarm_elm->pid  = current->pid;
+@@ -166,7 +166,7 @@ static void alarm_trigger_add(struct alarm_info *frd_alarm, struct trigger_info
+ 
+ 		if((alarm_trig->stats[i].pid == 0) && (strlen(alarm_trig->stats[i].comm) == 0)) {
+ 			alarm_trig->stats[i].pid  = frd_alarm->pid;
+-			strncpy(alarm_trig->stats[i].comm, frd_alarm->comm, TASK_COMM_LEN - 1);
++			strscpy(alarm_trig->stats[i].comm, frd_alarm->comm, TASK_COMM_LEN - 1);
+ 			alarm_trig->stats[i].comm[TASK_COMM_LEN - 1] = '\0';
+ 			alarm_trig->stats[i].cnt++;
+ 
+@@ -261,7 +261,7 @@ static void handler_timerfd_poll(struct file *file)
+ 				is_timerfd_alarmproc_function(fired_alarm_info.fired_alarm.func) &&
+ 				(fired_alarm_info.fired_alarm.exp == exp)) {
+ 
+-			strncpy(fired_alarm_info.fired_alarm.comm, current->comm, TASK_COMM_LEN - 1);
++			strscpy(fired_alarm_info.fired_alarm.comm, current->comm, TASK_COMM_LEN - 1);
+ 			fired_alarm_info.fired_alarm.comm[TASK_COMM_LEN - 1] = '\0';
+ 			fired_alarm_info.fired_alarm.pid  = current->pid;
+ 
+@@ -342,7 +342,7 @@ static void ntf_alarm_work(struct work_struct *work)
+ 		for(i = 0; i < NON_TIMERFD_ALARM_MAX; i++) {
+ 			non_timerfd_exp = non_timerfd_alarms.alarm_info[i].exp;
+ 			if(fired_alarm_info.fired_alarm.exp == non_timerfd_exp) {
+-				strncpy(fired_alarm_info.fired_alarm.comm, \
++				strscpy(fired_alarm_info.fired_alarm.comm, \
+ 					non_timerfd_alarms.alarm_info[i].comm, TASK_COMM_LEN - 1);
+ 				fired_alarm_info.fired_alarm.comm[TASK_COMM_LEN - 1] = '\0';
+ 				fired_alarm_info.fired_alarm.pid = non_timerfd_alarms.alarm_info[i].pid;
+diff --git a/vendor/oplus/kernel/power/power_hook/utils/oplus_power_hook_utils.c b/vendor/oplus/kernel/power/power_hook/utils/oplus_power_hook_utils.c
+index b2c1229..4f03873 100755
+--- a/vendor/oplus/kernel/power/power_hook/utils/oplus_power_hook_utils.c
++++ b/vendor/oplus/kernel/power/power_hook/utils/oplus_power_hook_utils.c
+@@ -22,7 +22,9 @@
+ #include "../../../../../../kernel-5.15/fs/proc/internal.h"
+ #endif
+ #else
++#define PROC_ENTRY_PERMANENT 1U
+ #include "fs/proc/internal.h"
++#undef PROC_ENTRY_PERMANENT
+ #endif
+ 
+ extern struct proc_dir_entry *oplus_lpm_proc;
+diff --git a/vendor/oplus/kernel/vibrator/bazel/haptic_feedback/haptic_feedback.c b/vendor/oplus/kernel/vibrator/bazel/haptic_feedback/haptic_feedback.c
+index 558d5ba..2b474fd 100755
+--- a/vendor/oplus/kernel/vibrator/bazel/haptic_feedback/haptic_feedback.c
++++ b/vendor/oplus/kernel/vibrator/bazel/haptic_feedback/haptic_feedback.c
+@@ -128,9 +128,9 @@ static int oplus_haptic_event_payload_pack(struct haptic_fb_detail *fb_info)
+ 	len = strlen(chip->dcs_info->payload);
+ 
+ 	chip->dcs_info->type = 1;
+-	strncpy(chip->dcs_info->log_tag, log_tag, MAX_HAPTIC_EVENT_TAG_LEN);
++	strscpy(chip->dcs_info->log_tag, log_tag, MAX_HAPTIC_EVENT_TAG_LEN);
+ 	chip->dcs_info->log_tag[MAX_HAPTIC_EVENT_TAG_LEN - 1] = '\0';
+-	strncpy(chip->dcs_info->event_id, event_id, MAX_HAPTIC_EVENT_ID_LEN);
++	strscpy(chip->dcs_info->event_id, event_id, MAX_HAPTIC_EVENT_ID_LEN);
+ 	chip->dcs_info->event_id[MAX_HAPTIC_EVENT_ID_LEN - 1] = '\0';
+ 	chip->dcs_info->payload_length = len + 1;
+ 
+@@ -250,7 +250,7 @@ int oplus_haptic_track_uvlo(uint32_t track_type, uint32_t reg_value, char *fail_
+ 
+ 	track_event->uvlo_mode_event.track_type = track_type;
+ 	track_event->uvlo_mode_event.reg_value = reg_value;
+-	strncpy(track_event->uvlo_mode_event.fail_info, fail_info, MAX_FAIL_INFO_LEN - 1);
++	strscpy(track_event->uvlo_mode_event.fail_info, fail_info, MAX_FAIL_INFO_LEN);
+ 	track_event->uvlo_mode_event.fail_info[MAX_FAIL_INFO_LEN - 1] = '\0';
+ 	track_event->uvlo_mode_event.uvlo_report_counts++;
+ 
+@@ -274,7 +274,7 @@ int oplus_haptic_track_fre_cail(uint32_t track_type, uint32_t cali_data, uint32_
+ 	track_event->fre_event.track_type = track_type;
+ 	track_event->fre_event.cali_data = cali_data;
+ 	track_event->fre_event.result_flag = result_flag;
+-	strncpy(track_event->fre_event.fail_info, fail_info, MAX_FAIL_INFO_LEN - 1);
++	strscpy(track_event->fre_event.fail_info, fail_info, MAX_FAIL_INFO_LEN);
+ 	track_event->fre_event.fail_info[MAX_FAIL_INFO_LEN - 1] = '\0';
+ 
+ 	schedule_delayed_work(&track_event->track_fre_cail_load_trigger_work, 0);
+@@ -301,7 +301,7 @@ int oplus_haptic_track_mem_alloc_err(uint32_t track_type, uint32_t alloc_len, co
+ 
+ 	track_event->mem_event_que[que_rear].track_type = track_type;
+ 	track_event->mem_event_que[que_rear].alloc_len = alloc_len;
+-	strncpy(track_event->mem_event_que[que_rear].fun_name, fun_name, MAX_FUN_NAME_LEN - 1);
++	strscpy(track_event->mem_event_que[que_rear].fun_name, fun_name, MAX_FUN_NAME_LEN);
+ 	track_event->mem_event_que[que_rear].fun_name[MAX_FUN_NAME_LEN - 1] = '\0';
+ 	track_event->que_rear++;
+ 
+@@ -547,7 +547,7 @@ static ssize_t dev_fre_cail_track_store(struct device *dev, struct device_attrib
+ 		fre_cail_node.cali_data = cali_data;
+ 		fre_cail_node.result_flag = result_flag;
+ 		memset(fre_cail_node.fail_info, 0, MAX_FAIL_INFO_LEN);
+-		strncpy(fre_cail_node.fail_info, fail_info, MAX_FAIL_INFO_LEN - 1);
++		strscpy(fre_cail_node.fail_info, fail_info, MAX_FAIL_INFO_LEN);
+ 		fre_cail_node.fail_info[MAX_FAIL_INFO_LEN - 1] = '\0';
+ 	}
+ 
+@@ -598,7 +598,7 @@ static ssize_t dev_uvlo_mode_track_store(struct device *dev, struct device_attri
+ 		uvlo_mode_node.track_type = track_type;
+ 		uvlo_mode_node.reg_value = reg_value;
+ 		memset(uvlo_mode_node.fail_info, 0, MAX_FAIL_INFO_LEN);
+-		strncpy(uvlo_mode_node.fail_info, fail_info, MAX_FAIL_INFO_LEN - 1);
++		strscpy(uvlo_mode_node.fail_info, fail_info, MAX_FAIL_INFO_LEN);
+ 		uvlo_mode_node.fail_info[MAX_FAIL_INFO_LEN - 1] = '\0';
+ 	}
+ 
+diff --git a/vendor/oplus/sensor/kernel/qcom/sensor/oplus_pad_als_info.c b/vendor/oplus/sensor/kernel/qcom/sensor/oplus_pad_als_info.c
+index 14a05c6..d723bf4 100755
+--- a/vendor/oplus/sensor/kernel/qcom/sensor/oplus_pad_als_info.c
++++ b/vendor/oplus/sensor/kernel/qcom/sensor/oplus_pad_als_info.c
+@@ -84,7 +84,7 @@ static ssize_t red_max_lux_write_proc(struct file *file, const char __user *buf,
+ 
+     *off += count;
+ 
+-    strncpy(gdata->red_max_lux, page, PAD_ALS_NODE_LEN);
++    strscpy(gdata->red_max_lux, page, PAD_ALS_NODE_LEN);
+ 
+     return count;
+ }
+@@ -141,7 +141,7 @@ static ssize_t white_max_lux_write_proc(struct file *file, const char __user *bu
+ 
+     *off += count;
+ 
+-    strncpy(gdata->white_max_lux, page, PAD_ALS_NODE_LEN);
++    strscpy(gdata->white_max_lux, page, PAD_ALS_NODE_LEN);
+ 
+     return count;
+ }
+@@ -198,7 +198,7 @@ static ssize_t blue_max_lux_write_proc(struct file *file, const char __user *buf
+ 
+     *off += count;
+ 
+-    strncpy(gdata->blue_max_lux, page, PAD_ALS_NODE_LEN);
++    strscpy(gdata->blue_max_lux, page, PAD_ALS_NODE_LEN);
+ 
+     return count;
+ }
+@@ -255,7 +255,7 @@ static ssize_t green_max_lux_write_proc(struct file *file, const char __user *bu
+ 
+     *off += count;
+ 
+-    strncpy(gdata->green_max_lux, page, PAD_ALS_NODE_LEN);
++    strscpy(gdata->green_max_lux, page, PAD_ALS_NODE_LEN);
+ 
+     return count;
+ }
+@@ -312,7 +312,7 @@ static ssize_t cali_coe_write_proc(struct file *file, const char __user *buf,
+ 
+     *off += count;
+ 
+-    strncpy(gdata->cali_coe, page, PAD_ALS_NODE_LEN);
++    strscpy(gdata->cali_coe, page, PAD_ALS_NODE_LEN);
+ 
+     return count;
+ }
+@@ -369,7 +369,7 @@ static ssize_t row_coe_write_proc(struct file *file, const char __user *buf,
+ 
+     *off += count;
+ 
+-    strncpy(gdata->row_coe, page, PAD_ALS_NODE_LEN);
++    strscpy(gdata->row_coe, page, PAD_ALS_NODE_LEN);
+ 
+     return count;
+ }
+@@ -463,7 +463,7 @@ int pad_als_data_init(void)
+     }
+ 
+     gdata = data;
+-    strncpy(gdata->row_coe, "110 110", PAD_ALS_NODE_LEN);
++    strscpy(gdata->row_coe, "110 110", PAD_ALS_NODE_LEN);
+ 
+     if (gdata->proc_pad_als) {
+         printk("proc_oplus_press has alread inited\n");
+diff --git a/vendor/oplus8850/kernel/nfc/oplus_nfc/oplus_nfc.c b/vendor/oplus8850/kernel/nfc/oplus_nfc/oplus_nfc.c
+index 137393b..9f7db73 100755
+--- a/vendor/oplus8850/kernel/nfc/oplus_nfc/oplus_nfc.c
++++ b/vendor/oplus8850/kernel/nfc/oplus_nfc/oplus_nfc.c
+@@ -169,7 +169,7 @@ static int single_nfc_probe(struct platform_device *pdev)
+ 	} else
+ 	{
+ 		pr_err("%s, get chipset_node content = %s", __func__, chipset_node);
+-		strncpy(current_chipset, chipset_node, sizeof(current_chipset) - 1);
++		strscpy(current_chipset, chipset_node, sizeof(current_chipset));
+ 		support_nfc = true;
+ 	}
+ 
+@@ -278,7 +278,7 @@ static int create_chipset_file_and_symlinks(struct id_entry entry)
+     {
+         //nfc chip exist
+         support_nfc = true;
+-        strncpy(current_chipset, entry.chipset, sizeof(current_chipset) - 1);
++        strscpy(current_chipset, entry.chipset, sizeof(current_chipset));
+         p_entry = proc_create_data("chipset", S_IRUGO, nfc_info, &nfc_info_fops, (uint32_t *)(NFC_CHIPSET_VERSION));
+ 
+         if (!p_entry)
+diff --git a/vendor/qcom/opensource/bt-kernel/pwr/btpower.c b/vendor/qcom/opensource/bt-kernel/pwr/btpower.c
+index 2db9d34..cb914fe 100644
+--- a/vendor/qcom/opensource/bt-kernel/pwr/btpower.c
++++ b/vendor/qcom/opensource/bt-kernel/pwr/btpower.c
+@@ -1776,7 +1776,7 @@ static int bt_power_probe(struct platform_device *pdev)
+ 							"qcom,wcn786x");
+ 	pr_info("%s: is_ganges_dt = %d\n", __func__, pwr_data->is_ganges_dt);
+ 
+-	pwr_data->workq = alloc_workqueue("workq", WQ_HIGHPRI, WQ_DFL_ACTIVE);
++	pwr_data->workq = alloc_workqueue("workq", WQ_PERCPU | WQ_HIGHPRI, WQ_DFL_ACTIVE);
+ 	if (!pwr_data->workq) {
+ 		pr_err("%s: Failed to creat the Work Queue (workq)\n",
+ 			__func__);
+diff --git a/vendor/qcom/opensource/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_qmi_service.c b/vendor/qcom/opensource/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_qmi_service.c
+index d38cdfd..480f783 100644
+--- a/vendor/qcom/opensource/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_qmi_service.c
++++ b/vendor/qcom/opensource/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_qmi_service.c
+@@ -2071,7 +2071,7 @@ static void ipa3_q6_clnt_svc_arrive(struct work_struct *work)
+ 	}
+ 
+ 	rc = kernel_connect(ipa_q6_clnt->sock,
+-		(struct sockaddr *) &ipa3_qmi_ctx->server_sq,
++		(struct sockaddr_unsized *) &ipa3_qmi_ctx->server_sq,
+ 		sizeof(ipa3_qmi_ctx->server_sq),
+ 		0);
+ 
+diff --git a/vendor/qcom/opensource/datarmnet-ext/mem/rmnet_mem_main.c b/vendor/qcom/opensource/datarmnet-ext/mem/rmnet_mem_main.c
+index bc0a58e..7f53fb6 100644
+--- a/vendor/qcom/opensource/datarmnet-ext/mem/rmnet_mem_main.c
++++ b/vendor/qcom/opensource/datarmnet-ext/mem/rmnet_mem_main.c
+@@ -147,7 +147,7 @@ rmnet_mem_pb_ind);int __init rmnet_mem_module_init(void){int rc,i=
+ "\x25\x73\x28\x29\x3a\x20\x53\x74\x61\x72\x74\x69\x6e\x67\x20\x72\x6d\x6e\x65\x74\x20\x6d\x65\x6d\x20\x6d\x6f\x64\x75\x6c\x65" "\n"
+ ,__func__);for(i=(0xd2d+202-0xdf7);i<POOL_LEN;i++){INIT_LIST_HEAD(&(
+ rmnet_mem_pool[i]));}mem_wq=alloc_workqueue("\x6d\x65\x6d\x5f\x77\x71",
+-WQ_HIGHPRI,(0xd2d+202-0xdf7));if(!mem_wq){pr_err(
++WQ_PERCPU | WQ_HIGHPRI,(0xd2d+202-0xdf7));if(!mem_wq){pr_err(
+ "\x25\x73\x28\x29\x3a\x20\x46\x61\x69\x6c\x65\x64\x20\x74\x6f\x20\x61\x6c\x6c\x6f\x63\x20\x77\x6f\x72\x6b\x71\x75\x65\x75\x65\x20" "\n"
+ ,__func__);return-ENOMEM;}INIT_DELAYED_WORK(&pool_adjust_work,
+ mem_update_pool_work);rc=rmnet_mem_nl_register();if(rc){pr_err(
+diff --git a/vendor/qcom/opensource/datarmnet/core/qmi_rmnet.c b/vendor/qcom/opensource/datarmnet/core/qmi_rmnet.c
+index 7b33e5d..bacc1e7 100644
+--- a/vendor/qcom/opensource/datarmnet/core/qmi_rmnet.c
++++ b/vendor/qcom/opensource/datarmnet/core/qmi_rmnet.c
+@@ -1482,7 +1482,7 @@ void qmi_rmnet_work_init(void *port)
+ 		return;
+ 
+ 	rmnet_ps_wq = alloc_workqueue("rmnet_powersave_work",
+-				      WQ_CPU_INTENSIVE, 1);
++				      WQ_PERCPU | WQ_CPU_INTENSIVE, 1);
+ 
+ 	if (!rmnet_ps_wq)
+ 		return;
+diff --git a/vendor/qcom/opensource/wlan/platform/cnss2/debug.c b/vendor/qcom/opensource/wlan/platform/cnss2/debug.c
+index 5d64804..44c01b6 100644
+--- a/vendor/qcom/opensource/wlan/platform/cnss2/debug.c
++++ b/vendor/qcom/opensource/wlan/platform/cnss2/debug.c
+@@ -1280,7 +1280,7 @@ void oplus_cnss_error_log_add(char *fmt, ...)
+ 
+ 	time_str = oplus_conn_get_local_seconds();
+ 	new_cel_list = kmalloc(sizeof(struct cel_list), GFP_ATOMIC);
+-	strncpy(new_cel_list->message, buffer, CNSS_ERROR_SIZE);
++	strscpy(new_cel_list->message, buffer, CNSS_ERROR_SIZE);
+ 	new_cel_list->time_s = time_str;
+ 	//printf("oplus_cnss_error_log_add dt=%s,%s\n",time_str,new_cel_list->dt);
+ 	new_cel_list->message[CNSS_ERROR_SIZE-1] = '\0';
+diff --git a/vendor/qcom/opensource/wlan/platform/cnss2/debug.h b/vendor/qcom/opensource/wlan/platform/cnss2/debug.h
+index c3d1545..2411dde 100755
+--- a/vendor/qcom/opensource/wlan/platform/cnss2/debug.h
++++ b/vendor/qcom/opensource/wlan/platform/cnss2/debug.h
+@@ -49,7 +49,7 @@ extern enum log_level cnss_ipc_log_level;
+ 		 cnss_debug_ipc_log_print((void *)NULL, _x)
+ #endif
+ 
+-#define proc_name (in_irq() ? "irq" : \
++#define proc_name (in_hardirq() ? "irq" : \
+ 		   (in_softirq() ? "soft_irq" : current->comm))
+ 
+ #ifndef OPLUS_FEATURE_WIFI_DCS_SWITCH
+diff --git a/vendor/qcom/opensource/wlan/platform/cnss2/main.c b/vendor/qcom/opensource/wlan/platform/cnss2/main.c
+index 6572965..e9af900 100755
+--- a/vendor/qcom/opensource/wlan/platform/cnss2/main.c
++++ b/vendor/qcom/opensource/wlan/platform/cnss2/main.c
+@@ -5758,6 +5758,7 @@ int cnss_thermal_cdev_register(struct device *dev, unsigned long max_state,
+ 
+ 	if (of_find_property(dev_node, "#cooling-cells", NULL)) {
+ 		cnss_tcdev->tcdev = thermal_of_cooling_device_register(dev_node,
++								       0,
+ 								       cdev_node_name,
+ 								       cnss_tcdev,
+ 								       &cnss_cooling_ops);
+diff --git a/vendor/qcom/opensource/wlan/platform/cnss2/qmi.c b/vendor/qcom/opensource/wlan/platform/cnss2/qmi.c
+index 017ea80..503356a 100755
+--- a/vendor/qcom/opensource/wlan/platform/cnss2/qmi.c
++++ b/vendor/qcom/opensource/wlan/platform/cnss2/qmi.c
+@@ -3731,7 +3731,7 @@ static int cnss_wlfw_connect_to_server(struct cnss_plat_data *plat_priv,
+ 	sq.sq_node = event_data->node;
+ 	sq.sq_port = event_data->port;
+ 
+-	ret = kernel_connect(qmi_wlfw->sock, (struct sockaddr *)&sq,
++	ret = kernel_connect(qmi_wlfw->sock, (struct sockaddr_unsized *)&sq,
+ 			     sizeof(sq), 0);
+ 	if (ret < 0) {
+ 		cnss_pr_err("Failed to connect to QMI WLFW remote service port\n");
+@@ -4020,7 +4020,7 @@ static int cnss_dms_connect_to_server(struct cnss_plat_data *plat_priv,
+ 	sq.sq_node = node;
+ 	sq.sq_port = port;
+ 
+-	ret = kernel_connect(qmi_dms->sock, (struct sockaddr *)&sq,
++	ret = kernel_connect(qmi_dms->sock, (struct sockaddr_unsized *)&sq,
+ 			     sizeof(sq), 0);
+ 	if (ret < 0) {
+ 		cnss_pr_err("Failed to connect to QMI DMS remote service Node: %d Port: %d\n",
+@@ -4306,7 +4306,7 @@ static int coex_new_server(struct qmi_handle *qmi,
+ 	sq.sq_family = AF_QIPCRTR;
+ 	sq.sq_node = service->node;
+ 	sq.sq_port = service->port;
+-	ret = kernel_connect(qmi->sock, (struct sockaddr *)&sq, sizeof(sq), 0);
++	ret = kernel_connect(qmi->sock, (struct sockaddr_unsized *)&sq, sizeof(sq), 0);
+ 	if (ret < 0) {
+ 		cnss_pr_err("Fail to connect to remote service port\n");
+ 		return ret;
+@@ -4505,7 +4505,7 @@ static int ims_new_server(struct qmi_handle *qmi,
+ 	sq.sq_family = AF_QIPCRTR;
+ 	sq.sq_node = service->node;
+ 	sq.sq_port = service->port;
+-	ret = kernel_connect(qmi->sock, (struct sockaddr *)&sq, sizeof(sq), 0);
++	ret = kernel_connect(qmi->sock, (struct sockaddr_unsized *)&sq, sizeof(sq), 0);
+ 	if (ret < 0) {
+ 		cnss_pr_err("Fail to connect to remote service port\n");
+ 		return ret;
+diff --git a/vendor/qcom/opensource/wlan/platform/cnss_utils/cnss_plat_ipc_qmi.c b/vendor/qcom/opensource/wlan/platform/cnss_utils/cnss_plat_ipc_qmi.c
+index 1e1e927..9d23a6b 100644
+--- a/vendor/qcom/opensource/wlan/platform/cnss_utils/cnss_plat_ipc_qmi.c
++++ b/vendor/qcom/opensource/wlan/platform/cnss_utils/cnss_plat_ipc_qmi.c
+@@ -152,7 +152,7 @@ static void cnss_plat_ipc_debug_log_print(void *log_ctx, char *process, const ch
+ 		cnss_plat_ipc_debug_log_print((void *)NULL, _x)
+ #endif
+ 
+-#define proc_name (in_irq() ? "irq" : \
++#define proc_name (in_hardirq() ? "irq" : \
+ 		(in_softirq() ? "soft_irq" : current->comm))
+ #define cnss_plat_ipc_err(_fmt, ...) \
+ 		cnss_plat_ipc_log_print(proc_name, __func__, \
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hif/src/hif_runtime_pm.c b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hif/src/hif_runtime_pm.c
+index ae1ec83..c076191 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hif/src/hif_runtime_pm.c
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/hif/src/hif_runtime_pm.c
+@@ -865,7 +865,7 @@ int hif_pm_runtime_prevent_suspend(struct hif_pm_runtime_lock *lock)
+ 	if (!hif_rtpm_enabled() || !lock)
+ 		return -EINVAL;
+ 
+-	if (in_irq())
++	if (in_hardirq())
+ 		WARN_ON(1);
+ 
+ 	qdf_spin_lock_bh(&gp_hif_rtpm_ctx->prevent_list_lock);
+@@ -929,7 +929,7 @@ int hif_pm_runtime_prevent_suspend_sync(struct hif_pm_runtime_lock *lock)
+ 	if (!lock)
+ 		return -EINVAL;
+ 
+-	if (in_irq())
++	if (in_hardirq())
+ 		WARN_ON(1);
+ 
+ 	__hif_pm_runtime_prevent_suspend_sync(lock);
+@@ -950,7 +950,7 @@ int hif_pm_runtime_allow_suspend(struct hif_pm_runtime_lock *lock)
+ 	if (!lock)
+ 		return -EINVAL;
+ 
+-	if (in_irq())
++	if (in_hardirq())
+ 		WARN_ON(1);
+ 
+ 	qdf_spin_lock_bh(&gp_hif_rtpm_ctx->prevent_list_lock);
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_hrtimer.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_hrtimer.h
+index d913e08..76b7970 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_hrtimer.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_hrtimer.h
+@@ -285,7 +285,7 @@ static inline bool __qdf_hrtimer_callback_running(__qdf_hrtimer_data_t *timer)
+ {
+ 	struct hrtimer *hrtimer = &timer->u.hrtimer;
+ 
+-	return hrtimer_callback_running(hrtimer);
++	return hrtimer_active(hrtimer) && !hrtimer_is_queued(hrtimer);
+ }
+ #else
+ static inline bool __qdf_hrtimer_callback_running(__qdf_hrtimer_data_t *timer)
+@@ -294,7 +294,7 @@ static inline bool __qdf_hrtimer_callback_running(__qdf_hrtimer_data_t *timer)
+ 	struct tasklet_hrtimer *tasklet_hrtimer = &timer->u.tasklet_hrtimer;
+ 
+ 	if (timer->ctx == QDF_CONTEXT_HARDWARE)
+-		return hrtimer_callback_running(hrtimer);
++		return hrtimer_active(hrtimer) && !hrtimer_is_queued(hrtimer);
+ 	else
+ 		return hrtimer_callback_running(&tasklet_hrtimer->timer);
+ }
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_lock.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_lock.h
+index ad32086..7add255 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_lock.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_lock.h
+@@ -288,7 +288,7 @@ static inline int __qdf_spin_is_locked(__qdf_spinlock_t *lock)
+  */
+ static inline int __qdf_spin_trylock_bh(__qdf_spinlock_t *lock)
+ {
+-	if (likely(irqs_disabled() || in_irq() || in_softirq()))
++	if (likely(irqs_disabled() || in_hardirq() || in_softirq()))
+ 		return spin_trylock(&lock->spinlock);
+ 
+ 	if (spin_trylock_bh(&lock->spinlock)) {
+@@ -318,7 +318,7 @@ static inline int __qdf_spin_trylock(__qdf_spinlock_t *lock)
+  */
+ static inline void __qdf_spin_lock_bh(__qdf_spinlock_t *lock)
+ {
+-	if (likely(irqs_disabled() || in_irq() || in_softirq())) {
++	if (likely(irqs_disabled() || in_hardirq() || in_softirq())) {
+ 		spin_lock(&lock->spinlock);
+ 	} else {
+ 		spin_lock_bh(&lock->spinlock);
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_nbuf.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_nbuf.h
+index a9a0db3..c4356ce 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_nbuf.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_nbuf.h
+@@ -536,7 +536,7 @@ __qdf_nbuf_page_pool_alloc(qdf_device_t osdev, size_t size, int reserve,
+  * called from interrupt context and then do it or else in
+  * normal case use GFP_KERNEL
+  *
+- * example     use "in_irq() || irqs_disabled()"
++ * example     use "in_hardirq() || irqs_disabled()"
+  *
+  * Return: cloned skb
+  */
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_util.h b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_util.h
+index 6536f48..e300821 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_util.h
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_util.h
+@@ -27,6 +27,7 @@
+ 
+ #include <linux/compiler.h>
+ #include <linux/kernel.h>
++#include <linux/hex.h>
+ #include <linux/types.h>
+ #include <linux/mm.h>
+ #include <linux/errno.h>
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/qdf_crypto.c b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/qdf_crypto.c
+index b4a878e..abfe5c4 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/qdf_crypto.c
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/qdf/linux/src/qdf_crypto.c
+@@ -175,7 +175,7 @@ static inline void leftshift_onebit(const uint8_t *input, uint8_t *output)
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0))
+ static void
+-generate_subkey(struct crypto_aes_ctx *aes_ctx, uint8_t *k1, uint8_t *k2)
++generate_subkey(const struct aes_enckey *aes_ctx, uint8_t *k1, uint8_t *k2)
+ {
+ 	uint8_t l[AES_BLOCK_SIZE] = {
+ 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+@@ -263,13 +263,13 @@ int qdf_crypto_aes_128_cmac(const uint8_t *key, const uint8_t *data,
+ 	uint8_t k1[AES_KEYSIZE_128], k2[AES_KEYSIZE_128];
+ 	int cmp_blk;
+ 	int i, num_block = (len + 15) / AES_BLOCK_SIZE;
+-	struct crypto_aes_ctx aes_ctx;
++	struct aes_enckey aes_ctx;
+ 	int ret;
+ 
+ 	/*
+ 	 * Calculate MIC and then copy
+ 	 */
+-	ret = aes_expandkey(&aes_ctx, key, AES_KEYSIZE_128);
++	ret = aes_prepareenckey(&aes_ctx, key, AES_KEYSIZE_128);
+ 	if (ret) {
+ 		qdf_err("aes_expandkey failed (%d)", ret);
+ 		return ret;
+diff --git a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/utils/logging/src/wlan_logging_sock_svc.c b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/utils/logging/src/wlan_logging_sock_svc.c
+index d8c8507..635c534 100644
+--- a/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/utils/logging/src/wlan_logging_sock_svc.c
++++ b/vendor/qcom/opensource/wlan/qca-wifi-host-cmn/utils/logging/src/wlan_logging_sock_svc.c
+@@ -319,7 +319,7 @@ static int wlan_queue_logmsg_for_app(void)
+ 
+ static const char *current_process_name(void)
+ {
+-	if (in_irq())
++	if (in_hardirq())
+ 		return "irq";
+ 
+ 	if (in_softirq())
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c b/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
+index 638520d..4dffedf 100755
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
+@@ -33396,7 +33396,11 @@ static int wlan_hdd_cfg80211_tx_control_port(struct wiphy *wiphy,
+ 					     size_t len,
+ 					     const u8 *dest, const __be16 proto,
+ 					     bool unencrypted, int link_id,
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0))
++					     u64 cookie)
++#else
+ 					     u64 *cookie)
++#endif
+ {
+ 	struct hdd_adapter *adapter = WLAN_HDD_GET_PRIV_PTR(dev);
+ 
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_ioctl.c b/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_ioctl.c
+index 594a700..6c680f1 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_ioctl.c
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_ioctl.c
+@@ -1,3 +1,4 @@
++#include <linux/hex.h>
+ /*
+  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
+  * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_wmm.c b/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_wmm.c
+index 2547ff8..5ba191e 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_wmm.c
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_wmm.c
+@@ -2030,7 +2030,7 @@ void hdd_wmm_get_user_priority_from_ip_tos(struct hdd_adapter *adapter,
+ 	}
+ 	*user_pri = adapter->dscp_to_up_map[dscp];
+ 
+-#ifdef CONFIG_ANDROID_KABI_RESERVE
++#if defined(CONFIG_ANDROID_KABI_RESERVE) && (LINUX_VERSION_CODE < KERNEL_VERSION(7, 0, 0))
+ 	if ((skb->__kabi_reserved2 & TX_STREAM_ACCELERATE_FLAG) == TX_STREAM_ACCELERATE_FLAG) {
+ 		*user_pri = SME_QOS_WMM_UP_VO;
+ 	}
+diff --git a/vendor/qcom/opensource/wlan/qcacld-3.0/os_if/qmi/src/os_if_qmi.c b/vendor/qcom/opensource/wlan/qcacld-3.0/os_if/qmi/src/os_if_qmi.c
+index 05be9b2..45df362 100644
+--- a/vendor/qcom/opensource/wlan/qcacld-3.0/os_if/qmi/src/os_if_qmi.c
++++ b/vendor/qcom/opensource/wlan/qcacld-3.0/os_if/qmi/src/os_if_qmi.c
+@@ -72,7 +72,7 @@ QDF_STATUS os_if_qmi_connect_to_svc(struct qmi_handle *qmi_hdl,
+ 	sq.sq_node = qmi_svc->node;
+ 	sq.sq_port = qmi_svc->port;
+ 
+-	ret = kernel_connect(qmi_hdl->sock, (struct sockaddr *)&sq,
++	ret = kernel_connect(qmi_hdl->sock, (struct sockaddr_unsized *)&sq,
+ 			     sizeof(sq), 0);
+ 	if (ret < 0) {
+ 		osif_err("Failed to connect to QMI remote service %d", ret);

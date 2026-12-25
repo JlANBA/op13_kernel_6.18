@@ -38,12 +38,18 @@ def norm(name):
 
 
 media = work / 'media'
+vendor_dirs = work / 'vendor.dirs'
 tables = [out, soc]
 if media.exists():
     tables.extend(media / d for d in (work / 'media.dirs').read_text().splitlines())
+if vendor_dirs.exists():
+    tables.extend(work / d for d in vendor_dirs.read_text().splitlines())
 symbols = {}
 for table in tables:
-    for line in (table / 'Module.symvers').read_text().splitlines():
+    sym = table / 'Module.symvers'
+    if not sym.exists():
+        continue
+    for line in sym.read_text().splitlines():
         crc, name, owner, *_ = line.split()
         check(name not in symbols, f'duplicate export {name}')
         symbols[name] = int(crc, 16), owner
@@ -51,14 +57,19 @@ for table in tables:
 all_paths = {str(p.relative_to(stage)) for p in stage.rglob('*.ko')}
 vendor = expected(soc)
 check(len(vendor) == 249, 'Unexpected SoC set size')
+media_tables = [media / d for d in (work / 'media.dirs').read_text().splitlines()] if media.exists() else []
 if media.exists():
-    for table in tables[2:]:
+    for table in media_tables:
         for path in expected(table):
             name = Path(path).name
             check(name not in vendor, f'Duplicate media module {name}')
             vendor.add(name)
     check({'msm_drm.ko', 'msm_kgsl.ko', 'oplus_bsp_boot_projectinfo.ko'} <= vendor,
           'Missing display, GPU or project info')
+if (work / 'vendor.list').exists():
+    for name in (work / 'vendor.list').read_text().splitlines():
+        check(name not in vendor, f'Duplicate vendor module {name}')
+        vendor.add(name)
 check(all_paths == ({'updates/' + name for name in vendor} |
                     {'kernel/' + name for name in expected(out)}), 'Staged files mismatch')
 builtin = (out / 'modules.builtin').read_text().splitlines()

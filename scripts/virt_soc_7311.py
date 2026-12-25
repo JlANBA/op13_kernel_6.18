@@ -8,8 +8,13 @@ root = Path(sys.argv[1]).resolve() / ('lib/modules/7.3.11-bushi.love-' + os.envi
 work = Path(sys.argv[2]).resolve()
 requested = sys.argv[3:]
 if requested in (['all'], ['virt']):
-    # virt lacks Qualcomm IMEM and the IPCLite shared memory partition.
-    skip = {'boot_stats', 'ipclite_test'} if requested == ['virt'] else set()
+    # virt lacks Qualcomm IMEM, IPCLite global partition, RPMH DT node, and CNSS WLAN DT nodes.
+    skip = {
+        'boot_stats', 'ipclite_test', 'oplus_rpmh_statics',
+        'cnss_utils', 'cnss_prealloc', 'cnss_plat_ipc_qmi_svc',
+        'wlan_firmware_service', 'cnss_nl', 'btpower', 'cnss2',
+        'qca_cld3_peach_v2',
+    } if requested == ['virt'] else set()
     requested = sorted(p.stem for p in (root / 'updates').glob('*.ko') if p.stem not in skip)
 if not requested:
     raise SystemExit('Select at least one module name')
