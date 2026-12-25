@@ -29,6 +29,7 @@ jobs:
       CCACHE_COMPRESS: 'true'
       OP13_LOGGER: ${{ inputs.logger && '1' || '0' }}
       OP13_PERF: ${{ inputs.perf && '1' || '0' }}
+      OP13_MEMCOMP: '1'
     steps:
       - uses: actions/checkout@v4
 
@@ -169,6 +170,49 @@ jobs:
         continue-on-error: true
         run: bash scripts/build_ksu_lkm.sh
 
+      # Package Open-Source Add-on (with official open-source cvchg & uvctl fetched at CI time) + AnyKernel3 zips
+      - name: Package Open-Source Add-on & AnyKernel3
+        id: ak3
+        continue-on-error: true
+        run: |
+          set -e
+          STAGE_ADDON=/tmp/k618_addon_ci
+          rm -rf "$STAGE_ADDON"
+          cp -a addon/k618_addon "$STAGE_ADDON"
+          mkdir -p "$STAGE_ADDON/cvchg/bin/ko" "$STAGE_ADDON/uvctl/bin"
+          # Fetch latest open-source cvchg release
+          CV_URL=$(curl -fsSL https://api.github.com/repos/aapplle/op13-cvchg/releases/latest | python3 -c "import sys,json; a=json.load(sys.stdin).get('assets',[]); print(next((x['browser_download_url'] for x in a if x['name'].endswith('.zip')), ''))")
+          if [ -n "$CV_URL" ]; then
+            curl -fsSL "$CV_URL" -o /tmp/cvchg.zip
+            rm -rf /tmp/cvchg_ext && unzip -qo /tmp/cvchg.zip -d /tmp/cvchg_ext
+            cp -f /tmp/cvchg_ext/bin/cvchg "$STAGE_ADDON/cvchg/bin/cvchg"
+            chmod 755 "$STAGE_ADDON/cvchg/bin/cvchg"
+            [ -f /tmp/cvchg_ext/cvchg.conf ] && cp -f /tmp/cvchg_ext/cvchg.conf "$STAGE_ADDON/cvchg/cvchg.conf"
+            cp -f /tmp/cvchg_ext/bin/ko/6.18-*.ko "$STAGE_ADDON/cvchg/bin/ko/" 2>/dev/null || true
+          fi
+          # Build native cvchg.ko against this exact kernel's out/gki (avoids module_layout CRC mismatch)
+          if git clone -q --depth 1 https://github.com/aapplle/op13-cvchg.git /tmp/op13-cvchg-src && [ -f /tmp/op13-cvchg-src/src/cvchg.c ]; then
+            . scripts/env.sh
+            mkdir -p /tmp/cvchg_ko_build
+            cp -f /tmp/op13-cvchg-src/src/cvchg.c /tmp/cvchg_ko_build/cvchg.c
+            printf 'obj-m := cvchg.o\n' > /tmp/cvchg_ko_build/Kbuild
+            "${KMAKE[@]}" M=/tmp/cvchg_ko_build modules && llvm-strip --strip-debug /tmp/cvchg_ko_build/cvchg.ko 2>/dev/null || true
+            [ -f /tmp/cvchg_ko_build/cvchg.ko ] && cp -f /tmp/cvchg_ko_build/cvchg.ko "$STAGE_ADDON/cvchg/bin/cvchg.ko"
+          fi
+          # Fetch latest open-source uvctl release
+          UV_URL=$(curl -fsSL https://api.github.com/repos/aapplle/op13-battery-unlock/releases/latest | python3 -c "import sys,json; a=json.load(sys.stdin).get('assets',[]); print(next((x['browser_download_url'] for x in a if x['name'].endswith('.zip')), ''))")
+          if [ -n "$UV_URL" ]; then
+            curl -fsSL "$UV_URL" -o /tmp/uvctl.zip
+            rm -rf /tmp/uvctl_ext && unzip -qo /tmp/uvctl.zip -d /tmp/uvctl_ext
+            cp -f /tmp/uvctl_ext/bin/uvctl "$STAGE_ADDON/uvctl/bin/uvctl" 2>/dev/null || true
+            chmod 755 "$STAGE_ADDON/uvctl/bin/uvctl" 2>/dev/null || true
+            cp -f /tmp/uvctl_ext/bin/*.ko "$STAGE_ADDON/uvctl/bin/" 2>/dev/null || true
+          fi
+          mkdir -p out
+          rm -f out/6.18-Kernel-Addon-OpenSource-KSU.zip
+          (cd "$STAGE_ADDON" && zip -qr "$PWD/out/6.18-Kernel-Addon-OpenSource-KSU.zip" .)
+          TUNING_ZIP="$PWD/out/6.18-Kernel-Addon-OpenSource-KSU.zip" bash scripts/build_ak3.sh || true
+
       - name: Collect
         if: always()
         run: |
@@ -196,6 +240,7 @@ jobs:
           cp out/soc-kconfig/.config dist/logs/soc.config 2>/dev/null || true
           cp out/boot/*.img dist/ 2>/dev/null || true
           cp out/ksu-lkm/android17-6.18_kernelsu.ko dist/ 2>/dev/null || true
+          cp out/AnyKernel3-*.zip out/6.18-Kernel-Addon-OpenSource-KSU.zip dist/ 2>/dev/null || true
           cp out/ksu-lkm/*.log dist/logs/ 2>/dev/null || true
           cp out/boot/*.txt out/boot/*.log out/boot/depmod.err dist/logs/ 2>/dev/null || true
           cp -r out/boot/stage/rd/lib/modules dist/layer-modules 2>/dev/null && rm -f dist/layer-modules/*.ko || true
