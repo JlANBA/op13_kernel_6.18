@@ -1,6 +1,7 @@
 #include <linux/tick.h>
 #include <kernel/time/tick-sched.h>
 #include <trace/hooks/sched.h>
+#include <linux/hrtimer.h>
 #include "../../kernel/sched/sched.h"
 #include "hmbird_II.h"
 
@@ -70,7 +71,9 @@ void shadow_tick_timer_init(void)
 
 	for_each_possible_cpu(cpu) {
 		for (i = 0; i < NUM_SHADOW_TICK_TIMER; i++) {
-			hrtimer_setup(shadow_tick_timer(cpu, i), &scheduler_tick_no_balance, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+			hrtimer_setup(shadow_tick_timer(cpu, i),
+				      scheduler_tick_no_balance,
+				      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 		}
 	}
 }
@@ -123,6 +126,8 @@ static volatile u64 in_output;
 static void scheduler_tick_handler(void *unused, struct rq *rq)
 {
 	start_shadow_tick_timer();
+
+	hmbird_tick_rescue_dl_servers(rq);
 
 	if (unlikely(hmbird_debug & HMBIRD_DEBUG_SYSTRACE)) {
 		if (__sync_val_compare_and_swap(&in_output, 0, 1)) {

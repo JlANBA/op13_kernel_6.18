@@ -181,6 +181,22 @@ apply_tuning() {
 	# MGLRU: enable page-table walk (0x0003) + 1000ms thrashing guard for foreground working sets
 	wr /sys/kernel/mm/lru_gen/enabled 3
 	wr /sys/kernel/mm/lru_gen/min_ttl_ms 1000
+	# mTHP 16kB: align anonymous allocations with SM8750 Oryon 16KB CONT_PTE hardware TLB coalescing
+	wr /sys/kernel/mm/transparent_hugepage/hugepages-16kB/enabled "always"
+	# UFS 4.0 block queue: disable per-I/O stats overhead & trim read-ahead to 128KB for lower random-read latency
+	for _q in /sys/block/sd*/queue; do
+		[ -d "$_q" ] || continue
+		wr "$_q/iostats" 0
+		wr "$_q/read_ahead_kb" 128
+	done
+	# Wi-Fi RX RPS: spread wlan0 softirqs across middle Oryon cores cpu2-5 (0x3c), keeping cpu0 & cpu6-7 clean
+	for _r in /sys/class/net/wlan0/queues/rx-*/rps_cpus; do
+		[ -w "$_r" ] && wr "$_r" "3c"
+	done
+	# TCP low-latency tuning (BBRv3): prevent cwnd collapse after idle, enable TFO, cap bufferbloat
+	wr /proc/sys/net/ipv4/tcp_slow_start_after_idle 0
+	wr /proc/sys/net/ipv4/tcp_fastopen 3
+	wr /proc/sys/net/ipv4/tcp_notsent_lowat 131072
 	# Trim kernel logging & tracing overhead to reduce standby/active power draw
 	wr /proc/sys/kernel/printk "3 4 1 3"
 	# Daily WALT governor sweet-spot tuning (eliminates 4ms DVFS sawtooth & first-frame scroll lag)
@@ -489,11 +505,14 @@ cmd_svooc_daemon() {
 			if [ -n "$bt_chk" ] && [ "$bt_chk" -ge 480 ]; then
 				apply_thermal_zones off
 				if [ "$th_tripped" -eq 0 ]; then
-					klog "safety: battery ${bt_chk} >= 48.0C, paused thermal relax"
+					# Re-enable horae while thermal relax is paused so /proc/shell-temp reports real shell temp instead of 0/invalid
+					[ "$THERMAL_DISABLE_HORAE" = "1" ] && setprop persist.sys.horae.enable 1 2>/dev/null || true
+					klog "safety: battery ${bt_chk} >= 48.0C, paused thermal relax (restored horae)"
 					th_tripped=1
 				fi
 			elif [ "$th_tripped" -eq 1 ] && [ -n "$bt_chk" ] && [ "$bt_chk" -le 450 ]; then
 				apply_thermal_zones on
+				[ "$THERMAL_DISABLE_HORAE" = "1" ] && setprop persist.sys.horae.enable 0 2>/dev/null || true
 				klog "safety: battery cooled to ${bt_chk} <= 45.0C, resumed thermal relax"
 				th_tripped=0
 			fi
@@ -794,7 +813,8 @@ cmd_thermal_apply() {
 		fi
 	else
 		apply_thermal_zones off
-		[ "$THERMAL_ENABLE" != "1" ] && setprop persist.sys.horae.enable 1 2>/dev/null || true
+		# Always restore horae when thermal relax is off or paused by safety threshold so shell_back reads real temp
+		setprop persist.sys.horae.enable 1 2>/dev/null || true
 		[ -d /proc/oplus-votable/GAUGE_UPDATE ] && wr /proc/oplus-votable/GAUGE_UPDATE/force_active 0
 	fi
 }

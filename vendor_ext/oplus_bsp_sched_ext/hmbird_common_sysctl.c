@@ -6,6 +6,7 @@
 #include <linux/sysctl.h>
 #include <linux/kmemleak.h>
 #include <linux/ktime.h>
+#include "hmbird_common.h"
 
 #define CREATE_TRACE_POINTS
 #include "trace_hmbird_common.h"
@@ -59,8 +60,40 @@ unlock:
 }
 
 static struct task_struct *oplus_hmbird_bpf_manager = NULL;
-struct task_struct *sched_ext_helper = NULL;
+struct task_struct *hb_scx_helper_tasks[HB_SCX_HELPER_MAX];
 #define OPLUS_HMBIRD_BPF_MANAGER_PRIO			10
+
+bool hb_is_scx_helper_task(struct task_struct *p)
+{
+	int i;
+
+	if (!p)
+		return false;
+
+	for (i = 0; i < HB_SCX_HELPER_MAX; i++) {
+		if (p == READ_ONCE(hb_scx_helper_tasks[i]))
+			return true;
+	}
+
+	return false;
+}
+
+int hb_scx_helper_slot_update(struct task_struct *p, u32 type)
+{
+	if (!p || type >= HB_SCX_HELPER_MAX)
+		return -EINVAL;
+
+	WRITE_ONCE(hb_scx_helper_tasks[type], p);
+	return 0;
+}
+
+void hb_scx_helper_slot_clear(u32 type)
+{
+	if (type >= HB_SCX_HELPER_MAX)
+		return;
+
+	WRITE_ONCE(hb_scx_helper_tasks[type], NULL);
+}
 static int hmbird_bpf_manager_register(const struct ctl_table *table, int write, void *buffer, size_t *lenp, loff_t *ppos)
 {
 	int ret = -EPERM;

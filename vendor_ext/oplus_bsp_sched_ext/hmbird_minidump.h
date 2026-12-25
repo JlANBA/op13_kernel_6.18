@@ -1,20 +1,22 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * This file only defines some basic data types and macros to ensure
- * consistency between BPF and ko.
+ * Ko-side minidump layout, ring-buffer update hooks, and module APIs.
+ *
  * Copyright (C) 2025 Oplus. All rights reserved.
  */
 #ifndef _HMBIRD_MINIDUMP_H_
 #define _HMBIRD_MINIDUMP_H_
+#include <linux/types.h>
 #include "hmbird_bpf_md_exceps.h"
 
-/* NOTING : Must align to 64bits. */
+/* NOTE: dump fields must align to 64 bits. */
 #define DESC_STR_LEN	(32)
-/* Supporti up to  three-dimensional arrays. */
+/* Supports up to three-dimensional arrays. */
 #define PARSE_DIMENS	(3)
 #define CHAR_UNIT_TYPE	('c')
 #define U64_UNIT_TYPE	('Q')
-#define MAX_SWITCHS	(5)
+#define MAX_SWITCHS	(12)
+#define MAX_GOV_SWITCHS	(16)
 
 enum hmbird_switch_reason_type {
 	HMBIRD_SWITCH_NORMAL,
@@ -71,10 +73,24 @@ struct hmbird_switch_t {
 };
 #define SWITCH_ITEMS	(sizeof(struct hmbird_switch_t) / sizeof(u64))
 
+struct gov_switch_t {
+	u64 at;
+	u64 state_mask;
+};
+#define GOV_SWITCH_ITEMS	(sizeof(struct gov_switch_t) / sizeof(u64))
+
 extern void sw_update(u64 is_success, u64 end_state, u64 switch_reason);
-extern void ko_exceps_update(int id, unsigned long jiffies);
-extern void bpf_exceps_update(int id, unsigned long jiffies);
+extern void gov_sw_update(u64 state_mask);
+extern void ko_exceps_update(int id, u64 jiffy);
+extern void bpf_exceps_update(int id, u64 jiffy);
 extern void bpf_snapshot_misc_update(int nr_dsq, int nr_aval_clus);
 extern void bpf_snapshot_dsq_update(u64 easy_dsq_id, u64 runnable_at, u64 dsq_timeout);
+
+void hmbird_minidump_init(void);
+void hmbird_minidump_exit(void);
+int hmbird_minidump_enabled(void);
+
+struct seq_file;
+int hmbird_bpf_excep_rec_show(struct seq_file *m);
 
 #endif /* _HMBIRD_MINIDUMP_H_ */

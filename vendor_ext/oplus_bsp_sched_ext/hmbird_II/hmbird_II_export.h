@@ -4,9 +4,10 @@
 
 #define SCX_RQ_BYPASS_HOOK		(1 << 18)
 
+#define scx_enabled()	static_branch_unlikely(&__scx_enabled)
 static inline bool hmbird_bypass_hooks(void)
 {
-	return cpu_rq(0)->scx.flags & SCX_RQ_BYPASS_HOOK;
+	return scx_enabled();
 }
 
 static inline unsigned int hmbird_flt_get_mode(void)

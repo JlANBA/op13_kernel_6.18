@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+/*
+ * Copyright (C) 2025 Oplus. All rights reserved.
+ */
 #ifndef _HMBIRD_COMMON_H_
 #define _HMBIRD_COMMON_H_
 
@@ -6,23 +9,28 @@
 #include <linux/cpumask.h>
 
 struct scx_entity {
-	unsigned long sched_prop;
-	cpumask_t cpus_mask_back;
-	bool need_back;
-	bool scx_user_ptr_flag;
-	int stage;
-	int pipeline;
+	/* for Hmbird II scene */
+	unsigned long			sched_prop;
+	unsigned long			scx_hmbird_user_affinity;
+	unsigned long			scx_mask_flag;
+	cpumask_t			cpus_mask_back;
+	/* for Camera scene */
+	int				stage;
+	int				pipeline;
 };
 
-struct topapp_boost_ctl {
-	u16 demand;
-	int cpu;
-	struct cpumask cpus;
+enum hb_scx_helper_type {
+	HB_SCX_HELPER_NONE = -1,
+	HB_SCX_HELPER_SCHED_EXT = 0,
+	HB_SCX_HELPER_ENABLE,
+	HB_SCX_HELPER_MAX,
 };
 
-extern struct task_struct *sched_ext_helper;
+extern struct task_struct *hb_scx_helper_tasks[HB_SCX_HELPER_MAX];
+
+bool hb_is_scx_helper_task(struct task_struct *p);
+int hb_scx_helper_slot_update(struct task_struct *p, u32 type);
+void hb_scx_helper_slot_clear(u32 type);
 extern struct scx_entity *get_oplus_ext_entity(struct task_struct *p);
-extern int hmbird_op16_compat_init(void);
-extern void hmbird_op16_compat_exit(void);
 
 #endif /* _HMBIRD_COMMON_H_ */

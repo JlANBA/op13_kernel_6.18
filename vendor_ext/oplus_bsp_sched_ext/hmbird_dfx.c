@@ -22,12 +22,15 @@
 #include <linux/seq_file.h>
 #include <linux/signal.h>
 #include <linux/slab.h>
+#include <linux/string.h>
 #include <linux/timer.h>
 #include <linux/types.h>
 #include <linux/timekeeping.h>
 #include <linux/uaccess.h>
 
 #include "hmbird_dfx.h"
+#include "hmbird_minidump.h"
+#include "hmbird_CameraScene/hmbird_CameraScene.h"
 
 #ifdef DEBUG_LOG_ENABLE
 #define hmbird_pr_debug(fmt, ...) \
@@ -328,7 +331,7 @@ int scene_stats_dump(struct scene_stats_snap *m_scene_stats_snap)
 	int i, j;
 
 	for (i = 0; i < SCENE_TYPES_COUNT; i++) {
-		for (j = 0; j < SCENE_STATUS_COUNT - 1; j++) {
+		for (j = 0; j < SCENE_STATUS_COUNT; j++) {
 			m_scene_stats_snap->per_scene_stat[i].status[j] =
 				atomic_read(&g_scene_stat.per_scene_stat[i].status[j]);
 		}
@@ -753,6 +756,30 @@ void notify_gpa_exit_hmbird(void)
 		irq_work_queue(&g_gpa_hb->notify_work);
 }
 
+pid_t hmbird_get_manager_pid(void)
+{
+	if (!g_manager_hb)
+		return 0;
+	return READ_ONCE(g_manager_hb->pid);
+}
+
+void manager_hb_snap_read(struct manager_hb_snap *snap)
+{
+	if (!snap)
+		return;
+
+	if (!g_manager_hb) {
+		snap->state = 0;
+		snap->last_feed_jiffies = 0;
+		snap->timeout_count = 0;
+		return;
+	}
+
+	snap->state = READ_ONCE(g_manager_hb->state);
+	snap->last_feed_jiffies = READ_ONCE(g_manager_hb->last_feed_jiffies);
+	snap->timeout_count = READ_ONCE(g_manager_hb->timeout_count);
+}
+
 void notify_manager_exit(void)
 {
 	bool need_queue = false;
@@ -885,7 +912,7 @@ static int manager_hb_stat_show(struct seq_file *m, void *v)
 		"feed_count: %lu\n"
 		"last_start_jiffies: %lu\n"
 		"last_feed_jiffies: %lu\n"
-		"last_timeout_jiffies: %lu\n",
+		"last_timeout_jiffies: %lu\n\n",
 		((state == HB_IDLE) ? "idle" : ((state == HB_RUNNING) ? "running" : "timeout")),
 		READ_ONCE(g_manager_hb->pid),
 		timeout_sec, timeout_msec,
@@ -985,6 +1012,81 @@ static const struct proc_ops gpa_pid_fops = {
 	.proc_write = gpa_pid_write,
 };
 
+/* params_backup storage and operations */
+#define PARAM_BACKUP_BUF_SIZE (2 * PAGE_SIZE)
+static char g_params_backup_buf[PARAM_BACKUP_BUF_SIZE] = {0};
+static DEFINE_MUTEX(params_backup_mutex);
+
+static ssize_t params_backup_read(struct file *file, char __user *ubuf, size_t count, loff_t *ppos)
+{
+	size_t len;
+
+	mutex_lock(&params_backup_mutex);
+	len = strnlen(g_params_backup_buf, sizeof(g_params_backup_buf));
+	if (*ppos >= len) {
+		hmbird_pr_debug("params_backup: read position %lld >= length %zu\n", *ppos, len);
+		mutex_unlock(&params_backup_mutex);
+		return 0;
+	}
+
+	if (count > len - *ppos)
+		count = len - *ppos;
+
+	if (copy_to_user(ubuf, g_params_backup_buf + *ppos, count)) {
+		mutex_unlock(&params_backup_mutex);
+		return -EFAULT;
+	}
+
+	*ppos += count;
+	mutex_unlock(&params_backup_mutex);
+
+	return count;
+}
+
+static ssize_t params_backup_write(struct file *file, const char __user *ubuf, size_t count, loff_t *ppos)
+{
+	mutex_lock(&params_backup_mutex);
+
+	/* Handle empty write (clear operation) */
+	if (count == 0) {
+		memset(g_params_backup_buf, 0, sizeof(g_params_backup_buf));
+		hmbird_pr_debug("params_backup: cleared buffer\n");
+		mutex_unlock(&params_backup_mutex);
+		return 0;
+	}
+
+	if (count >= sizeof(g_params_backup_buf)) {
+		hmbird_pr_warn("params_backup: input too long, max %zu bytes\n",
+			       sizeof(g_params_backup_buf) - 1);
+		mutex_unlock(&params_backup_mutex);
+		return -EINVAL;
+	}
+
+	if (copy_from_user(g_params_backup_buf, ubuf, count)) {
+		mutex_unlock(&params_backup_mutex);
+		return -EFAULT;
+	}
+
+	/* Ensure null termination */
+	g_params_backup_buf[count] = '\0';
+
+	/* Remove trailing newline if present */
+	if (count > 0 && (g_params_backup_buf[count - 1] == '\n' || g_params_backup_buf[count - 1] == '\r')) {
+		g_params_backup_buf[count - 1] = '\0';
+		count--;
+	}
+
+	hmbird_pr_debug("params_backup: wrote %zu bytes: %s\n", count, g_params_backup_buf);
+
+	mutex_unlock(&params_backup_mutex);
+	return count;
+}
+
+static const struct proc_ops params_backup_fops = {
+	.proc_read  = params_backup_read,
+	.proc_write = params_backup_write,
+};
+
 static int summary_show(struct seq_file *m, void *v)
 {
 	int ret = 0;
@@ -996,6 +1098,11 @@ static int summary_show(struct seq_file *m, void *v)
 
 	seq_printf(m, "[%s]\n", "scene_stat");
 	ret |= scene_stat_show(m, v);
+
+	seq_puts(m, "=========================================================================================\n");
+
+	seq_printf(m, "[%s]\n", "camera_sub_scene");
+	hmbird_camera_sub_scene_show(m);
 
 	seq_puts(m, "=========================================================================================\n");
 
@@ -1011,6 +1118,11 @@ static int summary_show(struct seq_file *m, void *v)
 
 	seq_printf(m, "[%s]\n", "manager_hb_stat");
 	ret |= manager_hb_stat_show(m, v);
+
+	seq_puts(m, "=========================================================================================\n");
+
+	seq_printf(m, "[%s]\n", "bpf_excep_rec");
+	ret |= hmbird_bpf_excep_rec_show(m);
 
 	return ret;
 }
@@ -1102,7 +1214,18 @@ static int create_stats_procs(void) {
 		goto err_gpa_pid;
 	}
 
+	p = proc_create(PARAMS_BACKUP_PROC, S_IRUGO | S_IWUGO,
+			d_oplus_hmbird, &params_backup_fops);
+	if (p == NULL) {
+		hmbird_pr_debug("failed to proc_create %s\n", PARAMS_BACKUP_PROC);
+		goto err_params_backup;
+	}
+
 	return 0;
+
+err_params_backup:
+	hmbird_pr_debug("doing remove_proc_entry %s\n", GPA_PID_PROC);
+	remove_proc_entry(GPA_PID_PROC, d_oplus_hmbird);
 
 err_gpa_pid:
 	hmbird_pr_debug("doing remove_proc_entry %s\n", MANAGER_PID_PROC);
@@ -1137,6 +1260,9 @@ err:
 
 static void remove_stats_procs(void)
 {
+	hmbird_pr_debug("doing remove_proc_entry %s\n", PARAMS_BACKUP_PROC);
+	remove_proc_entry(PARAMS_BACKUP_PROC, d_oplus_hmbird);
+
 	hmbird_pr_debug("doing remove_proc_entry %s\n", GPA_PID_PROC);
 	remove_proc_entry(GPA_PID_PROC, d_oplus_hmbird);
 

@@ -29,6 +29,7 @@
 #define MANAGER_HB_FEED_PROC "manager_hb_feed"
 #define MANAGER_PID_PROC "manager_pid"
 #define GPA_PID_PROC "gpa_pid"
+#define PARAMS_BACKUP_PROC "params_backup"
 #define NOTIFY_SIGNAL SIGUSR1
 
 enum SCENE_TYPES {
@@ -80,6 +81,15 @@ enum SOCKET_TYPE {
 
 void notify_gpa_exit_hmbird(void);
 void notify_manager_exit(void);
+pid_t hmbird_get_manager_pid(void);
+
+struct manager_hb_snap {
+	u64 state;
+	u64 last_feed_jiffies;
+	u64 timeout_count;
+};
+
+void manager_hb_snap_read(struct manager_hb_snap *snap);
 
 /* scene_stat structs & globals*/
 struct scene_stat {
@@ -110,5 +120,8 @@ struct manager_info {
 
 int hmbird_dfx_init(void);
 void hmbird_dfx_exit(void);
+
+int scene_stats_dump(struct scene_stats_snap *snap);
+int manager_info_dump(char *buf, int buf_len);
 
 #endif /* _HMBIRD_DFX_H_ */

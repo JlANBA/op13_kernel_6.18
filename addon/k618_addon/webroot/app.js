@@ -545,7 +545,7 @@
       document.getElementById('ov-vbus').textContent = `${b.vbus_mv} mV`;
       document.getElementById('ov-btemp').textContent = `${(b.batt_temp_deci / 10).toFixed(1)}°C`;
       document.getElementById('ov-btb').textContent = b.btb_temp_deci > 0 ? `${(b.btb_temp_deci / 10).toFixed(1)}°C` : '--';
-      document.getElementById('ov-stemp').textContent = `${(b.shell_temp_deci / 10).toFixed(1)}°C`;
+      document.getElementById('ov-stemp').textContent = (b.shell_temp_deci > 0 && b.shell_temp_deci < 1000) ? `${(b.shell_temp_deci / 10).toFixed(1)}°C` : '--';
 
       document.getElementById('ov-soh-pill').textContent = b.soh > 0 ? `${lang === 'zh' ? '寿命 ' : 'SOH '}${b.soh}%` : '--';
       document.getElementById('ov-qmax').textContent = b.qmax > 0 ? `${b.qmax} mAh` : '--';

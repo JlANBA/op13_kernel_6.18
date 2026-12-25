@@ -7,9 +7,12 @@
 #include <linux/slab.h>
 #include <linux/err.h>
 #include <linux/mmu_context.h>
+#include <linux/jiffies.h>
 #include "../kernel/sched/sched.h"
 #include <linux/kprobes.h>
 #include "hmbird_CameraScene/hmbird_CameraScene.h"
+#include "hmbird_CameraScene/hmbird_CameraBoost.h"
+#include "hmbird_CameraScene/wake_boost.h"
 #include "hmbird_II/hmbird_II_export.h"
 #include "hmbird_II/hmbird_II.h"
 #include "hmbird_II/hmbird_II_freqgov.h"
@@ -18,17 +21,15 @@
 #include "hmbird_dfx.h"
 #include "hmbird_minidump.h"
 
+
 extern bool test_task_ux(struct task_struct *task);
 extern unsigned int hmbird_bpf_log_level;
-#ifdef CONFIG_OPLUS_SYSTEM_KERNEL_MTK
-extern int (*addr_get_vip_task_prio)(struct task_struct *p);
-#endif
-extern struct scx_sched __rcu *scx_root;
-extern struct scx_dispatch_q *find_user_dsq(struct scx_sched *sch, u64 dsq_id);
+struct scx_dispatch_q *(*addr_find_user_dsq)(u64 dsq_id);
+LOOKUP_KERNEL_SYMBOL(find_user_dsq);
 
 static int hmbird_II_lookup_symbols(void)
 {
-	return 0;
+	return lookup_find_user_dsq();
 }
 
 __bpf_kfunc_start_defs();
@@ -36,11 +37,6 @@ __bpf_kfunc_start_defs();
 __bpf_kfunc unsigned int hb_bpf_hmbird_bpf_log_level(void)
 {
 	return hmbird_bpf_log_level;
-}
-
-static bool locking_protect_enable(void)
-{
-	return (g_opt_enable & LK_PROTECT_ENABLE);
 }
 
 __bpf_kfunc bool hb_bpf_task_inlock(struct task_struct *p)
@@ -51,14 +47,6 @@ __bpf_kfunc bool hb_bpf_task_inlock(struct task_struct *p)
 		return 0;
 
 	return ots && ots->locking_start_time > 0;
-}
-
-__bpf_kfunc void hb_bpf_locking_state_systrace_c(unsigned int cpu, struct task_struct *p)
-{
-	if (!locking_protect_enable())
-		return;
-
-	return locking_state_systrace_c(cpu, p);
 }
 
 __bpf_kfunc u32 hb_bpf_get_tl_from_perf(unsigned int cpu, u32 perf)
@@ -72,7 +60,7 @@ __bpf_kfunc bool hb_bpf_is_ux(struct task_struct *p)
 	if (unlikely(!global_sched_assist_enabled))
 		return false;
 
-	if (p->prio < MAX_RT_PRIO || p->prio >= MAX_PRIO)
+	if (!test_task_is_fair(p))
 		return false;
 
 	return oplus_get_ux_state(p) & SCHED_ASSIST_UX_MASK;
@@ -85,11 +73,23 @@ __bpf_kfunc int hb_bpf_get_ux_state(struct task_struct *p)
 
 __bpf_kfunc bool hb_bpf_is_vip_mvp(struct task_struct *p)
 {
-#ifdef CONFIG_OPLUS_SYSTEM_KERNEL_MTK
-	if (addr_get_vip_task_prio && addr_get_vip_task_prio(p) != -1)
-		return true;
-#endif
 	return false;
+}
+
+/* Called in sched_switch_hanlder, protected by rq lock.*/
+static DEFINE_PER_CPU(bool, executed);
+bool sched_hook_executed(int cpu)
+{
+	if (this_cpu_read(executed)) {
+		this_cpu_write(executed, false);
+		return true;
+	}
+	return false;
+}
+
+__bpf_kfunc void hb_bpf_sched_hook_excuting(int cpu)
+{
+	this_cpu_write(executed, true);
 }
 
 __bpf_kfunc int hb_bpf_tracing_mark_write(const char *buf)
@@ -101,6 +101,11 @@ __bpf_kfunc int hb_bpf_tracing_mark_write(const char *buf)
 __bpf_kfunc unsigned int hb_bpf_cfg_hmbird_debug(void)
 {
 	return hmbird_debug;
+}
+
+__bpf_kfunc unsigned long hb_bpf_cfg_camera_sub_scene(void)
+{
+	return camera_sub_scene_bit;
 }
 
 static inline bool ops_cpu_valid(int cpu)
@@ -117,29 +122,16 @@ __bpf_kfunc void hb_bpf_cpuperf_set(int cpu, u32 perf, unsigned int flags)
 	}
 
 	rq = cpu_rq(cpu);
-	WRITE_ONCE(rq->scx.cpuperf_target, perf);
+	rq->scx.cpuperf_target = perf;
 
 	rcu_read_lock_sched_notrace();
-	cpufreq_update_util(rq, flags | HMBIRD_CPUFREQ_MAGIC_BIT);
+	cpufreq_update_util(rq, flags);
 	rcu_read_unlock_sched_notrace();
 }
 
-__bpf_kfunc int hb_bpf_task_sched_class(struct task_struct *p)
+__bpf_kfunc int hb_bpf_task_prio_type(struct task_struct *p)
 {
-	if (addr_ext_sched_class && p->sched_class == addr_ext_sched_class)
-		return TASK_EXT_CLASS;
-	else if (addr_stop_sched_class && p->sched_class == addr_stop_sched_class)
-		return TASK_STOP_CLASS;
-	else if (addr_dl_sched_class && p->sched_class == addr_dl_sched_class)
-		return TASK_DL_CLASS;
-	else if (addr_rt_sched_class && p->sched_class == addr_rt_sched_class)
-		return TASK_RT_CLASS;
-	else if (addr_fair_sched_class && p->sched_class == addr_fair_sched_class)
-		return TASK_FAIR_CLASS;
-	else if (is_idle_task(p))
-		return TASK_IDLE_CLASS;
-	else
-		return TASK_UNKNOWN_CLASS;
+	return task_prio_type(p);
 }
 
 __bpf_kfunc int hb_bpf_scx_enabled(void)
@@ -147,22 +139,31 @@ __bpf_kfunc int hb_bpf_scx_enabled(void)
 	return atomic_read(&__hb_ops_enabled);
 }
 
-__bpf_kfunc struct scx_dispatch_q *hb_bpf_find_user_dsq(u64 dsq_id)
+__bpf_kfunc void hb_bpf_lpm_disallow_touch(int cpu)
 {
-	struct scx_sched *sch = rcu_dereference_raw(scx_root);
+	if (!ops_cpu_valid(cpu))
+		return;
 
-	if (unlikely(!sch))
-		return NULL;
-	return find_user_dsq(sch, dsq_id);
+	per_cpu(hb_lpm_disallow_jiffies, cpu) = get_jiffies_64();
+}
+
+extern struct scx_sched __rcu *scx_root;
+extern struct scx_dispatch_q *find_user_dsq(struct scx_sched *sch, u64 dsq_id);
+__bpf_kfunc __nocfi struct scx_dispatch_q *hb_bpf_find_user_dsq(u64 dsq_id)
+{
+	struct scx_sched *sch;
+	struct scx_dispatch_q *dsq;
+	rcu_read_lock();
+	sch = rcu_dereference(scx_root);
+	dsq = sch ? find_user_dsq(sch, dsq_id) : NULL;
+	rcu_read_unlock();
+	return dsq;
 }
 
 __bpf_kfunc struct task_struct *hb_bpf_dsq_next_task(struct scx_dispatch_q *dsq, struct task_struct *cur)
 {
 	struct scx_dsq_list_node *dsq_lnode;
 	struct list_head *list_node;
-
-	if (unlikely(!dsq))
-		return NULL;
 
 	lockdep_assert_held(&dsq->lock);
 
@@ -216,10 +217,17 @@ __bpf_kfunc void hb_bpf_set_prefer_idle(struct task_struct *p)
 
 __bpf_kfunc u64 hb_bpf_task_sched_prop(struct task_struct *p)
 {
-	struct scx_entity *scx = get_oplus_ext_entity(p);
-	if (unlikely(!scx))
-		return 0;
-	return scx->sched_prop;
+	return hmbird_get_sched_prop(p);
+}
+
+__bpf_kfunc void hb_bpf_sched_prop_update_masked(struct task_struct *p, u64 mask, u64 value)
+{
+	hmbird_sched_prop_update_masked(p, mask, value);
+}
+
+__bpf_kfunc u8 hb_bpf_consume_wake_boost(struct task_struct *p)
+{
+	return wake_boost_consume(p);
 }
 
 __bpf_kfunc int hb_bpf_sched_setscheduler(struct task_struct *p, int policy, int sched_priority)
@@ -235,7 +243,12 @@ __bpf_kfunc int hb_bpf_set_cpus_allowed_ptr(struct task_struct *p, const struct 
 
 __bpf_kfunc void hb_bpf_register_sched_ext_helper(struct task_struct *p)
 {
-	sched_ext_helper = p;
+	hb_scx_helper_slot_update(p, HB_SCX_HELPER_SCHED_EXT);
+}
+
+__bpf_kfunc int hb_bpf_register_sched_ext_helper_ex(struct task_struct *p, u32 type)
+{
+	return hb_scx_helper_slot_update(p, type);
 }
 
 __bpf_kfunc void hb_bpf_cfg_cpus_get(cpumask_t *cpus_exclusive, cpumask_t *cpus_reserved)
@@ -246,6 +259,26 @@ __bpf_kfunc void hb_bpf_cfg_cpus_get(cpumask_t *cpus_exclusive, cpumask_t *cpus_
 __bpf_kfunc int hb_bpf_cfg_frame_per_sec_get(void)
 {
 	return cfg_frame_per_sec_get();
+}
+
+__bpf_kfunc unsigned int hb_bpf_cfg_busy_pct_get(void)
+{
+	return cfg_busy_pct_get();
+}
+
+__bpf_kfunc unsigned int hb_bpf_cfg_uclamp_ctrl_get(void)
+{
+	return cfg_uclamp_ctrl_get();
+}
+
+__bpf_kfunc unsigned int hb_bpf_cfg_hmbird_feat_get(void)
+{
+	return cfg_hmbird_feat_get();
+}
+
+__bpf_kfunc unsigned int hb_bpf_get_hmbird_feature_param(unsigned int param_idx)
+{
+	return get_hmbird_feature_param(param_idx);
 }
 
 __bpf_kfunc unsigned long hb_bpf_cfg_coefficient_get(int cluster_id)
@@ -283,14 +316,24 @@ __bpf_kfunc void hb_bpf_resched_curr(struct rq *rq)
 	resched_curr(rq);
 }
 
+__bpf_kfunc void hb_bpf_kick_cpu_if_idle(int cpu)
+{
+	hmbird_II_kick_cpu_if_idle(cpu);
+}
+
+__bpf_kfunc void hb_bpf_get_topapp_boost_tbl(int *enable, struct topapp_boost_ctl *tbc)
+{
+	hmbird_get_topapp_boost_tbl(enable, tbc);
+}
+
 __bpf_kfunc void hb_bpf_hmbird_II_init_deinit(bool init)
 {
 	if (init) {
-		cpu_rq(0)->scx.flags |= SCX_RQ_BYPASS_HOOK;
+		hmbird_tag_imgsys_cmdq_worker(true);
 		hmbird_enable = HMBIRD_II_SCENE;
 	} else {
+		hmbird_tag_imgsys_cmdq_worker(false);
 		hmbird_enable = 0;
-		cpu_rq(0)->scx.flags &= ~SCX_RQ_BYPASS_HOOK;
 	}
 }
 
@@ -318,6 +361,11 @@ __bpf_kfunc unsigned long hb_bpf_check_pipeline_delayed(void)
 	return max_delayed;
 }
 
+__bpf_kfunc void hb_bpf_boost_soft_min_freq(int order)
+{
+	boost_soft_min_freq(order);
+}
+
 __bpf_kfunc void hb_bpf_notify_gpa_exit_hmbird(void)
 {
 	notify_gpa_exit_hmbird();
@@ -330,22 +378,40 @@ __bpf_kfunc void hb_bpf_notify_manager_exit(void)
 
 __bpf_kfunc int hb_bpf_exceps_update(int id)
 {
-	bpf_exceps_update(id, jiffies);
+	if (!hmbird_minidump_enabled())
+		return 0;
+
+	bpf_exceps_update(id, get_jiffies_64());
 	return 0;
 }
 
 __bpf_kfunc int hb_bpf_snap_misc_update(int nr_dsq, int nr_aval_clus)
 {
+	if (!hmbird_minidump_enabled())
+		return 0;
+
 	bpf_snapshot_misc_update(nr_dsq, nr_aval_clus);
 	return 0;
 }
 
 __bpf_kfunc int hb_bpf_snap_dsq_update(u64 easy_dsq_id, u64 runnable_at, u64 dsq_timeout)
 {
+	if (!hmbird_minidump_enabled())
+		return 0;
+
 	bpf_snapshot_dsq_update(easy_dsq_id, runnable_at, dsq_timeout);
 	return 0;
 }
 
+__bpf_kfunc unsigned int hb_bpf_get_allow_mask(struct task_struct *task, struct cpumask *mask, bool check_sub_sence)
+{
+	return hmbird_get_allow_mask(task, mask, check_sub_sence);
+}
+
+__bpf_kfunc void hb_bpf_disallow_run_rq(struct task_struct *task)
+{
+	hmbird_disallow_run_rq(task);
+}
 
 __bpf_kfunc_end_defs();
 
@@ -354,19 +420,23 @@ BTF_KFUNCS_START(hmbird_kfunc_ids_any)
 /* hmbird common kfunc interface */
 BTF_ID_FLAGS(func, hb_bpf_hmbird_bpf_log_level);
 BTF_ID_FLAGS(func, hb_bpf_task_inlock);
-BTF_ID_FLAGS(func, hb_bpf_locking_state_systrace_c);
 BTF_ID_FLAGS(func, hb_bpf_get_tl_from_perf);
 BTF_ID_FLAGS(func, hb_bpf_is_ux);
 BTF_ID_FLAGS(func, hb_bpf_get_ux_state);
 BTF_ID_FLAGS(func, hb_bpf_is_vip_mvp);
+BTF_ID_FLAGS(func, hb_bpf_sched_hook_excuting);
 BTF_ID_FLAGS(func, hb_bpf_tracing_mark_write);
 BTF_ID_FLAGS(func, hb_bpf_cfg_hmbird_debug);
+BTF_ID_FLAGS(func, hb_bpf_cfg_camera_sub_scene);
 BTF_ID_FLAGS(func, hb_bpf_exceps_update);
 BTF_ID_FLAGS(func, hb_bpf_snap_misc_update);
 BTF_ID_FLAGS(func, hb_bpf_snap_dsq_update);
 BTF_ID_FLAGS(func, hb_bpf_cpuperf_set);
-BTF_ID_FLAGS(func, hb_bpf_task_sched_class);
+BTF_ID_FLAGS(func, hb_bpf_task_prio_type);
 BTF_ID_FLAGS(func, hb_bpf_scx_enabled);
+BTF_ID_FLAGS(func, hb_bpf_lpm_disallow_touch);
+BTF_ID_FLAGS(func, hb_bpf_get_allow_mask);
+BTF_ID_FLAGS(func, hb_bpf_disallow_run_rq);
 
 /* hmbird II bpf kfunc interface */
 BTF_ID_FLAGS(func, hb_bpf_find_user_dsq);
@@ -374,11 +444,18 @@ BTF_ID_FLAGS(func, hb_bpf_dsq_next_task);
 BTF_ID_FLAGS(func, hb_bpf_dsq_first_task);
 BTF_ID_FLAGS(func, hb_bpf_topology_cluster_id);
 BTF_ID_FLAGS(func, hb_bpf_task_sched_prop);
+BTF_ID_FLAGS(func, hb_bpf_sched_prop_update_masked);
+BTF_ID_FLAGS(func, hb_bpf_consume_wake_boost);
 BTF_ID_FLAGS(func, hb_bpf_sched_setscheduler);
 BTF_ID_FLAGS(func, hb_bpf_set_cpus_allowed_ptr);
 BTF_ID_FLAGS(func, hb_bpf_register_sched_ext_helper);
+BTF_ID_FLAGS(func, hb_bpf_register_sched_ext_helper_ex);
 BTF_ID_FLAGS(func, hb_bpf_cfg_cpus_get);
 BTF_ID_FLAGS(func, hb_bpf_cfg_frame_per_sec_get);
+BTF_ID_FLAGS(func, hb_bpf_cfg_busy_pct_get);
+BTF_ID_FLAGS(func, hb_bpf_cfg_uclamp_ctrl_get);
+BTF_ID_FLAGS(func, hb_bpf_cfg_hmbird_feat_get);
+BTF_ID_FLAGS(func, hb_bpf_get_hmbird_feature_param);
 BTF_ID_FLAGS(func, hb_bpf_cfg_coefficient_get);
 BTF_ID_FLAGS(func, hb_bpf_cfg_perf_high_ratio_get);
 BTF_ID_FLAGS(func, hb_bpf_cfg_freq_policy_get);
@@ -388,33 +465,18 @@ BTF_ID_FLAGS(func, hb_bpf_set_prefer_idle);
 BTF_ID_FLAGS(func, hb_bpf_raw_spin_lock_irqsave);
 BTF_ID_FLAGS(func, hb_bpf_raw_spin_unlock_irqrestore);
 BTF_ID_FLAGS(func, hb_bpf_resched_curr);
+BTF_ID_FLAGS(func, hb_bpf_kick_cpu_if_idle);
+BTF_ID_FLAGS(func, hb_bpf_get_topapp_boost_tbl);
 BTF_ID_FLAGS(func, hb_bpf_hmbird_II_init_deinit);
 BTF_ID_FLAGS(func, hb_bpf_multimedia_init_deinit);
 
 /* CameraScene bpf kfunc interface */
 BTF_ID_FLAGS(func, hb_bpf_check_pipeline_delayed);
+BTF_ID_FLAGS(func, hb_bpf_boost_soft_min_freq);
 
 /* DFX bpf kfunc interface */
 BTF_ID_FLAGS(func, hb_bpf_notify_gpa_exit_hmbird);
 BTF_ID_FLAGS(func, hb_bpf_notify_manager_exit);
-
-/* ColorOS 17 / OP16 HMBird II compat kfunc interface (merged into single module set) */
-BTF_ID_FLAGS(func, hb_bpf_boost_soft_min_freq);
-BTF_ID_FLAGS(func, hb_bpf_cfg_busy_pct_get);
-BTF_ID_FLAGS(func, hb_bpf_cfg_camera_sub_scene);
-BTF_ID_FLAGS(func, hb_bpf_cfg_hmbird_feat_get);
-BTF_ID_FLAGS(func, hb_bpf_cfg_uclamp_ctrl_get);
-BTF_ID_FLAGS(func, hb_bpf_consume_wake_boost);
-BTF_ID_FLAGS(func, hb_bpf_disallow_run_rq);
-BTF_ID_FLAGS(func, hb_bpf_get_allow_mask);
-BTF_ID_FLAGS(func, hb_bpf_get_hmbird_feature_param);
-BTF_ID_FLAGS(func, hb_bpf_get_topapp_boost_tbl);
-BTF_ID_FLAGS(func, hb_bpf_kick_cpu_if_idle);
-BTF_ID_FLAGS(func, hb_bpf_lpm_disallow_touch);
-BTF_ID_FLAGS(func, hb_bpf_register_sched_ext_helper_ex);
-BTF_ID_FLAGS(func, hb_bpf_sched_hook_excuting);
-BTF_ID_FLAGS(func, hb_bpf_sched_prop_update_masked);
-BTF_ID_FLAGS(func, hb_bpf_task_prio_type);
 
 BTF_KFUNCS_END(hmbird_kfunc_ids_any)
 

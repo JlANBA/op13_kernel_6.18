@@ -139,7 +139,7 @@ if [ -d "$ROOT/vendor_ext/oplus_bsp_sched_ext" ]; then
 	ln -sfn "$C/kernel" "$W/kernel"
 	python3 -I "$ROOT/scripts/vendor_fix618.py" "$HB"
 	sed -i '/^ccflags-y/,$d' "$HB/Kbuild"
-	echo "ccflags-y += -I\$(src) -I\$(src)/hmbird_II -I\$(src)/hmbird_CameraScene -I$CPU -I$CPU/sched/sched_assist -I$CPU/sched/frame_boost -I$W/walt -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 -DCONFIG_SCHED_WALT=1 $COPTS" >> "$HB/Kbuild"
+	echo "ccflags-y += -I\$(src) -I\$(src)/hmbird_II -I\$(src)/hmbird_CameraScene -I$CPU -I$CPU/sched/sched_assist -I$CPU/sched/frame_boost -I$W/walt -I$ROOT/src/soc/drivers/cpuidle/governors -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 -DCONFIG_SCHED_WALT=1 -mno-outline-atomics -Wno-error=missing-prototypes $COPTS" >> "$HB/Kbuild"
 	if kmake "$HB" "$LOG/oplus_bsp_sched_ext.log" "$SYMS $W/walt/Module.symvers" && [ -f "$HB/oplus_bsp_sched_ext.ko" ]; then
 		rm -f "$ROOT/out/vendormods/oplus_bsp_sched_ext.ko"
 		sed -i '/^oplus_bsp_sched_ext$/d' "$ROOT/out/vendormods.list" 2> /dev/null || true
@@ -149,6 +149,23 @@ if [ -d "$ROOT/vendor_ext/oplus_bsp_sched_ext" ]; then
 	else
 		echo "build_walt: oplus_bsp_sched_ext: FAILED (HMBird II)"
 		grep -E ': (fatal )?error: |^ERROR: modpost|WARNING: modpost: .*undefined' "$LOG/oplus_bsp_sched_ext.log" | sed -E "s|$W/||" | sort -u | head -40 || true
+		rc=1
+	fi
+fi
+# oplus_sys_hans: ColorOS 17 native 6.18 HANS freezer (vendor_ext/oplus_sys_hans)
+if [ -d "$ROOT/vendor_ext/oplus_sys_hans" ]; then
+	HN=$W/oplus_sys_hans
+	rm -rf "$HN" && cp -r "$ROOT/vendor_ext/oplus_sys_hans" "$HN"
+	python3 -I "$ROOT/scripts/vendor_fix618.py" "$HN"
+	if kmake "$HN" "$LOG/oplus_sys_hans.log" "$SYMS" && [ -f "$HN/oplus_sys_hans.ko" ]; then
+		rm -f "$ROOT/out/vendormods/oplus_sys_hans.ko"
+		sed -i '/^oplus_sys_hans$/d' "$ROOT/out/vendormods.list" 2> /dev/null || true
+		cp "$HN/oplus_sys_hans.ko" "$OUTM/"
+		echo oplus_sys_hans >> "$ROOT/out/waltmods.list"
+		echo "build_walt: oplus_sys_hans: built (ColorOS 17 native 6.18)"
+	else
+		echo "build_walt: oplus_sys_hans: FAILED"
+		grep -E ': (fatal )?error: |^ERROR: modpost|WARNING: modpost: .*undefined' "$LOG/oplus_sys_hans.log" | sed -E "s|$W/||" | sort -u | head -30 || true
 		rc=1
 	fi
 fi

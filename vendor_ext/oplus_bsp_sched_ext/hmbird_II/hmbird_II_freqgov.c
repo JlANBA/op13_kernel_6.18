@@ -18,47 +18,10 @@
 #define DEFAULT_TARGET_LOAD 90
 #define DEFAULT_MUL_TARGET_LOAD "2;70:90:10"
 
-#define MAX_MTL_STAGES		(1 << 5)
-#define MAX_PERF_VAL		1024
 #define MAX_CLUSTERS 4
 static int gov_flag[MAX_CLUSTERS] = {0};
 extern int nr_cluster;
 extern struct hmbird_sched_cluster hmbird_cluster[MAX_NR_CLUSTER];
-struct hmbird_gov_tunables {
-	struct gov_attr_set     attr_set;
-	unsigned int            target_loads;
-	int                     soft_freq_max;
-	int                     soft_freq_min;
-	bool                    apply_freq_immediately;
-	struct {
-		int enable;
-		int cnt;
-		struct {
-			unsigned int stage;
-			unsigned int tl;
-		} tls[MAX_MTL_STAGES];
-		u16 tls_tab[MAX_PERF_VAL + 1];
-	} mul_tl;
-};
-
-struct hmbird_gov_policy {
-	struct cpufreq_policy	*policy;
-
-	struct hmbird_gov_tunables	*tunables;
-	struct list_head	tunables_hook;
-
-	raw_spinlock_t		update_lock;	/* For shared policies */
-	unsigned int		next_freq;
-	unsigned int		next_raw_freq;
-	/* The next fields are only needed if fast switch cannot be used: */
-	struct kthread_work	work;
-	struct mutex		work_lock;
-	struct kthread_worker	worker;
-	struct task_struct	*thread;
-	bool			work_in_progress;
-	unsigned int	target_load;
-	bool		backup_efficiencies_available;
-};
 
 struct hmbird_gov_cpu {
 	struct update_util_data	update_util;
@@ -136,14 +99,36 @@ static inline void hmbird_top_task_boost_systrace_c(int cpu, unsigned int next_f
 			cpu, next_f);
 }
 
+static bool hmbird_gov_cluster_valid(int cluster_id)
+{
+	return cluster_id >= 0 && cluster_id < MAX_CLUSTERS;
+}
+
 unsigned int get_tl_from_perf(unsigned int cpu, u32 perf)
 {
-	struct hmbird_gov_cpu *hg_cpu = &per_cpu(hmbird_gov_cpu, cpu);
-	struct hmbird_gov_policy *hg_policy = hg_cpu->hg_policy;
-	if (!hg_policy)
-		return 0;
+	struct hmbird_gov_cpu *hg_cpu;
+	struct hmbird_gov_policy *hg_policy;
+	unsigned int cluster_id, tl = 0;
 
-	return mtl_target_load(hg_policy, perf);
+	cluster_id = topology_cluster_id(cpu);
+	if (!hmbird_gov_cluster_valid(cluster_id))
+		goto out;
+
+	rcu_read_lock();
+	if (!READ_ONCE(gov_flag[cluster_id]))
+		goto out_unlock;
+
+	hg_cpu = &per_cpu(hmbird_gov_cpu, cpu);
+	hg_policy = hg_cpu->hg_policy;
+	if (!hg_policy)
+		goto out_unlock;
+
+	tl = mtl_target_load(hg_policy, perf);
+
+out_unlock:
+	rcu_read_unlock();
+out:
+	return tl;
 }
 
 static unsigned int get_next_freq(struct hmbird_gov_policy *hg_policy, u32 perf)
@@ -162,11 +147,11 @@ static unsigned int get_next_freq(struct hmbird_gov_policy *hg_policy, u32 perf)
 	return next_f;
 }
 
-static void update_softlimit_systrace_c(struct hmbird_gov_policy *hg_policy)
+void update_softlimit_systrace_c(struct hmbird_gov_policy *hg_policy)
 {
-	static long cached_val[MAX_NR_CLUSTER] = {0};
+	static u64 cached_val[MAX_NR_CLUSTER] = {0};
 	int cpu, cluster_id, last_cluster_id = -1;
-	long val;
+	u64 val;
 	/* tick. */
 	if (!hg_policy) {
 		for_each_possible_cpu(cpu) {
@@ -177,18 +162,28 @@ static void update_softlimit_systrace_c(struct hmbird_gov_policy *hg_policy)
 				continue;
 			last_cluster_id = cluster_id;
 			val = cached_val[cluster_id];
-			hmbird_II_output_systrace("C|9999|clus[%d]_soft_limit|%ld\n", cluster_id, val);
+			hmbird_II_output_systrace("C|9999|clus[%d]_soft_limit|%llu\n", cluster_id, val);
 		}
 	} else {
 		struct cpufreq_policy *policy = hg_policy->policy;
-		int max_unit_k = hg_policy->tunables->soft_freq_max / 1000;
-		int min_unit_k = hg_policy->tunables->soft_freq_min / 1000;
+		u64 max_unit_k = hg_policy->tunables->soft_freq_max / 10000;
+		u64 min_unit_k = hg_policy->tunables->soft_freq_min / 10000;
+		u64 max_unit_ua = hg_policy->tunables->soft_freq_max_ua / 10000;
+		u64 min_unit_ua = hg_policy->tunables->soft_freq_min_ua / 10000;
+		u64 max_unit_kern = hg_policy->tunables->soft_freq_max_kern / 10000;
+		u64 min_unit_kern = hg_policy->tunables->soft_freq_min_kern / 10000;
 		cluster_id = topology_cluster_id(policy->cpu);
-		val = max_unit_k * 10000 + min_unit_k;
+		val =
+			max_unit_kern * 1000000000000000ULL +
+			min_unit_kern * 1000000000000ULL +
+			max_unit_ua * 1000000000ULL +
+			min_unit_ua * 1000000ULL +
+			max_unit_k * 1000ULL +
+			min_unit_k;
 		if (cluster_id >=  MAX_NR_CLUSTER || cluster_id < 0)
 			return;
 		cached_val[cluster_id] = val;
-		hmbird_II_output_systrace("C|9999|clus[%d]_soft_limit|%ld\n", cluster_id, val);
+		hmbird_II_output_systrace("C|9999|clus[%d]_soft_limit|%llu\n", cluster_id, val);
 	}
 }
 
@@ -203,8 +198,18 @@ void update_softlimit_systrace_c_wrapper(void)
 static unsigned int soft_freq_clamp(struct hmbird_gov_policy *hg_policy, unsigned int target_freq)
 {
 	struct cpufreq_policy *policy = hg_policy->policy;
-	int soft_freq_max = hg_policy->tunables->soft_freq_max;
-	int soft_freq_min = hg_policy->tunables->soft_freq_min;
+	int soft_freq_max =
+		hg_policy->tunables->soft_freq_max_kern > -1 ?
+		hg_policy->tunables->soft_freq_max_kern :
+		(hg_policy->tunables->soft_freq_max_ua > -1 ?
+			hg_policy->tunables->soft_freq_max_ua :
+			hg_policy->tunables->soft_freq_max);
+	int soft_freq_min =
+		hg_policy->tunables->soft_freq_min_kern > -1 ?
+		hg_policy->tunables->soft_freq_min_kern :
+		(hg_policy->tunables->soft_freq_min_ua > -1 ?
+			hg_policy->tunables->soft_freq_min_ua :
+			hg_policy->tunables->soft_freq_min);
 
 	if (soft_freq_min >= 0 && soft_freq_min > target_freq) {
 		target_freq = soft_freq_min;
@@ -490,6 +495,66 @@ static ssize_t soft_freq_cur_store(struct gov_attr_set *attr_set, const char *bu
 	return count;
 }
 
+static ssize_t soft_freq_max_ua_show(struct gov_attr_set *attr_set, char *buf)
+{
+	struct hmbird_gov_tunables *tunables = to_hmbird_gov_tunables(attr_set);
+
+	/* negative means unset, show it as is so that read-modify-restore works */
+	return sprintf(buf, "%d\n", tunables->soft_freq_max_ua);
+}
+
+static ssize_t soft_freq_max_ua_store(struct gov_attr_set *attr_set, const char *buf, size_t count)
+{
+	struct hmbird_gov_tunables *tunables = to_hmbird_gov_tunables(attr_set);
+	struct hmbird_gov_policy *hg_policy = list_first_entry(&attr_set->policy_list, struct hmbird_gov_policy, tunables_hook);
+	int new_soft_freq_max_ua = -1;
+
+	if (kstrtoint(buf, 10, &new_soft_freq_max_ua))
+		return -EINVAL;
+
+	if (tunables->soft_freq_max_ua == new_soft_freq_max_ua) {
+		return count;
+	}
+
+	tunables->soft_freq_max_ua = new_soft_freq_max_ua;
+	if (tunables->apply_freq_immediately) {
+		hmbird_gov_update_soft_limit_cpufreq(hg_policy);
+	}
+	if (unlikely(hmbird_debug & HMBIRD_DEBUG_SYSTRACE))
+		update_softlimit_systrace_c(hg_policy);
+	return count;
+}
+
+static ssize_t soft_freq_min_ua_show(struct gov_attr_set *attr_set, char *buf)
+{
+	struct hmbird_gov_tunables *tunables = to_hmbird_gov_tunables(attr_set);
+
+	/* negative means unset, show it as is so that read-modify-restore works */
+	return sprintf(buf, "%d\n", tunables->soft_freq_min_ua);
+}
+
+static ssize_t soft_freq_min_ua_store(struct gov_attr_set *attr_set, const char *buf, size_t count)
+{
+	struct hmbird_gov_tunables *tunables = to_hmbird_gov_tunables(attr_set);
+	struct hmbird_gov_policy *hg_policy = list_first_entry(&attr_set->policy_list, struct hmbird_gov_policy, tunables_hook);
+	int new_soft_freq_min_ua = -1;
+
+	if (kstrtoint(buf, 10, &new_soft_freq_min_ua))
+		return -EINVAL;
+
+	if (tunables->soft_freq_min_ua == new_soft_freq_min_ua) {
+		return count;
+	}
+
+	tunables->soft_freq_min_ua = new_soft_freq_min_ua;
+	if (tunables->apply_freq_immediately) {
+		hmbird_gov_update_soft_limit_cpufreq(hg_policy);
+	}
+	if (unlikely(hmbird_debug & HMBIRD_DEBUG_SYSTRACE))
+		update_softlimit_systrace_c(hg_policy);
+	return count;
+}
+
 static ssize_t apply_freq_immediately_show(struct gov_attr_set *attr_set, char *buf)
 {
 	struct hmbird_gov_tunables *tunables = to_hmbird_gov_tunables(attr_set);
@@ -520,6 +585,12 @@ static struct governor_attr soft_freq_min =
 static struct governor_attr soft_freq_cur =
 	__ATTR(soft_freq_cur, 0664, soft_freq_cur_show, soft_freq_cur_store);
 
+static struct governor_attr soft_freq_max_ua =
+	__ATTR(soft_freq_max_ua, 0664, soft_freq_max_ua_show, soft_freq_max_ua_store);
+
+static struct governor_attr soft_freq_min_ua =
+	__ATTR(soft_freq_min_ua, 0664, soft_freq_min_ua_show, soft_freq_min_ua_store);
+
 static struct governor_attr apply_freq_immediately =
 	__ATTR(apply_freq_immediately, 0664, apply_freq_immediately_show, apply_freq_immediately_store);
 
@@ -531,6 +602,8 @@ static struct attribute *hmbird_gov_attrs[] = {
 	&soft_freq_max.attr,
 	&soft_freq_min.attr,
 	&soft_freq_cur.attr,
+	&soft_freq_max_ua.attr,
+	&soft_freq_min_ua.attr,
 	&apply_freq_immediately.attr,
 	&mul_tl.attr,
 	NULL
@@ -562,7 +635,7 @@ static inline void hmbird_gov_cpu_reset(struct hmbird_gov_policy *hg_policy)
 {
 	unsigned int cpu;
 
-	for_each_cpu(cpu, hg_policy->policy->cpus) {
+	for_each_cpu(cpu, hg_policy->policy->related_cpus) {
 		struct hmbird_gov_cpu *hg_cpu = &per_cpu(hmbird_gov_cpu, cpu);
 
 		hg_cpu->hg_policy = NULL;
@@ -589,15 +662,9 @@ static void hmbirdgov_update_freq(struct update_util_data *cb, u64 time, unsigne
 	struct cpufreq_policy *policy = cpufreq_cpu_get_raw(hg_cpu->cpu);
 	struct rq *rq = cpu_rq(hg_cpu->cpu);
 	int cluster_id = topology_cluster_id(hg_cpu->cpu);
-	unsigned int flag;
+	unsigned int flag = flags & HMBIRD_CPUFREQ_PERF_FLAG_MASK;
 
-	/* Ignore core scheduler cpufreq_update_util calls (e.g. SCHED_CPUFREQ_IOWAIT == 1) */
-	if (!(flags & HMBIRD_CPUFREQ_MAGIC_BIT))
-		return;
-	flag = flags & HMBIRD_CPUFREQ_PERF_FLAG_MASK;
-
-	if (flag == HMBIRD_CPUFREQ_WINDOW_ROLLOVER_FLAG || flag == HMBIRD_TASK_UCLAMP_UPDATE_FLAG
-						|| flag == HMBIRD_CPUFREQ_CAMREA_BOOST_FLAG) {
+	if (flag == HMBIRD_CPUFREQ_WINDOW_ROLLOVER_FLAG || flag == HMBIRD_TASK_UCLAMP_UPDATE_FLAG) {
 		if (hmbird_gov_heavy_boost_flag[cluster_id]) {
 			hmbird_gov_heavy_boost_flag[cluster_id] = false;
 			if (unlikely(hmbird_debug & HMBIRD_DEBUG_SYSTRACE))
@@ -757,6 +824,10 @@ static int hmbird_gov_init(struct cpufreq_policy *policy)
 	tunables->target_loads = DEFAULT_TARGET_LOAD;
 	tunables->soft_freq_max = -1;
 	tunables->soft_freq_min = -1;
+	tunables->soft_freq_max_ua = -1;
+	tunables->soft_freq_min_ua = -1;
+	tunables->soft_freq_max_kern = -1;
+	tunables->soft_freq_min_kern = -1;
 	tunables->apply_freq_immediately = true;
 	buf = kstrdup(DEFAULT_MUL_TARGET_LOAD, GFP_KERNEL);
 	if (buf) {
@@ -822,16 +893,25 @@ static void hmbird_gov_exit(struct cpufreq_policy *policy)
 	cpufreq_disable_fast_switch(policy);
 }
 
-void gov_switch_state_systrace_c(void)
+u64 hmbird_gov_state_mask(void)
 {
-	int state = 0;
+	u64 mask = 0;
+	int i;
 
-	for (unsigned int i = 0; i < MAX_CLUSTERS; i++) {
-		state |= gov_flag[i] << i;
+	for (i = 0; i < MAX_CLUSTERS; i++) {
+		if (READ_ONCE(gov_flag[i]))
+			mask |= BIT(i);
 	}
-	hmbird_II_output_systrace("C|9999|hmbird_gov_state|%d\n", state);
+	return mask;
 }
 
+void gov_switch_state_systrace_c(void)
+{
+	hmbird_II_output_systrace("C|9999|hmbird_gov_state|%llu\n",
+				  hmbird_gov_state_mask());
+}
+
+extern void gov_sw_update(u64 state_mask);
 static int hmbird_gov_start(struct cpufreq_policy *policy)
 {
 	struct hmbird_gov_policy *hg_policy = policy->governor_data;
@@ -854,10 +934,11 @@ static int hmbird_gov_start(struct cpufreq_policy *policy)
 	/* backup efficiencies_available, set scx efficiencies_available is false*/
 	hg_policy->backup_efficiencies_available = policy->efficiencies_available;
 	policy->efficiencies_available = false;
-	if (cluster_id < MAX_CLUSTERS) {
+	if (hmbird_gov_cluster_valid(cluster_id)) {
 		hmbird_gov_heavy_boost_flag[cluster_id] = false;
-		gov_flag[cluster_id] = 1;
+		WRITE_ONCE(gov_flag[cluster_id], 1);
 	}
+	gov_sw_update(hmbird_gov_state_mask());
 	if (unlikely(hmbird_debug & HMBIRD_DEBUG_SYSTRACE))
 		gov_switch_state_systrace_c();
 
@@ -881,9 +962,10 @@ static void hmbird_gov_stop(struct cpufreq_policy *policy)
 
 	cpu = cpumask_first(policy->related_cpus);
 	cluster_id = topology_cluster_id(cpu);
-	if (cluster_id < MAX_CLUSTERS)
-		gov_flag[cluster_id] = 0;
+	if (hmbird_gov_cluster_valid(cluster_id))
+		WRITE_ONCE(gov_flag[cluster_id], 0);
 	synchronize_rcu();
+	gov_sw_update(hmbird_gov_state_mask());
 	pr_info("hmbird_II_freqgov: stop cluster[%d] cluster_id[%d] gov\n", cpu, cluster_id);
 	if (unlikely(hmbird_debug & HMBIRD_DEBUG_SYSTRACE))
 		gov_switch_state_systrace_c();
@@ -934,6 +1016,13 @@ struct cpufreq_governor cpufreq_hmbird_gov = {
 	.limits			= hmbird_gov_limits,
 };
 
+bool is_hmbird_gov_running(unsigned int cluster_id)
+{
+	if (!hmbird_gov_cluster_valid(cluster_id))
+		return false;
+
+	return READ_ONCE(gov_flag[cluster_id]) == 1;
+}
 
 int hmbird_freqgov_init(void)
 {

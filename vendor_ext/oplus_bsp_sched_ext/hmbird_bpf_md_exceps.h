@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * This file only defines some basic data types and macros to ensure
- * consistency between BPF and ko.
+ * Shared BPF/ko identifiers for minidump excep and snapshot sizing.
+ * Keep kernel and cloudmap/hmbird copies of this file in sync.
+ *
  * Copyright (C) 2025 Oplus. All rights reserved.
  */
 #ifndef _HMBIRD_BPF_MD_EXCEPS_H_
@@ -14,6 +15,8 @@ enum bpf_excep_id {
 	CLUS_ID_ERR,
 	CPU_ID_ERR,
 	CRE_DSQS_FAIL,
+	GET_PARMS_FAIL,
+	PCP_MAP_FAIL,
 	DSQ_ID_ERR,
 	DSQ_CTX_ERR,
 	DSQ_MAP_WEIGHT_ERR,
@@ -30,6 +33,7 @@ enum bpf_excep_id {
 	NO_MEM_EXIT,
 	NO_CPUFREQ_EXIT,
 	CPUHOTPLUG_EXIT,
+	CPU_LATE_ONLINE_EXIT,
 	MAX_BPF_EXCEP_ID,
 };
 
