@@ -13,7 +13,7 @@ if requested in (['all'], ['virt']):
         'boot_stats', 'ipclite_test', 'oplus_rpmh_statics',
         'cnss_utils', 'cnss_prealloc', 'cnss_plat_ipc_qmi_svc',
         'wlan_firmware_service', 'cnss_nl', 'btpower', 'cnss2',
-        'qca_cld3_peach_v2',
+        'qca_cld3_peach_v2', 'bt_fm_swr', 'btfm_slim_codec',
     } if requested == ['virt'] else set()
     requested = sorted(p.stem for p in (root / 'updates').glob('*.ko') if p.stem not in skip)
 if not requested:

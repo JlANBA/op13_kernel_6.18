@@ -39,11 +39,15 @@ def norm(name):
 
 media = work / 'media'
 vendor_dirs = work / 'vendor.dirs'
+audcam_dirs = work / 'audcam.dirs'
 tables = [out, soc]
 if media.exists():
     tables.extend(media / d for d in (work / 'media.dirs').read_text().splitlines())
 if vendor_dirs.exists():
-    tables.extend(work / d for d in vendor_dirs.read_text().splitlines())
+    vendor_root = work / 'vendor_work' if (work / 'vendor_work').exists() else work
+    tables.extend(vendor_root / d for d in vendor_dirs.read_text().splitlines())
+if audcam_dirs.exists():
+    tables.extend(work / d for d in audcam_dirs.read_text().splitlines())
 symbols = {}
 for table in tables:
     sym = table / 'Module.symvers'
@@ -69,6 +73,10 @@ if media.exists():
 if (work / 'vendor.list').exists():
     for name in (work / 'vendor.list').read_text().splitlines():
         check(name not in vendor, f'Duplicate vendor module {name}')
+        vendor.add(name)
+if (work / 'audcam.list').exists():
+    for name in (work / 'audcam.list').read_text().splitlines():
+        check(name not in vendor, f'Duplicate audcam module {name}')
         vendor.add(name)
 check(all_paths == ({'updates/' + name for name in vendor} |
                     {'kernel/' + name for name in expected(out)}), 'Staged files mismatch')

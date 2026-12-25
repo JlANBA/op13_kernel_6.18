@@ -7,3 +7,4 @@
 *.patch text eol=lf -whitespace
 # Vendor FPGA trace headers use CRLF. Preserve exact diff context.
 scripts/media-7311.patch -text !eol -whitespace
+scripts/audcam-7311.patch -text !eol -whitespace
