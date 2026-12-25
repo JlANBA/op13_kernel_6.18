@@ -1,0 +1,400 @@
+diff --git a/arch/x86/kernel/fpu/core.c b/arch/x86/kernel/fpu/core.c
+index bd1b13362..5d358a151 100644
+--- a/arch/x86/kernel/fpu/core.c
++++ b/arch/x86/kernel/fpu/core.c
+@@ -329,9 +329,10 @@ void fpu_update_guest_xfd(struct fpu_guest *guest_fpu, u64 xfd)
+ {
+ 	struct fpstate *fpstate = guest_fpu->fpstate;
+ 
+-#ifndef __PKVM_HYP__
+-	fpregs_lock();
+-#endif
++	if (!cpu_feature_enabled(X86_FEATURE_XFD)) {
++		WARN_ON_ONCE(xfd);
++		return;
++	}
+ 
+ 	/*
+ 	 * KVM's guest ABI is that setting XFD[i]=1 *can* immediately revert the
+@@ -357,7 +358,9 @@ void fpu_update_guest_xfd(struct fpu_guest *guest_fpu, u64 xfd)
+ 	 * and the XSAVE in fpu_swap_kvm_fpstate() when putting the guest FPU
+ 	 * will clear XSTATE_BV[i] whenever XFD[i]=1.
+ 	 */
++#ifndef __PKVM_HYP__
+ 	fpregs_lock_and_load();
++#endif
+ 	/*
+ 	 * Update XFD *after* loading FPU state, otherwise XRSTOR would try to
+ 	 * load XSTATE saved with the old XFD, but using the new XFD.
+diff --git a/arch/x86/kvm/cpuid.c b/arch/x86/kvm/cpuid.c
+index 5f355dec8..11a35306d 100644
+--- a/arch/x86/kvm/cpuid.c
++++ b/arch/x86/kvm/cpuid.c
+@@ -477,7 +477,6 @@ void kvm_vcpu_after_set_cpuid(struct kvm_vcpu *vcpu)
+ 	best = kvm_find_cpuid_entry(vcpu, 1);
+ 	if (best && apic)
+ 		kvm_apic_set_version(vcpu);
+-	}
+ #endif
+ 
+ 	vcpu->arch.guest_supported_xcr0 = cpuid_get_supported_xcr0(vcpu);
+diff --git a/arch/x86/kvm/lapic.c b/arch/x86/kvm/lapic.c
+index b33d21682..fb2e7d29b 100644
+--- a/arch/x86/kvm/lapic.c
++++ b/arch/x86/kvm/lapic.c
+@@ -656,6 +656,12 @@ void kvm_apic_after_set_mcg_cap(struct kvm_vcpu *vcpu)
+ #endif
+ }
+ 
++static __always_inline unsigned int kvm_apic_get_lvtt_mode_mask(struct kvm_lapic *apic)
++{
++	return BIT(17) |
++	       (guest_cpu_cap_has(apic->vcpu, X86_FEATURE_TSC_DEADLINE_TIMER) ? BIT(18) : 0);
++}
++
+ #ifndef __PKVM_HYP__
+ static const unsigned int apic_lvt_mask[KVM_APIC_MAX_NR_LVT_ENTRIES] = {
+ 	[LVT_TIMER] = LVT_MASK,      /* timer mode mask added at runtime */
+@@ -3135,8 +3141,7 @@ void kvm_lapic_reset(struct kvm_vcpu *vcpu, bool init_event)
+ #endif
+ 
+ #ifndef __PKVM_HYP__
+-	/* Stop the timer in case it's a reset to an active apic */
+-	hrtimer_cancel(&apic->lapic_timer.timer);
++	kvm_lapic_reset_timer(apic, true);
+ 
+ 	/* The xAPIC ID is set at RESET even if the APIC was already enabled. */
+ 	if (!init_event)
+diff --git a/arch/x86/kvm/mmu/page_track.c b/arch/x86/kvm/mmu/page_track.c
+index 119d6d619..d5b82f905 100644
+--- a/arch/x86/kvm/mmu/page_track.c
++++ b/arch/x86/kvm/mmu/page_track.c
+@@ -198,7 +198,7 @@ static int kvm_enable_external_write_tracking(struct kvm *kvm)
+ 	if (enable_pkvm)
+ 		return -EOPNOTSUPP;
+ 
+-	mutex_lock(&kvm->slots_arch_lock);
++	mutex_lock(&kvm->slots_lock);
+ 
+ 	/*
+ 	 * Check for *any* write tracking user (not just external users) under
+diff --git a/drivers/ufs/core/ufshcd-priv.h b/drivers/ufs/core/ufshcd-priv.h
+index 46453e462..c7b848f70 100644
+--- a/drivers/ufs/core/ufshcd-priv.h
++++ b/drivers/ufs/core/ufshcd-priv.h
+@@ -368,6 +368,11 @@ static inline int ufshcd_update_ee_usr_mask(struct ufs_hba *hba,
+ 					&hba->ee_drv_mask, set, clr);
+ }
+ 
++static inline int ufshcd_rpm_resume_and_get(struct ufs_hba *hba)
++{
++	return pm_runtime_resume_and_get(&hba->ufs_device_wlun->sdev_gendev);
++}
++
+ static inline int ufshcd_rpm_get_if_active(struct ufs_hba *hba)
+ {
+ 	return pm_runtime_get_if_active(&hba->ufs_device_wlun->sdev_gendev);
+diff --git a/drivers/virtio/virtio_balloon.c b/drivers/virtio/virtio_balloon.c
+index 3563769d3..5b139c51e 100644
+--- a/drivers/virtio/virtio_balloon.c
++++ b/drivers/virtio/virtio_balloon.c
+@@ -210,23 +210,33 @@ static int virtballoon_free_page_report(struct page_reporting_dev_info *pr_dev_i
+ 	struct virtio_balloon *vb =
+ 		container_of(pr_dev_info, struct virtio_balloon, pr_dev_info);
+ 	struct virtqueue *vq = vb->reporting_vq;
+-	unsigned int unused, err;
+-	struct scatterlist *sg;
++	unsigned int i, err = 0;
++	struct scatterlist *sg = sgl;
+ 
+-	for (sg = sgl; sg != NULL; sg = sg_next(sg))
+-		page_relinquish(sg_page(sg), sg->length >> PAGE_SHIFT);
++	for (i = 0; i < nents; i++)
++		page_relinquish(sg_page(&sg[i]), sg[i].length >> PAGE_SHIFT);
+ 
+ 	/* We should always be able to add these buffers to an empty queue. */
+-	err = virtqueue_add_inbuf(vq, sgl, nents, vb, GFP_NOWAIT);
++	for (i = 0; i < nents; i++) {
++		struct scatterlist one;
+ 
+ 		sg_init_table(&one, 1);
+ 		sg_set_page(&one, sg_page(&sg[i]), sg[i].length,
+ 			    sg[i].offset);
+ 		err = virtqueue_add_inbuf(vq, &one, 1, &sg[i], GFP_NOWAIT);
+ 
+-	post_page_relinquish_tlb_inv();
++		/*
++		 * In the extremely unlikely case that something has occurred
++		 * and we are able to trigger an error we will simply display
++		 * a warning and exit without actually processing the pages.
++		 */
++		if (WARN_ON_ONCE(err)) {
++			nents = i;
++			break;
++		}
++	}
+ 
+-	virtqueue_kick(vq);
++	post_page_relinquish_tlb_inv();
+ 
+ 	if (nents) {
+ 		unsigned int unused;
+@@ -693,6 +703,8 @@ static int init_vqs(struct virtio_balloon *vb)
+ 	if (virtio_has_feature(vb->vdev, VIRTIO_BALLOON_F_REPORTING)) {
+ 		vb->reporting_vq = vqs[VIRTIO_BALLOON_VQ_REPORTING];
+ 		virtqueue_disable_map_api_for_buffers(vb->reporting_vq);
++		/* We re-enable callbacks after add, when we want them. */
++		virtqueue_disable_cb(vb->reporting_vq);
+ 	}
+ 
+ 	return 0;
+diff --git a/fs/backing-file.c b/fs/backing-file.c
+index 762a76ac4..dd038ce21 100644
+--- a/fs/backing-file.c
++++ b/fs/backing-file.c
+@@ -120,7 +120,8 @@ static struct kmem_cache *backing_aio_cachep;
+  * in append mode as well and a new kiocb for it starts with IOCB_APPEND.
+  */
+ #define BACKING_IOCB_MASK \
+-	(IOCB_NOWAIT | IOCB_HIPRI | IOCB_DSYNC | IOCB_SYNC | IOCB_APPEND | IOCB_DONTCACHE)
++	(IOCB_NOWAIT | IOCB_HIPRI | IOCB_DSYNC | IOCB_SYNC | IOCB_APPEND | IOCB_DONTCACHE | \
++	 (__force int) RWF_NOAPPEND)
+ 
+ static rwf_t iocb_to_rw_flags(int flags)
+ {
+diff --git a/fs/fuse/file.c b/fs/fuse/file.c
+index da8ab8592..6651f838f 100644
+--- a/fs/fuse/file.c
++++ b/fs/fuse/file.c
+@@ -135,7 +135,7 @@ static void fuse_file_put(struct inode *inode, struct fuse_file *ff, bool sync)
+ 				 * DAX inodes may need to issue a number of synchronous
+ 				 * request for clearing the mappings.
+ 				 */
+-				if (ra && ra->inode && FUSE_IS_DAX(ra->inode))
++				if (ra && ra->inode && FUSE_IS_VDAX(ra->inode))
+ 					args->may_block = true;
+ 				args->end = fuse_release_end;
+ 				if (fuse_simple_background(ff->fm, args,
+@@ -1962,7 +1962,7 @@ static ssize_t fuse_file_write_iter(struct kiocb *iocb, struct iov_iter *from)
+ 	if (iocb->ki_flags & IOCB_DONTCACHE)
+ 		return -EOPNOTSUPP;
+ 
+-	if (FUSE_IS_DAX(inode))
++	if (FUSE_IS_VDAX(inode))
+ 		return fuse_dax_write_iter(iocb, from);
+ 
+ #ifdef CONFIG_FUSE_BPF
+diff --git a/fs/fuse/fuse_dev_i.h b/fs/fuse/fuse_dev_i.h
+index 963edabf6..f883a870b 100644
+--- a/fs/fuse/fuse_dev_i.h
++++ b/fs/fuse/fuse_dev_i.h
+@@ -247,6 +247,8 @@ struct fuse_chan {
+ 
+ 	/* Allow FUSE-BPF lookup backing replies on this channel */
+ 	bool bpf_backing_allowed;
++	/** @conn_refused: INIT failed while the channel was still connected. */
++	bool conn_refused;
+ 
+ 	/* Use io_uring for communication */
+ 	unsigned int io_uring;
+diff --git a/fs/fuse/inode.c b/fs/fuse/inode.c
+index 402e5ba61..2ba0ab136 100644
+--- a/fs/fuse/inode.c
++++ b/fs/fuse/inode.c
+@@ -1263,6 +1263,13 @@ static struct inode *fuse_get_root_inode(struct super_block *sb,
+ 	if (!inode)
+ 		return NULL;
+ 
++	/*
++	 * The root is not looked up, so the server holds no lookup count for
++	 * it and must never be sent a FUSE_FORGET for FUSE_ROOT_ID.
++	 * fuse_iget() incremented nlookup, though, so undo it here.
++	 */
++	get_fuse_inode(inode)->nlookup--;
++
+ #ifdef CONFIG_FUSE_BPF
+ 	get_fuse_inode(inode)->bpf = root_bpf;
+ 	if (root_bpf)
+diff --git a/fs/fuse/iomode.c b/fs/fuse/iomode.c
+index fc8bffe98..2b3e7d682 100644
+--- a/fs/fuse/iomode.c
++++ b/fs/fuse/iomode.c
+@@ -92,14 +92,12 @@ int fuse_inode_uncached_io_start(struct fuse_inode *fi, struct fuse_backing *fb)
+ 	guard(spinlock)(&fi->lock);
+ 	/* deny conflicting backing files on same fuse inode */
+ 	oldfb = fuse_inode_backing(fi);
+-	if (fb && oldfb && oldfb != fb) {
+-		err = -EBUSY;
+-		goto unlock;
+-	}
+-	if (!fb && fi->iocachectr > 0) {
+-		err = -ETXTBSY;
+-		goto unlock;
+-	}
++	if (fb && oldfb && oldfb != fb)
++		return -EBUSY;
++
++	if (!fb && fi->iocachectr > 0)
++		return -ETXTBSY;
++
+ 	if (fb)
+ 		fi->iopassctr++;
+ 	else
+@@ -230,7 +228,6 @@ int fuse_file_io_open(struct file *file, struct inode *inode)
+ 	struct fuse_file *ff = file->private_data;
+ 	struct fuse_inode *fi = get_fuse_inode(inode);
+ 	struct fuse_conn *fc = get_fuse_conn(inode);
+-	int err;
+ 
+ 	/*
+ 	 * io modes are not relevant with DAX and with server that does not
+@@ -245,9 +242,9 @@ int fuse_file_io_open(struct file *file, struct inode *inode)
+ 	 * a server mistake, which results in user visible failure of open()
+ 	 * with EIO error.
+ 	 */
+-	err = -EINVAL;
+-	if (fuse_inode_backing(fi) && !(ff->open_flags & FOPEN_PASSTHROUGH) && !fc->writeback_cache)
+-		goto fail;
++	if (fuse_inode_backing(fi) && !(ff->open_flags & FOPEN_PASSTHROUGH) &&
++	    !fc->writeback_cache)
++		return fuse_EIO("FOPEN_PASSTHROUGH expected");
+ 
+ 	/*
+ 	 * FOPEN_PARALLEL_DIRECT_WRITES requires FOPEN_DIRECT_IO.
+diff --git a/kernel/sched/core.c b/kernel/sched/core.c
+index 3640a6fb3..1ba3d93f0 100644
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -4025,7 +4025,7 @@ static inline void unblock_task(struct task_struct *p)
+ 		atomic_dec(&cpu_rq(p->iowait_cpu)->nr_iowait);
+ 	}
+ 
+-	p->is_blocked = 0;
++	WRITE_ONCE(p->is_blocked, 0);
+ }
+ 
+ /*
+@@ -4033,7 +4033,7 @@ static inline void unblock_task(struct task_struct *p)
+  */
+ static inline void ttwu_do_wakeup(struct task_struct *p)
+ {
+-	WRITE_ONCE(p->is_blocked, 0);
++	unblock_task(p);
+ 	WRITE_ONCE(p->__state, TASK_RUNNING);
+ 	trace_sched_wakeup(p);
+ }
+@@ -4138,16 +4138,7 @@ static void do_activate_blocked_waiter(struct rq *target_rq, struct task_struct
+ 				return;
+ 		}
+ 
+-		/*
+-		 * Have to make sure we handle nr_iowait adjustment before
+-		 * we call proxy_set_task_cpu() to ensure we are adjusting
+-		 * the same runqueue we left (where block_task()
+-		 * incremented nr_iowait).
+-		 */
+-		if (p->in_iowait) {
+-			delayacct_blkio_end(p);
+-			atomic_dec(&task_rq(p)->nr_iowait);
+-		}
++		/* The waiter is still blocked. unblock_task() uses iowait_cpu. */
+ 
+ 		if (task_cpu(p) != target_cpu) {
+ 			en_flags |= ENQUEUE_MIGRATED;
+@@ -7721,7 +7712,7 @@ find_proxy_task(struct rq *rq, struct task_struct *donor, struct rq_flags *rf)
+ 		if (!blocked_on->lock) {
+ 			clear_task_blocked_on(p, NULL);
+ 			if (task_current(rq, p) || p->wake_cpu == task_cpu(p)) {
+-				WRITE_ONCE(p->is_blocked, 0);
++				unblock_task(p);
+ 				WRITE_ONCE(p->__state, TASK_RUNNING);
+ 				return p;
+ 			}
+@@ -7759,7 +7750,7 @@ find_proxy_task(struct rq *rq, struct task_struct *donor, struct rq_flags *rf)
+ 			 */
+ 			__clear_task_blocked_on(p, NULL);
+ 			if (task_current(rq, p) || p->wake_cpu == task_cpu(p)) {
+-				WRITE_ONCE(p->is_blocked, 0);
++				unblock_task(p);
+ 				WRITE_ONCE(p->__state, TASK_RUNNING);
+ 				return p;
+ 			}
+diff --git a/kernel/sched/syscalls.c b/kernel/sched/syscalls.c
+index 67f252968..f1cde4fa8 100644
+--- a/kernel/sched/syscalls.c
++++ b/kernel/sched/syscalls.c
+@@ -326,8 +326,8 @@ static inline void __setscheduler_dl_pi(int newprio, int policy,
+ static int uclamp_validate(struct task_struct *p,
+ 			   const struct sched_attr *attr)
+ {
+-	int util_min = p->uclamp_req[UCLAMP_MIN].value;
+-	int util_max = p->uclamp_req[UCLAMP_MAX].value;
++	unsigned int util_min = p->uclamp_req[UCLAMP_MIN].value;
++	unsigned int util_max = p->uclamp_req[UCLAMP_MAX].value;
+ 	bool done = false;
+ 	int ret = 0;
+ 
+diff --git a/kernel/trace/ring_buffer.c b/kernel/trace/ring_buffer.c
+index a4cc18838..bd4af2096 100644
+--- a/kernel/trace/ring_buffer.c
++++ b/kernel/trace/ring_buffer.c
+@@ -6999,8 +6999,10 @@ int ring_buffer_poll_remote(struct trace_buffer *buffer, int cpu)
+ 
+ 		cpu_buffer = buffer->buffers[cpu];
+ 
+-		scoped_guard(raw_spinlock_irqsave, &cpu_buffer->reader_lock)
+-			wakeup = rb_read_remote_meta_page(cpu_buffer);
++		scoped_guard(raw_spinlock_irqsave, &cpu_buffer->reader_lock) {
++			rb_read_remote_meta_page(cpu_buffer);
++			wakeup = rb_num_of_entries(cpu_buffer);
++		}
+ 
+ 		if (wakeup)
+ 			rb_wakeups(buffer, cpu_buffer);
+diff --git a/mm/internal.h b/mm/internal.h
+index 5d82c15c5..a544c5370 100644
+--- a/mm/internal.h
++++ b/mm/internal.h
+@@ -1693,4 +1693,7 @@ static inline void mod_lruvec_state_memcg_only(struct lruvec *lruvec,
+ }
+ #endif /* CONFIG_MEMCG */
+ 
++/* mmap_lock.c */
++void mmdrop_async(struct mm_struct *mm);
++
+ #endif	/* __MM_INTERNAL_H */
+diff --git a/net/netfilter/xt_IDLETIMER.c b/net/netfilter/xt_IDLETIMER.c
+index e6b918235..88132543d 100644
+--- a/net/netfilter/xt_IDLETIMER.c
++++ b/net/netfilter/xt_IDLETIMER.c
+@@ -28,6 +28,7 @@
+ #include <linux/kobject.h>
+ #include <linux/workqueue.h>
+ #include <linux/sysfs.h>
++#include <net/net_namespace.h>
+ #include <linux/suspend.h>
+ #include <net/sock.h>
+ #include <net/inet_sock.h>
+@@ -598,6 +599,9 @@ static int idletimer_tg_checkentry_v1(const struct xt_tgchk_param *par)
+ 	struct idletimer_tg_info_v1 *info = par->targinfo;
+ 	int ret;
+ 
++	if (!net_eq(par->net, &init_net))
++		return -EOPNOTSUPP;
++
+ 	ret = idletimer_tg_helper((struct idletimer_tg_info *)info);
+ 	if(ret < 0)
+ 		return -EINVAL;
+diff --git a/scripts/Makefile.autofdo b/scripts/Makefile.autofdo
+index 55fda66ad..f53127118 100644
+--- a/scripts/Makefile.autofdo
++++ b/scripts/Makefile.autofdo
+@@ -14,7 +14,7 @@ ifdef CLANG_AUTOFDO_PROFILE
+   CFLAGS_AUTOFDO_CLANG += -fprofile-sample-use=$(CLANG_AUTOFDO_PROFILE) -ffunction-sections
+   CFLAGS_AUTOFDO_CLANG += -fsplit-machine-functions
+   CFLAGS_AUTOFDO_CLANG += $(if $(call clang-min-version,210000),-fno-sample-profile-use-profi)
+-  RUSTFLAGS_AUTOFDO_CLANG += -Zprofile-sample-use=$(CLANG_AUTOFDO_PROFILE) -Zfunction-sections=y
++  RUSTFLAGS_AUTOFDO_CLANG += $(if $(call rustc-min-version,110000),-Cprofile-sample-use,-Zprofile-sample-use)=$(CLANG_AUTOFDO_PROFILE) -Zfunction-sections=y
+   RUSTFLAGS_AUTOFDO_CLANG += -Cllvm-args=-split-machine-functions
+   RUSTFLAGS_AUTOFDO_CLANG += -Cllvm-args=-sample-profile-use-profi=false
+ endif
