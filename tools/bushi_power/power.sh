@@ -2,8 +2,8 @@
 # Sourced by the four KernelSU callbacks and both WebUI shims.
 bp_allowed() {
     [ "$(getprop ro.product.model)" = PJZ110 ] &&
-        [ "$(cat /proc/sys/kernel/osrelease)" = 6.18.70-bushi.love-exp3 ] ||
-        { echo "请启动 PJZ110 的 EXP3 内核" >&2; return 1; }
+        [ "$(cat /proc/sys/kernel/osrelease)" = @RELEASE@ ] ||
+        { echo "请启动 PJZ110 的 @LABEL@ 内核" >&2; return 1; }
     for bp_id in cvchg uvctl uv2800; do
         if [ -d "/data/adb/modules/$bp_id" ] && [ ! -f "/data/adb/modules/$bp_id/disable" ]; then
             echo "请先停用或卸载独立模块 $bp_id 并重启" >&2

@@ -3,7 +3,7 @@ SKIPUNZIP=0
 [ "$BOOTMODE" = true ] && [ "$MODPATH" = /data/adb/modules_update/bushi_power ] ||
     abort "! 请在 Android 中用 KernelSU 安装"
 [ "$(getprop ro.product.model)" = PJZ110 ] || abort "! 仅支持 PJZ110"
-[ "$(cat /proc/sys/kernel/osrelease)" = 6.18.70-bushi.love-exp3 ] || abort "! 请先启动 6.18.70-bushi.love-exp3"
+[ "$(cat /proc/sys/kernel/osrelease)" = @RELEASE@ ] || abort "! 请先启动 @RELEASE@"
 [ "$(uname -m)" = aarch64 ] || abort "! 仅支持 ARM64"
 
 bp_live=/data/adb/modules
@@ -61,7 +61,7 @@ for bp_m in cvchg uvctl; do
     elif [ "$bp_m" = cvchg ]; then
         MODDIR="$bp_dir" "$bp_dir/bin/cvchg" init-conf || abort "! 无法生成充电配置"
     else
-        ui_print "- 首次安装解容，默认 A1 2800 mV，使用系统电量显示"
+        ui_print "- @NOTICE@"
     fi
     set_perm "$bp_dir/$bp_m.conf" 0 0 0600
 done

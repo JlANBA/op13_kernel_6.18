@@ -6,11 +6,20 @@ set -eo pipefail
 . "$ROOT/scripts/companion.sh" cvchg
 
 # Pin the upstream controller and its matching kernel source. No GKI CRC overrides.
-tag=v2.4.1
-rev=6edaf07cb7540ab004e1fe5aec2642fb018c25ee
-download upstream.zip 8425b7d4850cc980ddadbc2e2e53c9c1fa886619d90985ddb6475c058d049d9d \
+if [[ ${OP13_POWER_TARGET:-exp3} == ksu2 ]]; then
+    tag=v2.4.2
+    rev=52838e627748ccc56dcde0d173e56cb3b21dcae9
+    zip_sha=7eccfc87fc6f8f8dee5c2033254f46c2d71c3c91fefdeba8a2e25dc3dc4b62a1
+    src_sha=efc5347df93b1a0748eb5dc47b2cdafbceb9bc76a10d8de49e29ad681fdbcc68
+else
+    tag=v2.4.1
+    rev=6edaf07cb7540ab004e1fe5aec2642fb018c25ee
+    zip_sha=8425b7d4850cc980ddadbc2e2e53c9c1fa886619d90985ddb6475c058d049d9d
+    src_sha=51251f167dd48c9bc395dcaea8141e8f4b39fab1e643f77b6742e869b17dba50
+fi
+download upstream.zip "$zip_sha" \
     "https://github.com/aapplle/op13-cvchg/releases/download/$tag/cvchg-universal-$tag.zip"
-download cvchg.c 51251f167dd48c9bc395dcaea8141e8f4b39fab1e643f77b6742e869b17dba50 \
+download cvchg.c "$src_sha" \
     "https://raw.githubusercontent.com/aapplle/op13-cvchg/$rev/src/cvchg.c"
 download LICENSE 8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643 \
     "https://raw.githubusercontent.com/aapplle/op13-cvchg/$rev/LICENSE"
@@ -21,7 +30,7 @@ build_companion vote puc2_strategy_register puc_strategy_get_data oplus_ufcs_mon
     oplus_voocphy_set_status_and_notify_ap oplus_voocphy_ap_event_handle oplus_mms_gauge_real_temp \
     oplus_vooc_check_temp_range oplus_vooc_is_allow_fast_chg oplus_voocphy_check_fastchg_real_allow
 
-# v2.4.1 selects bin/cvchg.ko by major.minor. Bind both entry points to
+# v2.4.x selects bin/cvchg.ko by major.minor. Bind both entry points to
 # the exact build so an OTA or a kernel swap cannot silently select it.
 cd "$pkg"
 sed -i "1a [ \"\$(cat /proc/sys/kernel/osrelease)\" = '$release' ] || abort 'Requires $release'\n[ \"\$(getprop ro.product.model)\" = PJZ110 ] || abort 'Requires PJZ110'" customize.sh

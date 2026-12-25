@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Bundle EXP3's two signed companion packages as a single optional KernelSU module."""
+"""Bundle matching signed companion packages as a single optional KernelSU module."""
+import argparse
 from pathlib import Path
 from hashlib import sha256
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
@@ -8,8 +9,6 @@ import subprocess
 
 root = Path(__file__).resolve().parents[1]
 template = root / "tools/bushi_power"
-out = root / "out"
-release = "6.18.70-bushi.love-exp3"
 base = "/data/adb/modules/bushi_power"
 icons = {
     "cvchg": "M14 2 4 14h7l-1 8 10-13h-7z",
@@ -67,13 +66,35 @@ def webui(files, archive, part):
 
 
 def main():
-    files = {p: (template / p).read_bytes() for p in ("module.prop", "customize.sh", "power.sh")}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ksu2", action="store_true", help="target PJZ110 ACK 7.3.11 test4b")
+    ksu2 = parser.parse_args().ksu2
+    release = "7.3.11-bushi.love-test4b" if ksu2 else "6.18.70-bushi.love-exp3"
+    cv = "v2.4.2" if ksu2 else "v2.4.1"
+    bundle = "v1.1.0" if ksu2 else "v1.0.0"
+    out = root / "out"
+    if ksu2:
+        out /= "power-7311"
+    meta = {
+        "RELEASE": release,
+        "LABEL": "test4b" if ksu2 else "EXP3",
+        "VERSION": bundle + ("-test4b" if ksu2 else "-exp3"),
+        "CODE": "10100" if ksu2 else "10000",
+        "CVCHG": cv[1:],
+        "DEFAULT": "首次安装解容默认关闭，升级保留原配置" if ksu2 else "首次安装默认 A1 2800 mV",
+        "NOTICE": ("首次安装解容默认关闭。降低关机电压会增加深放风险" if ksu2
+                   else "首次安装解容，默认 A1 2800 mV，使用系统电量显示"),
+    }
+    files = {}
+    for name in ("module.prop", "customize.sh", "power.sh"):
+        content = (template / name).read_text()
+        files[name] = re.sub(r"@([A-Z]+)@", lambda m: meta[m[1]], content).encode()
     for event in ("post-fs-data", "service", "late-load", "uninstall"):
         files[event + ".sh"] = ('''#!/system/bin/sh
 BP=$(cd "$(dirname "$0")" && pwd) || exit 1
 . "$BP/power.sh" || exit 1
 bp_event ''' + event + "\n").encode()
-    for part, version in (("cvchg", "v2.4.1"), ("uvctl", "v13.0.0")):
+    for part, version in (("cvchg", cv), ("uvctl", "v13.0.0")):
         source = out / part / f"{part}-{version}-{release}.zip"
         with ZipFile(source) as z:
             if z.testzip() or [n for n in z.namelist() if n.endswith(".ko")] != [f"bin/{part}.ko"]:
@@ -84,6 +105,8 @@ bp_event ''' + event + "\n").encode()
                 raise ValueError("Wrong kernel release or unsigned driver")
             if f"id={part}\n".encode() not in z.read("module.prop"):
                 raise ValueError(part)
+            if not re.search(rb"(?m)^version=v?" + re.escape(version[1:].encode()) + rb"-bushi$", z.read("module.prop")):
+                raise ValueError(f"Unexpected {part} controller version")
             for name in z.namelist():
                 if name.endswith("/"):
                     continue
@@ -108,7 +131,9 @@ exec "$MODDIR/bin/uvctl.bin" "$@"
 if [ "$1" = --recon ]; then exec "$MODDIR/bin/cvchg" recon; fi
 exec "$MODDIR/bin/cvchg" webui "$@"
 '''
-    destination = out / "power" / f"bushi_power-v1.0.0-{release}.zip"
+    if ksu2:
+        files["uvctl/uvctl.conf"] = once(files["uvctl/uvctl.conf"].decode(), "ENABLED=1", "ENABLED=0").encode()
+    destination = out / "power" / f"bushi_power-{bundle}-{release}.zip"
     destination.parent.mkdir(exist_ok=True)
     with ZipFile(destination.with_suffix(".tmp"), "w") as z:
         for name, data in sorted(files.items()):
