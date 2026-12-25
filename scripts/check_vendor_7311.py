@@ -9,7 +9,8 @@ import sys
 work = Path(sys.argv[1]).resolve()
 media_work = Path(sys.argv[2]).resolve()
 variant = os.environ.get('VARIANT', 'test2')
-stage = work / f'stage/lib/modules/7.3.11-bushi.love-{variant}/updates'
+rel = '7.3.11-bushi.love' if variant == 'release' else f'7.3.11-bushi.love-{variant}'
+stage = work / f'stage/lib/modules/{rel}/updates'
 
 
 def check(ok, detail):
@@ -24,7 +25,7 @@ with (media_work / 'verified.tsv').open() as f:
 
 added = set(rows) - prev
 listed = set((work / 'vendor.list').read_text().splitlines())
-check(len(prev) == 285 and len(added) == 56 and added == listed and prev < set(rows),
+check(len(prev) == 285 and len(added) == 59 and added == listed and prev < set(rows),
       f'Unexpected vendor module set: prev={len(prev)} added={len(added)} listed={len(listed)}')
 
 required_imports = {
@@ -50,5 +51,5 @@ for name, req in required_imports.items():
     check(not missing, f'{name}: missing required versioned imports {missing}')
     print(f'{name}: {rows[name]["imports"]} imports OK')
 
-print(f'56 vendor modules verified ({sum(int(rows[n]["imports"]) for n in added)} new imports, '
+print(f'59 vendor modules verified ({sum(int(rows[n]["imports"]) for n in added)} new imports, '
       f'{len(rows)} total external modules)')

@@ -6,7 +6,7 @@ root=$PWD
 base=${VENDOR_BASE:-$root/../port/vendor}
 soc_work=$(realpath "${1:?supply verified SoC work directory}")
 media_work=$(realpath "${2:?supply verified media work directory}")
-release=7.3.11-bushi.love-$VARIANT
+release=$([[ $VARIANT == release ]] && echo 7.3.11-bushi.love || echo 7.3.11-bushi.love-$VARIANT)
 
 test -s "$soc_work/verified.tsv"
 test -s "$media_work/verified.tsv"
@@ -26,5 +26,5 @@ git -C "$base" archive "$vendor_base" | tar -x -C "$VENDOR_SRC"
  git -c core.whitespace=cr-at-eol apply "$root/scripts/vendor-7311.patch"
 )
 bash scripts/build_vendor_7311.sh
-test "$(wc -l < "$VENDOR_LOG/modules.built")" = 56
+test "$(wc -l < "$VENDOR_LOG/modules.built")" = 59
 bash scripts/stage_vendor_7311.sh "$work" "$media_work"

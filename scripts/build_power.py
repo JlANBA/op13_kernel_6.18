@@ -68,21 +68,27 @@ def webui(files, archive, part):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ksu2", action="store_true", help="target PJZ110 ACK 7.3.11 test4b")
-    ksu2 = parser.parse_args().ksu2
-    release = "7.3.11-bushi.love-test4b" if ksu2 else "6.18.70-bushi.love-exp3"
-    cv = "v2.4.2" if ksu2 else "v2.4.1"
-    bundle = "v1.1.0" if ksu2 else "v1.0.0"
+    parser.add_argument("--release", action="store_true", help="target PJZ110 ACK 7.3.11 release")
+    args = parser.parse_args()
+    ksu2 = args.ksu2
+    rel73 = args.release
+    is73 = ksu2 or rel73
+    release = "7.3.11-bushi.love" if rel73 else ("7.3.11-bushi.love-test4b" if ksu2 else "6.18.70-bushi.love-exp3")
+    cv = "v2.4.2" if is73 else "v2.4.1"
+    bundle = "v1.1.0" if is73 else "v1.0.0"
     out = root / "out"
-    if ksu2:
+    if rel73:
+        out /= "power-7311-release"
+    elif ksu2:
         out /= "power-7311"
     meta = {
         "RELEASE": release,
-        "LABEL": "test4b" if ksu2 else "EXP3",
-        "VERSION": bundle + ("-test4b" if ksu2 else "-exp3"),
-        "CODE": "10100" if ksu2 else "10000",
+        "LABEL": "7.3.11" if rel73 else ("test4b" if ksu2 else "EXP3"),
+        "VERSION": bundle + ("-7.3.11" if rel73 else ("-test4b" if ksu2 else "-exp3")),
+        "CODE": "10100" if is73 else "10000",
         "CVCHG": cv[1:],
-        "DEFAULT": "首次安装解容默认关闭，升级保留原配置" if ksu2 else "首次安装默认 A1 2800 mV",
-        "NOTICE": ("首次安装解容默认关闭。降低关机电压会增加深放风险" if ksu2
+        "DEFAULT": "首次安装解容默认关闭，升级保留原配置" if is73 else "首次安装默认 A1 2800 mV",
+        "NOTICE": ("首次安装解容默认关闭。降低关机电压会增加深放风险" if is73
                    else "首次安装解容，默认 A1 2800 mV，使用系统电量显示"),
     }
     files = {}
@@ -131,7 +137,7 @@ exec "$MODDIR/bin/uvctl.bin" "$@"
 if [ "$1" = --recon ]; then exec "$MODDIR/bin/cvchg" recon; fi
 exec "$MODDIR/bin/cvchg" webui "$@"
 '''
-    if ksu2:
+    if is73:
         files["uvctl/uvctl.conf"] = once(files["uvctl/uvctl.conf"].decode(), "ENABLED=1", "ENABLED=0").encode()
     destination = out / "power" / f"bushi_power-{bundle}-{release}.zip"
     destination.parent.mkdir(exist_ok=True)

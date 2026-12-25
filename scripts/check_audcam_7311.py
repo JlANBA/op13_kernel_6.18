@@ -9,7 +9,8 @@ import sys
 work = Path(sys.argv[1]).resolve()
 vendor_work = Path(sys.argv[2]).resolve()
 variant = os.environ.get('VARIANT', 'test2')
-stage = work / f'stage/lib/modules/7.3.11-bushi.love-{variant}/updates'
+rel = '7.3.11-bushi.love' if variant == 'release' else f'7.3.11-bushi.love-{variant}'
+stage = work / f'stage/lib/modules/{rel}/updates'
 
 
 def check(ok, detail):
@@ -24,7 +25,7 @@ with (vendor_work / 'verified.tsv').open() as f:
 
 added = set(rows) - prev
 listed = set((work / 'audcam.list').read_text().splitlines())
-check(len(prev) == 341 and len(added) == 64 and added == listed and prev < set(rows),
+check(len(prev) == 344 and len(added) == 64 and added == listed and prev < set(rows),
       f'Unexpected audcam module set: prev={len(prev)} added={len(added)} listed={len(listed)}')
 
 required_imports = {

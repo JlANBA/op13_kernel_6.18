@@ -1,0 +1,204 @@
+#!/bin/bash
+# End-to-end release packager for OnePlus 13 (SM8750 / PJZ110) Linux 7.3.11-bushi.love.
+# Produces:
+#   - out/boot-release/boot-full.img (96 MiB header v4 + AVB hash footer)
+#   - out/boot-release/AnyKernel3-OP13-7.3.11-bushi.love.zip (verified with test_ak3.sh)
+#   - out/power-7311-release/power/bushi_power-v1.1.0-7.3.11-bushi.love.zip (+ optional cvchg/uvctl)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+REL=7.3.11-bushi.love
+C=$ROOT/src/common-test4-mc
+O=$ROOT/out/gki-7311-release
+B=$ROOT/out/boot-release
+T=$B/stage
+ST=$ROOT/device/op13/stock
+JOBS=${JOBS:-12}
+
+export PATH=/usr/lib/llvm-22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C.UTF-8 RUSTUP_TOOLCHAIN=1.98.1 LIBCLANG_PATH=/usr/lib/llvm-22/lib
+export KBUILD_KCONFIG="$O/Kconfig.pjz110"
+export KBUILD_BUILD_HOST=build-host KBUILD_BUILD_USER=build-user KBUILD_BUILD_VERSION=1
+export KBUILD_BUILD_TIMESTAMP="$(git -C "$ROOT/src/common" show -s --format=%cD stable-tip)"
+KMAKE=(make -C "$C" O="$O" ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION= KCPPFLAGS=-D__ANDROID_COMMON_KERNEL__)
+
+test -d "$C" && test -f "$O/.config" || {
+    echo "build_release_7311: prepare $C and $O first" >&2
+    exit 1
+}
+
+# 1. Build 7.3.11-bushi.love GKI Image + signed modules
+GKI_STAGE=$ROOT/out/modules-7311-release
+GKI_CMDLINE=$(sed -n 's/^CONFIG_CMDLINE="\(.*\)"$/\1/p' "$C/arch/arm64/configs/gki_defconfig")
+"$C/scripts/config" --file "$O/.config" \
+    --set-str LOCALVERSION "-bushi.love" \
+    -d LOCALVERSION_AUTO \
+    -d ZRAM -d ZSWAP \
+    -e MEMCOMP --set-str MEMCOMP_DEFAULT_COMPRESSOR zstd -d MEMCOMP_DEBUG_STATS \
+    -e ZSMALLOC --set-val ZSMALLOC_CHAIN_SIZE 16 -d ZSMALLOC_STAT \
+    -e CRYPTO_LZ4 -e CRYPTO_LZ4HC -e CRYPTO_ZSTD \
+    --set-str INITRAMFS_SOURCE "" \
+    --set-str CMDLINE "$GKI_CMDLINE"
+"${KMAKE[@]}" olddefconfig > /dev/null
+"${KMAKE[@]}" -j"$JOBS" Image modules
+test "$(head -1 "$O/include/config/kernel.release")" = "$REL"
+rm -rf "$GKI_STAGE" && mkdir -p "$GKI_STAGE"
+"${KMAKE[@]}" -j"$JOBS" modules_install INSTALL_MOD_STRIP=1 INSTALL_MOD_PATH="$GKI_STAGE"
+VARIANT=release python3 -I "$ROOT/scripts/verify_gki_7311.py" "$GKI_STAGE"
+
+# 2. Build & verify all 408 external modules (SoC 249 + Media 36 + Vendor 59 + Audcam 64)
+export VARIANT=release
+bash "$ROOT/scripts/test_soc_7311.sh" "$GKI_STAGE" | tee "$ROOT/out/release-soc.log"
+SOC_WORK=$(sed -n 's/^SoC work: //p' "$ROOT/out/release-soc.log" | tail -1)
+bash "$ROOT/scripts/test_media_7311.sh" "$SOC_WORK" | tee "$ROOT/out/release-media.log"
+MEDIA_WORK=$(sed -n 's/^Media work: //p' "$ROOT/out/release-media.log" | tail -1)
+bash "$ROOT/scripts/test_vendor_7311.sh" "$SOC_WORK" "$MEDIA_WORK" | tee "$ROOT/out/release-vendor.log"
+VENDOR_WORK=$(sed -n 's/^Vendor work: //p' "$ROOT/out/release-vendor.log" | tail -1)
+bash "$ROOT/scripts/test_audcam_7311.sh" "$SOC_WORK" "$VENDOR_WORK" | tee "$ROOT/out/release-audcam.log"
+AUDCAM_WORK=$(sed -n 's/^Audcam work: //p' "$ROOT/out/release-audcam.log" | tail -1)
+MOD_SRC=$AUDCAM_WORK/stage/lib/modules/$REL
+
+# 3. Build helpers & stage module layer
+PROD_CMDLINE="op13_modload_tolerate=1 driver_async_probe=synaptics_tcm_spi,synaptics_tcm_hbp oplus_bsp_synaptics_tcm2.async_probe=1 msm_drm.k618_bl_level=1433 printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 initcall_blacklist=qcom_geni_serial_init android_arch_task_struct_size=512 sched_proxy_exec=0 erofs.reserved_pages=64 restrict_cma_redirect=false sysctl.kernel.sched_util_clamp_min_rt_default=0 fw_devlink=on"
+
+rm -rf "$B" && mkdir -p "$T/rd/lib/modules" "$T/mods/lib/modules/$REL/kernel" "$B/helpers" "$B/tango32"
+cp "$ROOT/modules/k618_load.c" "$B/helpers/"
+echo "obj-m += k618_load.o" > "$B/helpers/Kbuild"
+"${KMAKE[@]}" M="$B/helpers" modules
+cp "$ROOT/modules/tango32/tango32.c" "$ROOT/modules/tango32/tango32.h" "$B/tango32/"
+echo "obj-m += tango32.o" > "$B/tango32/Kbuild"
+"${KMAKE[@]}" M="$B/tango32" modules
+clang --target=aarch64-linux-gnu -O2 -nostdlib -static -ffreestanding -fno-stack-protector \
+    -fuse-ld=lld -Wl,--build-id=none -s -o "$T/rd/k618_umh" "$ROOT/modules/k618_umh.c"
+chmod 755 "$T/rd/k618_umh"
+
+K=$T/mods/lib/modules/$REL/kernel
+SIGN() { "$O/scripts/sign-file" sha256 "$O/certs/signing_key.pem" "$O/certs/signing_key.x509" "$1"; }
+for f in "$MOD_SRC/updates/"*.ko; do cp "$f" "$K/$(basename "$f")"; done
+for f in "$B/helpers/k618_load.ko" "$B/tango32/tango32.ko"; do
+    llvm-strip --strip-debug -o "$K/$(basename "$f")" "$f"
+    SIGN "$K/$(basename "$f")"
+done
+
+DROP="governor_msm_adreno_tz governor_gpubw_mon oplus_bsp_memleak_detect qcom-dload-mode qcom_dynamic_ramoops qcom_wdt_core gh_virt_wdt"
+mods_drop=$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$ROOT/device/op13/mods-drop.txt")
+for d in $mods_drop $DROP; do
+    rm -f "$K/$d.ko" "$K/${d//-/_}.ko" "$K/${d//_/-}.ko"
+done
+
+canon() { basename "$1" .ko | tr '-' '_'; }
+declare -A HAVE DROP_SET
+for f in "$K"/*.ko; do HAVE[$(canon "$f")]=1; done
+for d in $mods_drop $DROP; do DROP_SET[${d//-/_}]=1; done
+while read -r f; do
+    c=$(canon "$f")
+    [ -n "${HAVE[$c]:-}" ] && continue
+    [ -n "${DROP_SET[$c]:-}" ] && continue
+    cp "$f" "$K/"
+    HAVE[$c]=1
+done < <(find "$MOD_SRC/kernel" -name '*.ko' | sort)
+
+cp "$O/modules.builtin" "$O/modules.builtin.modinfo" "$T/mods/lib/modules/$REL/"
+depmod -b "$T/mods" -F "$O/System.map" -e "$REL" 2> "$B/depmod.err" || true
+M=$T/mods/lib/modules/$REL
+cp "$K"/*.ko "$T/rd/lib/modules/"
+sed -e 's|kernel/|/lib/modules/|g' "$M/modules.dep" > "$T/rd/lib/modules/modules.dep"
+cp "$M/modules.alias" "$M/modules.softdep" "$M/modules.builtin" "$M/modules.builtin.modinfo" "$T/rd/lib/modules/"
+
+cat > "$B/late-extras.list" <<'EOF'
+kernel_fb
+oplus_mm_kevent
+oplus_mm_kevent_fb
+oplus_magcvr_notify
+oplus_magnetic_cover
+oplus_magcvr_ak09973
+oplus_magcvr_mkh100a
+oplus_magcvr_mxm1120
+oplus_bsp_tri_key
+oplus_ak09970
+oplus_secure_common
+oplus_bsp_uff_fp_driver
+haptic_feedback
+oplus_haptic
+oplus_sensor_deviceinfo
+oplus_sensor_feedback
+oplus_sensor_interact
+oplus_sensor_ir_core
+oplus_sensor_kookong_ir_spi
+oplus_nfc
+nxp-nci
+stm_nfc_i2c
+stm_st54se_gpio
+oplus_power_hook
+oplus_rpmh_statics
+oplus_standby_netlink
+oplus_subsys_sleep_monitor
+oplus_mdmrst
+oplus_sync_fence
+oplus_cfg
+ufcs_class
+test_kit
+oplus_chg_v2
+oplus_gauge_i2c_rst
+oplus_wireless_pen
+EOF
+
+mkdir -p "$B/full"
+python3 -I "$ROOT/scripts/mklists.py" "$T/rd/lib/modules" "$ST" "$B/full" "$B/late-extras.list"
+python3 -I "$ROOT/scripts/hold_trace_7311.py" "$T/rd/lib/modules" "$B/full"
+python3 -I "$ROOT/scripts/k618_stage_crc.py" "$O/Module.symvers" "$T/rd/lib/modules" | tee "$B/crc.txt"
+
+# 4. Pack initramfs + relink Image with KernelSU + NoMount + EMBED_CMDLINE
+(cd "$T/rd" && find . -print0 | LC_ALL=C sort -z | cpio --null -H newc -o --owner=0:0 2>/dev/null) > "$B/initramfs-release.cpio"
+cp "$O/Module.symvers" "$B/Module.symvers.before"
+
+export KBUILD_KCONFIG="$B/Kconfig.release"
+{ printf '%s\n' "$(<"$O/Kconfig.pjz110")"; printf '\nsource "drivers/kernelsu/Kconfig"\n'; printf '\nsource "fs/nomount/Kconfig"\n'; } > "$KBUILD_KCONFIG"
+restore_cfg() {
+    export KBUILD_KCONFIG="$O/Kconfig.pjz110"
+    "$C/scripts/config" --file "$O/.config" --set-str INITRAMFS_SOURCE "" --set-str CMDLINE "$GKI_CMDLINE"
+    "${KMAKE[@]}" olddefconfig > /dev/null 2>&1 || true
+}
+trap restore_cfg EXIT
+
+"$C/scripts/config" --file "$O/.config" \
+    --set-str INITRAMFS_SOURCE "$B/initramfs-release.cpio" \
+    -d INITRAMFS_FORCE \
+    -e RD_ZSTD -e INITRAMFS_COMPRESSION_ZSTD \
+    --set-str CMDLINE "$GKI_CMDLINE $PROD_CMDLINE"
+"${KMAKE[@]}" olddefconfig > /dev/null
+cp "$O/.config" "$B/config-release"
+"${KMAKE[@]}" -j"$JOBS" security/selinux/
+"${KMAKE[@]}" -j"$JOBS" Image
+cmp -s <(awk -F'\t' '$3 == "vmlinux"' "$B/Module.symvers.before" | sort) <(sort "$O/vmlinux.symvers")
+cp "$O/arch/arm64/boot/Image" "$B/Image.full"
+restore_cfg
+trap - EXIT
+
+# 5. Pack 96 MiB boot-full.img with AVB hash footer
+BOOT_PART=$((96 * 1024 * 1024))
+python3 "$ROOT/tools/mkbootimg/mkbootimg.py" --header_version 4 --kernel "$B/Image.full" \
+    --cmdline "$PROD_CMDLINE" -o "$B/boot-full.img"
+AVB=$ROOT/tools/avb
+avb_prop() { sed -n "s/^$1=//p" "$ST/avb-boot.txt"; }
+python3 -I "$AVB/avbtool.py" add_hash_footer --image "$B/boot-full.img" --partition_size "$BOOT_PART" \
+    --partition_name boot --algorithm SHA256_RSA4096 --key "$AVB/testkey_rsa4096.pem" \
+    --prop "com.android.build.boot.os_version:$(avb_prop os_version)" \
+    --prop "com.android.build.boot.fingerprint:$(avb_prop fingerprint)" \
+    --prop "com.android.build.boot.security_patch:$(avb_prop security_patch)"
+python3 -I "$AVB/avbtool.py" info_image --image "$B/boot-full.img" > "$B/boot-full.img.avb.txt"
+
+# 6. Pack AnyKernel3 zip & verify
+VARIANT=release bash "$ROOT/scripts/build_ak3_7311.sh"
+bash "$ROOT/scripts/test_ak3.sh" "$B/AnyKernel3-OP13-$REL.zip"
+
+# 7. Optional: build & verify bushi_power (cvchg v2.4.2 + uvctl v13.0.0)
+if [[ ${BUILD_POWER:-1} == 1 ]]; then
+    export OP13_POWER_TARGET=release USE_CCACHE=0
+    bash "$ROOT/scripts/build_cvchg.sh"
+    bash "$ROOT/scripts/build_uvctl.sh"
+    python3 -I "$ROOT/scripts/build_power.py" --release
+    python3 -I "$ROOT/scripts/check_power_7311.py"
+fi
+
+echo "build_release_7311: OK ($REL)"

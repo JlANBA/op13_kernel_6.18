@@ -9,7 +9,8 @@ import sys
 work = Path(sys.argv[1]).resolve()
 variant = os.environ.get('VARIANT', 'test2')
 tree = work / 'media/vendor/qcom/opensource'
-stage = work / f'stage/lib/modules/7.3.11-bushi.love-{variant}/updates'
+rel = '7.3.11-bushi.love' if variant == 'release' else f'7.3.11-bushi.love-{variant}'
+stage = work / f'stage/lib/modules/{rel}/updates'
 
 
 def check(ok, detail):

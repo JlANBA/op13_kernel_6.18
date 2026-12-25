@@ -6,7 +6,7 @@ set -eo pipefail
 . "$ROOT/scripts/companion.sh" cvchg
 
 # Pin the upstream controller and its matching kernel source. No GKI CRC overrides.
-if [[ ${OP13_POWER_TARGET:-exp3} == ksu2 ]]; then
+if [[ ${OP13_POWER_TARGET:-exp3} == ksu2 || ${OP13_POWER_TARGET:-exp3} == release ]]; then
     tag=v2.4.2
     rev=52838e627748ccc56dcde0d173e56cb3b21dcae9
     zip_sha=7eccfc87fc6f8f8dee5c2033254f46c2d71c3c91fefdeba8a2e25dc3dc4b62a1

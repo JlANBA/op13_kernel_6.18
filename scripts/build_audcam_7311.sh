@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 K=$PWD
 variant=${VARIANT:-test2}
-C=$K/src/$([[ $variant == test4 || $variant == test4b ]] && echo common-test4 || echo common)
+C=$K/src/$([[ $variant == release ]] && echo common-test4-mc || ([[ $variant == test4 || $variant == test4b ]] && echo common-test4 || echo common))
 O=$K/out/gki-7311-$variant
 export KBUILD_KCONFIG="$O/Kconfig.pjz110"
 

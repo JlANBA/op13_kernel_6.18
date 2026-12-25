@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 K=$PWD
 variant=${VARIANT:-test2}
-C=$K/src/$([[ $variant == test4 || $variant == test4b ]] && echo common-test4 || echo common)
+C=$K/src/$([[ $variant == release ]] && echo common-test4-mc || ([[ $variant == test4 || $variant == test4b ]] && echo common-test4 || echo common))
 O=$K/out/gki-7311-$variant
 export KBUILD_KCONFIG="$O/Kconfig.pjz110"
 
@@ -68,6 +68,9 @@ SPECS=(
     "b1|bzl|oplus_rpmh_statics|vendor/oplus/kernel/power/rpmh||"
     "b1|bzl|oplus_standby_netlink|vendor/oplus/kernel/power/standby_netlink||"
     "b1|bzl|oplus_subsys_sleep_monitor|vendor/oplus/kernel/power/subsys_sleep_monitor/bazel||"
+    "b1|bzl|horae_shell_temp|vendor/oplus/kernel/cpu/thermal||"
+    "b1|bzl|oplus_ipa_thermal|vendor/oplus/kernel/cpu/thermal||"
+    "b1|bzl|thermal_pa_adc|vendor/oplus/kernel/cpu/thermal||"
     "b1|bzl|oplus_mdmrst|vendor/oplus/hardware/radio/mdmrst/bazel||"
     "b1|bzl|oplus_sync_fence|vendor/oplus/kernel/graphics||"
 
