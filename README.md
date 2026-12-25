@@ -41,7 +41,7 @@ bash scripts/build_release_7311.sh
 
 ## 真机验证记录
 
-- **设备**：国行一加 13（`PJZ110`，24 GB RAM，SM8750）
+- **设备与系统**：国行一加 13（`PJZ110`，24 GB RAM，SM8750），**ColorOS `PJZ110_17.0.1.202(CN01)`** 测试通过
 - **验证项**：一次进入 Fastboot 并临时启动进入桌面（`BOOT_COMPLETED=1`、`CE=true`）、`TAINT=4096`（0 内核 `WARN_ON`/`BUG`/`Oops`）、`memcomp: using zstd` 激活、`/proc/swaps` 无 `zram0`、449 个在线模块、KernelSU `3.3.2` + NoMount 正常、5G SA + 充电 + 壳温区 + 振动/SDAM 全部 0 报错。
 
 ## 相关文档
