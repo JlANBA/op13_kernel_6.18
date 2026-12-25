@@ -26,4 +26,21 @@ $bb grep -w bbr /proc/sys/net/ipv4/tcp_available_congestion_control || finish FA
 $bb rmmod tcp_bbr || finish FAIL
 if $bb grep -q '^tcp_bbr ' /proc/modules; then finish FAIL; fi
 echo "tcp_bbr inserted and removed"
+if [ -f /soc/list ]; then
+    failed=0
+    while read -r module; do
+        echo "SOC loading $module"
+        name=$($bb echo "${module%.ko}" | $bb tr '-' '_')
+        if $bb insmod "/soc/$module" && $bb grep -q "^$name " /proc/modules; then
+            echo "SOC loaded $module"
+        else
+            echo "SOC failed $module"
+            failed=1
+        fi
+    done < /soc/list
+    if $bb grep -q '^qrtr ' /proc/modules; then
+        /bin/qrtr-test || finish FAIL
+    fi
+    [ "$failed" = 0 ] || finish FAIL
+fi
 finish PASS

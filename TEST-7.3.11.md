@@ -2,7 +2,9 @@
 
 **仅供虚拟机与驱动移植测试。禁止刷入一加 13，也不要把 Image 放进 EXP3 的 AK3。**
 
-本轮只在 ARM64 QEMU virt 中运行最小 initramfs。没有启动 ColorOS、适配设备树和厂商驱动，也没有集成 KernelSU、NoMount 或 EXP3 电池模块。现有仓库的 build_downstream.sh、配置锁和打包脚本仍用于 6.18，不能用来打包此镜像。
+第二阶段的 SM8750 模块和 QEMU 结果见 [驱动移植记录](TEST-SOC-7.3.11.md)。以下是第一阶段的 GKI 基线。
+
+第一阶段只在 ARM64 QEMU virt 中运行最小 initramfs。没有启动 ColorOS、适配设备树和厂商驱动，也没有集成 KernelSU、NoMount 或 EXP3 电池模块。现有仓库的 build_downstream.sh、配置锁和打包脚本仍用于 6.18，不能用来打包此镜像。
 
 ## 源码和验证记录
 
