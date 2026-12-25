@@ -4,10 +4,14 @@ import hashlib
 from pathlib import Path
 import subprocess
 import sys
+import os
 import zlib
 
-out = Path(__file__).resolve().parents[1] / 'out/gki-7311'
-release = '7.3.11-bushi.love-test1'
+variant = os.environ.get('VARIANT', 'test1')
+if variant not in ('test1', 'test2'):
+    raise SystemExit('Unknown kernel variant')
+out = Path(__file__).resolve().parents[1] / ('out/gki-7311-test2' if variant == 'test2' else 'out/gki-7311')
+release = '7.3.11-bushi.love-' + variant
 stage = Path(sys.argv[1]) / 'lib/modules' / release / 'kernel'
 
 

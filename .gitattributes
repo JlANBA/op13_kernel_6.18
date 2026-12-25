@@ -5,3 +5,5 @@
 *.yml text eol=lf
 # Unified diff context has a mandatory leading space, even on blank lines.
 *.patch text eol=lf -whitespace
+# Vendor FPGA trace headers use CRLF. Preserve exact diff context.
+scripts/media-7311.patch -text !eol -whitespace

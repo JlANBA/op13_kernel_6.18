@@ -1160,9 +1160,33 @@ index 72ea581..b89c026 100644
  
  	if (using_legacy_binding) {
 diff --git a/drivers/iommu/dma-mapping-fast.c b/drivers/iommu/dma-mapping-fast.c
-index 7bf6f13..46d00c7 100644
+index 7bf6f13..dd30b76 100644
 --- a/drivers/iommu/dma-mapping-fast.c
 +++ b/drivers/iommu/dma-mapping-fast.c
+@@ -147,12 +147,12 @@ static dma_addr_t __fast_smmu_alloc_iova(struct dma_fast_smmu_mapping *mapping,
+ 	bit = bitmap_find_next_zero_area(mapping->clean_bitmap,
+ 					  mapping->num_4k_pages,
+ 					  mapping->next_start, nbits, align);
+-	if (unlikely(bit > mapping->num_4k_pages)) {
++	if (unlikely(bit >= mapping->num_4k_pages)) {
+ 		/* try wrapping */
+ 		bit = bitmap_find_next_zero_area(
+ 			mapping->clean_bitmap, mapping->num_4k_pages, 0, nbits,
+ 			align);
+-		if (unlikely(bit > mapping->num_4k_pages)) {
++		if (unlikely(bit >= mapping->num_4k_pages)) {
+ 			/*
+ 			 * If we just re-allocated a VA whose TLB hasn't been
+ 			 * invalidated since it was last used and unmapped, we
+@@ -179,7 +179,7 @@ static dma_addr_t __fast_smmu_alloc_iova(struct dma_fast_smmu_mapping *mapping,
+ 							mapping->num_4k_pages,
+ 								 0, nbits,
+ 								 align);
+-				if (unlikely(bit > mapping->num_4k_pages))
++				if (unlikely(bit >= mapping->num_4k_pages))
+ 					return DMA_MAPPING_ERROR;
+ 
+ 			} else {
 @@ -212,15 +212,15 @@ static void __fast_smmu_free_iova(struct dma_fast_smmu_mapping *mapping,
  	mapping->have_stale_tlbs = true;
  }
@@ -1468,6 +1492,19 @@ index 54779be..87ea7de 100644
  	irq_domain_remove(msi->inner_domain);
  free_bitmap:
  	kfree(msi->bitmap);
+diff --git a/drivers/pci/controller/pcie-qcom-ecam.c b/drivers/pci/controller/pcie-qcom-ecam.c
+index 31e660d..b66bb9f 100644
+--- a/drivers/pci/controller/pcie-qcom-ecam.c
++++ b/drivers/pci/controller/pcie-qcom-ecam.c
+@@ -285,7 +285,7 @@ static int qcom_msi_irq_domain_alloc(struct irq_domain *domain, unsigned int vir
+ 
+ 	pos = bitmap_find_next_zero_area(msi->bitmap, msi->nr_virqs, 0,
+ 					nr_irqs, nr_irqs - 1);
+-	if (pos > msi->nr_virqs) {
++	if (pos >= msi->nr_virqs) {
+ 		ret = -ENOSPC;
+ 		goto out;
+ 	}
 diff --git a/drivers/pinctrl/qcom/pinctrl-msm.c b/drivers/pinctrl/qcom/pinctrl-msm.c
 index a58bb7b..98e00bb 100644
 --- a/drivers/pinctrl/qcom/pinctrl-msm.c
@@ -1850,6 +1887,19 @@ index e67f1d8..082d5c2 100644
  
  	while (num_entries--) {
  		base = of_read_number(pos, nr_address_cells);
+diff --git a/drivers/soc/qcom/mpam/cpu_mpam.c b/drivers/soc/qcom/mpam/cpu_mpam.c
+index 5706458..4cdc3c8 100644
+--- a/drivers/soc/qcom/mpam/cpu_mpam.c
++++ b/drivers/soc/qcom/mpam/cpu_mpam.c
+@@ -538,7 +538,7 @@ static struct config_group *cpu_mpam_make_group(
+ 	part_id = bitmap_find_next_zero_area(part_id_free_bitmap,
+ 				   PARTID_AVAILABLE, 0, 1, 0);
+ 
+-	if (part_id > PARTID_AVAILABLE)
++	if (part_id >= PARTID_AVAILABLE)
+ 		return ERR_PTR(-ENOMEM);
+ 
+ 	partition = kzalloc(sizeof(struct cpu_mpam_partition), GFP_KERNEL);
 diff --git a/drivers/soc/qcom/qbt_handler.c b/drivers/soc/qcom/qbt_handler.c
 index be51519..e58b30e 100644
 --- a/drivers/soc/qcom/qbt_handler.c

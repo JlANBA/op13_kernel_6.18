@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-2.0-only
+obj-m += pjz110_selftest.o
+ccflags-y += -I$(KGSL_TEST_INCLUDE)

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+# An external msm_drm cannot select these hidden facilities through Kbuild.
+config PJZ110_EXTERNAL_DRM
+	bool
+	default y if ARM64 && DRM=y
+	select DRM_DISPLAY_HELPER
+	select DRM_CLIENT

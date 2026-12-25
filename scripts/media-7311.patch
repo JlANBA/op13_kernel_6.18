@@ -1,0 +1,3171 @@
+diff --git a/board/Kbuild b/board/Kbuild
+new file mode 100644
+index 0000000..66b79cb
+--- /dev/null
++++ b/board/Kbuild
+@@ -0,0 +1,23 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# OnePlus PJZ110 providers needed for the SM8750 display module.
++obj-m += oplusboot.o oplus_ftm_mode.o oplus_charger_present.o buildvariant.o cdt_integrity.o
++oplusboot-y := cmdline_parser/oplusboot.o
++oplus_ftm_mode-y := cmdline_parser/oplus_ftm_mode.o
++oplus_charger_present-y := cmdline_parser/oplus_charger_present.o
++buildvariant-y := cmdline_parser/buildvariant.o
++cdt_integrity-y := cmdline_parser/cdt_integrity.o
++
++obj-m += boot_mode.o oplus_bsp_boot_projectinfo.o device_info.o
++boot_mode-y := bootmode/boot_mode.o
++oplus_bsp_boot_projectinfo-y := projectinfo/qcom/oplus_project.o
++CFLAGS_projectinfo/qcom/oplus_project.o += -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 \
++	-DOPLUS_VND_BUILD_PLATFORM=\"SM8750\" -DOPLUS_VND_BUILD_CHIPSET_COMPANY=\"QCOM\"
++device_info-y := device_info/device_info.o
++CFLAGS_device_info/device_info.o += -DCONFIG_OPLUS_FEATURE_OPROJECT_MODULE=1
++
++obj-m += oplus_bsp_tp_notify.o oplus_bsp_fpga_notify.o oplus_bsp_fpga_monitor.o oplus_trackpoint_report.o
++oplus_bsp_tp_notify-y := touchpanel_notify/touchpanel_event_notify.o
++oplus_bsp_fpga_notify-y := fpga_notify/fpga_notify.o
++oplus_bsp_fpga_monitor-y := fpga_monitor/fpga_exception.o fpga_monitor/fpga_mid.o \
++	fpga_monitor/fpga_monitor.o fpga_monitor/fpga_proc.o
++oplus_trackpoint_report-y := trackpoint/oplus_trackpoint_report.o
+diff --git a/board/device_info/device_info.c b/board/device_info/device_info.c
+index 6c405c3..820cffe 100755
+--- a/board/device_info/device_info.c
++++ b/board/device_info/device_info.c
+@@ -1358,7 +1358,7 @@ static int get_process_name(char *process_name) {
+ 		pr_info("process id is %d, process_name is %s\n", process_info_tmp->process_id, process_info_tmp->process_name);
+ 		if (process_info_tmp->process_id == process_id_tmp) {
+ 			pr_info("get process name is %s\n", process_info_tmp->process_name);
+-			strncpy(process_name, process_info_tmp->process_name, DDR_INFO_LEN);
++			strscpy_pad(process_name, process_info_tmp->process_name, DDR_INFO_LEN);
+ 			return 0;
+ 		}
+ 		process_info_tmp++;
+@@ -1675,3 +1675,4 @@ device_info_init(void)
+ device_initcall(device_info_init);
+ 
+ MODULE_LICENSE("GPL v2");
++MODULE_IMPORT_NS("IIO_CONSUMER");
+diff --git a/board/fpga_monitor/fpga_monitor.c b/board/fpga_monitor/fpga_monitor.c
+index 2fd7d43..d9d2a07 100755
+--- a/board/fpga_monitor/fpga_monitor.c
++++ b/board/fpga_monitor/fpga_monitor.c
+@@ -796,10 +796,10 @@ static int fpga_dts_init(struct fpga_mnt_pri *mnt_pri)
+ 	rc = of_property_read_string(np, "clock-names", &clock_name);
+ 	if (rc < 0) {
+ 		FPGA_ERR("clock-names not defined, use default\n");
+-		strncpy(mnt_pri->clk_name, "bb_clk4", 16);
++		strscpy_pad(mnt_pri->clk_name, "bb_clk4", 16);
+ 	} else {
+ 		FPGA_INFO("got clk name : %s.\n", clock_name);
+-		strncpy(mnt_pri->clk_name, clock_name, 16);
++		strscpy_pad(mnt_pri->clk_name, clock_name, 16);
+ 	}
+ 
+ 	rc = of_property_read_u32(np, "platform_support_project_dir", &temp);
+diff --git a/board/fpga_monitor/fpga_monitor.h b/board/fpga_monitor/fpga_monitor.h
+index b3287f0..1849201 100755
+--- a/board/fpga_monitor/fpga_monitor.h
++++ b/board/fpga_monitor/fpga_monitor.h
+@@ -13,7 +13,7 @@
+ #include <linux/hrtimer.h>
+ #include <linux/platform_device.h>
+ #include <linux/version.h>
+-#include "../../../../fs/proc/internal.h"
++#include <linux/proc_fs.h>
+ #include <soc/oplus/system/oplus_project.h>
+ 
+ #include "fpga_exception.h"
+diff --git a/board/fpga_monitor/fpga_trace.h b/board/fpga_monitor/fpga_trace.h
+index 99b094f..a485ae5 100755
+--- a/board/fpga_monitor/fpga_trace.h
++++ b/board/fpga_monitor/fpga_trace.h
+@@ -32,7 +32,7 @@ TRACE_EVENT(fpga_stat,
+ 		__entry->timestamp_ms	= timestamp_ms;
+ 		__entry->mversion		= mversion;
+ 		__entry->sversion		= sversion;
+-		strncpy(__get_dynamic_array(fpga_register), fpga_register, strlen(fpga_register) + 1),
++		memcpy(__get_dynamic_array(fpga_register), fpga_register, __get_dynamic_array_len(fpga_register));
+ 		__entry->fpga_i2c_read_fail	= fpga_i2c_read_fail;
+ 		__entry->fpga_soft_reset	= fpga_soft_reset;
+ 		__entry->fpga_hard_reset	= fpga_hard_reset;
+@@ -48,7 +48,7 @@ TRACE_EVENT(fpga_stat,
+ #endif /* _FPGA_TRACE_H */
+ 
+ #undef TRACE_INCLUDE_PATH
+-#define TRACE_INCLUDE_PATH /home/bushi/kernel/build-exp3/kernel/out/vendor/op13/tree/vendor/oplus/kernel/device_info/oplus_fpga/fpga_monitor
++#define TRACE_INCLUDE_PATH board/fpga_monitor
+ #undef TRACE_INCLUDE_FILE
+ #define TRACE_INCLUDE_FILE fpga_trace
+ 
+diff --git a/board/projectinfo/qcom/oplus_project.c b/board/projectinfo/qcom/oplus_project.c
+index 6bd4495..84c94c4 100755
+--- a/board/projectinfo/qcom/oplus_project.c
++++ b/board/projectinfo/qcom/oplus_project.c
+@@ -130,10 +130,10 @@ static void init_project_version(void)
+             return;
+         }
+ 
+-        pr_info("get smem size=%d, size of ocdt=%d\n", smem_size, sizeof(ProjectInfoOCDT));
++        pr_info("get smem size=%zu, size of ocdt=%zu\n", smem_size, sizeof(ProjectInfoOCDT));
+         if (smem_size != sizeof(ProjectInfoOCDT)) {
+             old_midplat_version = true;
+-            pr_info("get smem size=%d, size of ocdt=%d\n", smem_size, sizeof(ProjectInfoOCDT));
++            pr_info("get smem size=%zu, size of ocdt=%zu\n", smem_size, sizeof(ProjectInfoOCDT));
+         }
+ 
+         g_project = (ProjectInfoOCDT *)smem_addr;
+diff --git a/inc/frame_boost/frame_boost_trace.h b/inc/frame_boost/frame_boost_trace.h
+index 5c39468..f515025 100755
+--- a/inc/frame_boost/frame_boost_trace.h
++++ b/inc/frame_boost/frame_boost_trace.h
+@@ -44,9 +44,9 @@ TRACE_EVENT(find_frame_boost_cpu,
+ 
+ #undef TRACE_INCLUDE_PATH
+ #ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
+-#define TRACE_INCLUDE_PATH /home/bushi/kernel/build-exp3/kernel/out/vendor/op13/tree/vendor/oplus/kernel/cpu/sched/frame_boost
++#define TRACE_INCLUDE_PATH inc/frame_boost
+ #else
+-#define TRACE_INCLUDE_PATH /home/bushi/kernel/build-exp3/kernel/out/vendor/op13/tree/vendor/oplus/kernel/cpu/sched/frame_boost
++#define TRACE_INCLUDE_PATH inc/frame_boost
+ #endif
+ 
+ #undef TRACE_INCLUDE_FILE
+diff --git a/inc/sched_assist/cputime.h b/inc/sched_assist/cputime.h
+index ef15666..b3ff8e0 100755
+--- a/inc/sched_assist/cputime.h
++++ b/inc/sched_assist/cputime.h
+@@ -6,7 +6,7 @@
+ #define TRACE_SYSTEM cputime
+ 
+ #undef TRACE_INCLUDE_PATH
+-#define TRACE_INCLUDE_PATH /home/bushi/kernel/build-exp3/kernel/out/vendor/op13/tree/vendor/oplus/kernel/cpu/sched/sched_assist
++#define TRACE_INCLUDE_PATH inc/sched_assist
+ 
+ #if !defined(_TRACE_HOOK_CPUTIME_H) || defined(TRACE_HEADER_MULTI_READ)
+ #define _TRACE_HOOK_CPUTIME_H
+diff --git a/inc/sched_assist/trace_sched_assist.h b/inc/sched_assist/trace_sched_assist.h
+index ea5bfcc..5c0c19c 100755
+--- a/inc/sched_assist/trace_sched_assist.h
++++ b/inc/sched_assist/trace_sched_assist.h
+@@ -93,9 +93,9 @@ DEFINE_EVENT(inherit_ux_template, inherit_ux_unset,
+ 
+ #undef TRACE_INCLUDE_PATH
+ #ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
+-#define TRACE_INCLUDE_PATH /home/bushi/kernel/build-exp3/kernel/out/vendor/op13/tree/vendor/oplus/kernel/cpu/sched/sched_assist
++#define TRACE_INCLUDE_PATH inc/sched_assist
+ #else
+-#define TRACE_INCLUDE_PATH /home/bushi/kernel/build-exp3/kernel/out/vendor/op13/tree/vendor/oplus/kernel/cpu/sched/sched_assist
++#define TRACE_INCLUDE_PATH inc/sched_assist
+ #endif
+ 
+ #undef TRACE_INCLUDE_FILE
+diff --git a/vendor/qcom/opensource/display-drivers/msm-lease/msm_lease_drv.c b/vendor/qcom/opensource/display-drivers/msm-lease/msm_lease_drv.c
+index 42f39f5..a7a4985 100644
+--- a/vendor/qcom/opensource/display-drivers/msm-lease/msm_lease_drv.c
++++ b/vendor/qcom/opensource/display-drivers/msm-lease/msm_lease_drv.c
+@@ -424,7 +424,7 @@ end:
+ static int msm_lease_lastclose(struct msm_lease *lease)
+ {
+ 	struct drm_modeset_acquire_ctx ctx;
+-	struct drm_atomic_state *state;
++	struct drm_atomic_commit *state;
+ 	struct drm_crtc *crtc;
+ 	struct drm_crtc_state *crtc_state;
+ 	struct drm_connector *connector;
+@@ -434,7 +434,7 @@ static int msm_lease_lastclose(struct msm_lease *lease)
+ 	struct drm_plane_state *plane_state;
+ 	int ret;
+ 
+-	state = drm_atomic_state_alloc(lease->drm_dev);
++	state = drm_atomic_commit_alloc(lease->drm_dev);
+ 	if (!state)
+ 		return -ENOMEM;
+ 
+@@ -497,12 +497,12 @@ retry:
+ 	ret = drm_atomic_commit(state);
+ end:
+ 	if (ret == -EDEADLK) {
+-		drm_atomic_state_clear(state);
++		drm_atomic_commit_clear(state);
+ 		drm_modeset_backoff(&ctx);
+ 		goto retry;
+ 	}
+ 
+-	drm_atomic_state_put(state);
++	drm_atomic_commit_put(state);
+ 	drm_modeset_drop_locks(&ctx);
+ 	drm_modeset_acquire_fini(&ctx);
+ 
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_drm.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_drm.c
+index 1224332..0d79525 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_drm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_drm.c
+@@ -74,7 +74,8 @@ static int dp_bridge_attach(struct drm_bridge *dp_bridge, struct drm_encoder *en
+ 	return 0;
+ }
+ 
+-static void dp_bridge_pre_enable(struct drm_bridge *drm_bridge)
++static void dp_bridge_pre_enable(struct drm_bridge *drm_bridge,
++				struct drm_atomic_commit *commit)
+ {
+ 	int rc = 0;
+ 	struct dp_bridge *bridge;
+@@ -122,7 +123,8 @@ static void dp_bridge_pre_enable(struct drm_bridge *drm_bridge)
+ 		       bridge->id, rc);
+ }
+ 
+-static void dp_bridge_enable(struct drm_bridge *drm_bridge)
++static void dp_bridge_enable(struct drm_bridge *drm_bridge,
++				struct drm_atomic_commit *commit)
+ {
+ 	int rc = 0;
+ 	struct dp_bridge *bridge;
+@@ -152,7 +154,8 @@ static void dp_bridge_enable(struct drm_bridge *drm_bridge)
+ 		       bridge->id, rc);
+ }
+ 
+-static void dp_bridge_disable(struct drm_bridge *drm_bridge)
++static void dp_bridge_disable(struct drm_bridge *drm_bridge,
++				struct drm_atomic_commit *commit)
+ {
+ 	int rc = 0;
+ 	struct dp_bridge *bridge;
+@@ -191,7 +194,8 @@ static void dp_bridge_disable(struct drm_bridge *drm_bridge)
+ 	}
+ }
+ 
+-static void dp_bridge_post_disable(struct drm_bridge *drm_bridge)
++static void dp_bridge_post_disable(struct drm_bridge *drm_bridge,
++				struct drm_atomic_commit *commit)
+ {
+ 	int rc = 0;
+ 	struct dp_bridge *bridge;
+@@ -299,12 +303,15 @@ end:
+ }
+ 
+ static const struct drm_bridge_funcs dp_bridge_ops = {
++	.atomic_create_state = drm_atomic_helper_bridge_create_state,
++	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
++	.atomic_destroy_state = drm_atomic_helper_bridge_destroy_state,
+ 	.attach       = dp_bridge_attach,
+ 	.mode_fixup   = dp_bridge_mode_fixup,
+-	.pre_enable   = dp_bridge_pre_enable,
+-	.enable       = dp_bridge_enable,
+-	.disable      = dp_bridge_disable,
+-	.post_disable = dp_bridge_post_disable,
++	.atomic_pre_enable   = dp_bridge_pre_enable,
++	.atomic_enable       = dp_bridge_enable,
++	.atomic_disable      = dp_bridge_disable,
++	.atomic_post_disable = dp_bridge_post_disable,
+ 	.mode_set     = dp_bridge_mode_set,
+ };
+ 
+@@ -577,7 +584,7 @@ void dp_connector_post_open(struct drm_connector *connector, void *display)
+ 
+ int dp_connector_atomic_check(struct drm_connector *connector,
+ 	void *display,
+-	struct drm_atomic_state *a_state)
++	struct drm_atomic_commit *a_state)
+ {
+ 	struct sde_connector *sde_conn;
+ 	struct drm_connector_state *old_state;
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_drm.h b/vendor/qcom/opensource/display-drivers/msm/dp/dp_drm.h
+index 560bf3d..5ad7119 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_drm.h
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_drm.h
+@@ -47,7 +47,7 @@ int dp_connector_config_hdr(struct drm_connector *connector,
+  */
+ int dp_connector_atomic_check(struct drm_connector *connector,
+ 	void *display,
+-	struct drm_atomic_state *state);
++	struct drm_atomic_commit *state);
+ 
+ /**
+  * dp_connector_set_colorspace - callback to set new colorspace
+@@ -202,7 +202,7 @@ static inline int dp_connector_config_hdr(struct drm_connector *connector,
+ }
+ 
+ static inline int dp_connector_atomic_check(struct drm_connector *connector,
+-		void *display, struct drm_atomic_state *state)
++		void *display, struct drm_atomic_commit *state)
+ {
+ 	return 0;
+ }
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_mst_drm.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_mst_drm.c
+index 662f097..44e6524 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_mst_drm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_mst_drm.c
+@@ -67,7 +67,7 @@
+ 
+ struct dp_drm_mst_fw_helper_ops {
+ #if (KERNEL_VERSION(6, 1, 0) <= LINUX_VERSION_CODE)
+-	int (*atomic_find_time_slots)(struct drm_atomic_state *state,
++	int (*atomic_find_time_slots)(struct drm_atomic_commit *state,
+ 			struct drm_dp_mst_topology_mgr *mgr,
+ 			struct drm_dp_mst_port *port,
+ 			int pbn);
+@@ -79,7 +79,7 @@ struct dp_drm_mst_fw_helper_ops {
+ 			struct drm_dp_mst_atomic_payload *payload);
+ #else
+ 	int (*update_payload_part2)(struct drm_dp_mst_topology_mgr *mgr,
+-			struct drm_atomic_state *state,
++			struct drm_atomic_commit *state,
+ 			struct drm_dp_mst_atomic_payload *payload);
+ #endif
+ #if (KERNEL_VERSION(6, 7, 0) <= LINUX_VERSION_CODE)
+@@ -98,7 +98,7 @@ struct dp_drm_mst_fw_helper_ops {
+ #endif
+ #else
+ 
+-	int (*atomic_find_vcpi_slots)(struct drm_atomic_state *state,
++	int (*atomic_find_vcpi_slots)(struct drm_atomic_commit *state,
+ 			struct drm_dp_mst_topology_mgr *mgr,
+ 			struct drm_dp_mst_port *port,
+ 			int pbn, int pbn_div);
+@@ -107,7 +107,7 @@ struct dp_drm_mst_fw_helper_ops {
+ 	void (*reset_vcpi_slots)(struct drm_dp_mst_topology_mgr *mgr,
+ 			struct drm_dp_mst_port *port);
+ #endif
+-	int (*atomic_release_time_slots)(struct drm_atomic_state *state,
++	int (*atomic_release_time_slots)(struct drm_atomic_commit *state,
+ 			struct drm_dp_mst_topology_mgr *mgr,
+ 			struct drm_dp_mst_port *port);
+ 	int (*calc_pbn_mode)(struct dp_display_mode *dp_mode);
+@@ -214,13 +214,21 @@ static void dp_mst_destroy_bridge_state(struct drm_private_obj *obj,
+ 	kfree(priv_state);
+ }
+ 
++static struct drm_private_state *dp_mst_create_bridge_state(struct drm_private_obj *obj)
++{
++	struct dp_mst_bridge_state *state = kzalloc(sizeof(*state), GFP_KERNEL);
++
++	return state ? &state->base : ERR_PTR(-ENOMEM);
++}
++
+ static const struct drm_private_state_funcs dp_mst_bridge_state_funcs = {
++	.atomic_create_state = dp_mst_create_bridge_state,
+ 	.atomic_duplicate_state = dp_mst_duplicate_bridge_state,
+ 	.atomic_destroy_state = dp_mst_destroy_bridge_state,
+ };
+ 
+ static struct dp_mst_bridge_state *dp_mst_get_bridge_atomic_state(
+-		struct drm_atomic_state *state, struct dp_mst_bridge *bridge)
++		struct drm_atomic_commit *state, struct dp_mst_bridge *bridge)
+ {
+ 	struct drm_device *dev = bridge->base.dev;
+ 
+@@ -469,7 +477,7 @@ end:
+ 	return ret;
+ }
+ 
+-static int _dp_mst_compute_config(struct drm_atomic_state *state,
++static int _dp_mst_compute_config(struct drm_atomic_commit *state,
+ 		struct dp_mst_private *mst, struct drm_connector *connector,
+ 		struct dp_display_mode *mode)
+ {
+@@ -867,7 +875,8 @@ static void _dp_mst_bridge_pre_disable_part2(struct dp_mst_bridge *dp_bridge)
+ 			dp_bridge->id);
+ }
+ 
+-static void dp_mst_bridge_pre_enable(struct drm_bridge *drm_bridge)
++static void dp_mst_bridge_pre_enable(struct drm_bridge *drm_bridge,
++				struct drm_atomic_commit *commit)
+ {
+ 	int rc = 0;
+ 	struct dp_mst_bridge *bridge;
+@@ -937,7 +946,8 @@ end:
+ 	mutex_unlock(&mst->mst_lock);
+ }
+ 
+-static void dp_mst_bridge_enable(struct drm_bridge *drm_bridge)
++static void dp_mst_bridge_enable(struct drm_bridge *drm_bridge,
++				struct drm_atomic_commit *commit)
+ {
+ 	int rc = 0;
+ 	struct dp_mst_bridge *bridge;
+@@ -971,7 +981,8 @@ static void dp_mst_bridge_enable(struct drm_bridge *drm_bridge)
+ 	SDE_EVT32_EXTERNAL(SDE_EVTLOG_FUNC_EXIT, DP_MST_CONN_ID(bridge));
+ }
+ 
+-static void dp_mst_bridge_disable(struct drm_bridge *drm_bridge)
++static void dp_mst_bridge_disable(struct drm_bridge *drm_bridge,
++				struct drm_atomic_commit *commit)
+ {
+ 	int rc = 0;
+ 	struct dp_mst_bridge *bridge;
+@@ -1015,7 +1026,8 @@ static void dp_mst_bridge_disable(struct drm_bridge *drm_bridge)
+ 	mutex_unlock(&mst->mst_lock);
+ }
+ 
+-static void dp_mst_bridge_post_disable(struct drm_bridge *drm_bridge)
++static void dp_mst_bridge_post_disable(struct drm_bridge *drm_bridge,
++				struct drm_atomic_commit *commit)
+ {
+ 	int rc = 0, conn = 0;
+ 	struct dp_mst_bridge *bridge;
+@@ -1100,12 +1112,15 @@ dp_mst_drm_fixed_connector_init(struct dp_display *dp_display,
+ 				struct drm_encoder *encoder);
+ 
+ static const struct drm_bridge_funcs dp_mst_bridge_ops = {
++	.atomic_create_state = drm_atomic_helper_bridge_create_state,
++	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
++	.atomic_destroy_state = drm_atomic_helper_bridge_destroy_state,
+ 	.attach       = dp_mst_bridge_attach,
+ 	.mode_fixup   = dp_mst_bridge_mode_fixup,
+-	.pre_enable   = dp_mst_bridge_pre_enable,
+-	.enable       = dp_mst_bridge_enable,
+-	.disable      = dp_mst_bridge_disable,
+-	.post_disable = dp_mst_bridge_post_disable,
++	.atomic_pre_enable   = dp_mst_bridge_pre_enable,
++	.atomic_enable       = dp_mst_bridge_enable,
++	.atomic_disable      = dp_mst_bridge_disable,
++	.atomic_post_disable = dp_mst_bridge_post_disable,
+ 	.mode_set     = dp_mst_bridge_mode_set,
+ };
+ 
+@@ -1113,7 +1128,6 @@ int dp_mst_drm_bridge_init(void *data, struct drm_encoder *encoder)
+ {
+ 	int rc = 0;
+ 	struct dp_mst_bridge *bridge = NULL;
+-	struct dp_mst_bridge_state *state;
+ 	struct drm_device *dev;
+ 	struct dp_display *display = data;
+ 	struct msm_drm_private *priv = NULL;
+@@ -1152,15 +1166,9 @@ int dp_mst_drm_bridge_init(void *data, struct drm_encoder *encoder)
+ 
+ 	priv->bridges[priv->num_bridges++] = &bridge->base;
+ 
+-	state = kzalloc(sizeof(*state), GFP_KERNEL);
+-	if (state == NULL) {
+-		rc = -ENOMEM;
++	rc = drm_atomic_private_obj_init(dev, &bridge->obj, &dp_mst_bridge_state_funcs);
++	if (rc)
+ 		goto end;
+-	}
+-
+-	drm_atomic_private_obj_init(dev, &bridge->obj,
+-				    &state->base,
+-				    &dp_mst_bridge_state_funcs);
+ 
+ 	DP_MST_DEBUG("mst drm bridge init. bridge id:%d\n", i);
+ 
+@@ -1176,7 +1184,7 @@ int dp_mst_drm_bridge_init(void *data, struct drm_encoder *encoder)
+ 				bridge->encoder);
+ 		if (bridge->fixed_connector == NULL) {
+ 			DP_ERR("failed to create fixed connector\n");
+-			kfree(state);
++			drm_atomic_private_obj_fini(&bridge->obj);
+ 			rc = -ENOMEM;
+ 			goto end;
+ 		}
+@@ -1478,7 +1486,7 @@ end:
+ }
+ 
+ static int dp_mst_connector_atomic_check(struct drm_connector *connector,
+-		void *display, struct drm_atomic_state *state)
++		void *display, struct drm_atomic_commit *state)
+ {
+ 	int rc = 0, slots, i;
+ 	bool vcpi_released = false;
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_pll_3nm.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_pll_3nm.c
+index bf83b8e..e481d90 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_pll_3nm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_pll_3nm.c
+@@ -729,6 +729,16 @@ static long dp_pll_link_clk_round(struct clk_hw *hw, unsigned long rate, unsigne
+ 	return rate;
+ }
+ 
++static int dp_pll_link_clk_round_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = dp_pll_link_clk_round(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static unsigned long dp_pll_vco_div_clk_get_rate(struct dp_pll *pll)
+ {
+ 	if (pll->vco_rate == DP_VCO_HSCLK_RATE_8100MHZDIV1000)
+@@ -762,14 +772,24 @@ static long dp_pll_vco_div_clk_round(struct clk_hw *hw, unsigned long rate,
+ 	return dp_pll_vco_div_clk_recalc_rate(hw, *parent_rate);
+ }
+ 
++static int dp_pll_vco_div_clk_round_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = dp_pll_vco_div_clk_round(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static const struct clk_ops pll_link_clk_ops = {
+ 	.recalc_rate = dp_pll_link_clk_recalc_rate,
+-	.round_rate = dp_pll_link_clk_round,
++	.determine_rate = dp_pll_link_clk_round_request,
+ };
+ 
+ static const struct clk_ops pll_vco_div_clk_ops = {
+ 	.recalc_rate = dp_pll_vco_div_clk_recalc_rate,
+-	.round_rate = dp_pll_vco_div_clk_round,
++	.determine_rate = dp_pll_vco_div_clk_round_request,
+ };
+ 
+ static struct clk_init_data phy_pll_clks[DP_PLL_NUM_CLKS] = {
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_pll_4nm.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_pll_4nm.c
+index 0e27b8c..4e7961a 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_pll_4nm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_pll_4nm.c
+@@ -759,6 +759,16 @@ static long dp_pll_link_clk_round(struct clk_hw *hw, unsigned long rate,
+ 	return rate;
+ }
+ 
++static int dp_pll_link_clk_round_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = dp_pll_link_clk_round(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static unsigned long dp_pll_vco_div_clk_get_rate(struct dp_pll *pll)
+ {
+ 	if (pll->vco_rate == DP_VCO_HSCLK_RATE_8100MHZDIV1000)
+@@ -792,14 +802,24 @@ static long dp_pll_vco_div_clk_round(struct clk_hw *hw, unsigned long rate,
+ 	return dp_pll_vco_div_clk_recalc_rate(hw, *parent_rate);
+ }
+ 
++static int dp_pll_vco_div_clk_round_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = dp_pll_vco_div_clk_round(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static const struct clk_ops pll_link_clk_ops = {
+ 	.recalc_rate = dp_pll_link_clk_recalc_rate,
+-	.round_rate = dp_pll_link_clk_round,
++	.determine_rate = dp_pll_link_clk_round_request,
+ };
+ 
+ static const struct clk_ops pll_vco_div_clk_ops = {
+ 	.recalc_rate = dp_pll_vco_div_clk_recalc_rate,
+-	.round_rate = dp_pll_vco_div_clk_round,
++	.determine_rate = dp_pll_vco_div_clk_round_request,
+ };
+ 
+ static struct clk_init_data phy_pll_clks[DP_PLL_NUM_CLKS] = {
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_pll_5nm.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_pll_5nm.c
+index 333ef3c..34ed6e0 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_pll_5nm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_pll_5nm.c
+@@ -741,6 +741,16 @@ static long dp_pll_link_clk_round(struct clk_hw *hw, unsigned long rate,
+ 	return rate;
+ }
+ 
++static int dp_pll_link_clk_round_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = dp_pll_link_clk_round(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static unsigned long dp_pll_vco_div_clk_get_rate(struct dp_pll *pll)
+ {
+ 	if (pll->vco_rate == DP_VCO_HSCLK_RATE_8100MHZDIV1000)
+@@ -774,14 +784,24 @@ static long dp_pll_vco_div_clk_round(struct clk_hw *hw, unsigned long rate,
+ 	return dp_pll_vco_div_clk_recalc_rate(hw, *parent_rate);
+ }
+ 
++static int dp_pll_vco_div_clk_round_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = dp_pll_vco_div_clk_round(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static const struct clk_ops pll_link_clk_ops = {
+ 	.recalc_rate = dp_pll_link_clk_recalc_rate,
+-	.round_rate = dp_pll_link_clk_round,
++	.determine_rate = dp_pll_link_clk_round_request,
+ };
+ 
+ static const struct clk_ops pll_vco_div_clk_ops = {
+ 	.recalc_rate = dp_pll_vco_div_clk_recalc_rate,
+-	.round_rate = dp_pll_vco_div_clk_round,
++	.determine_rate = dp_pll_vco_div_clk_round_request,
+ };
+ 
+ static struct clk_init_data phy_pll_clks[DP_PLL_NUM_CLKS] = {
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/edp_pll_5nm.c b/vendor/qcom/opensource/display-drivers/msm/dp/edp_pll_5nm.c
+index 822e2c8..3420f62 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/edp_pll_5nm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/edp_pll_5nm.c
+@@ -651,6 +651,16 @@ static long edp_pll_link_clk_round(struct clk_hw *hw, unsigned long rate,
+ 	return rate;
+ }
+ 
++static int edp_pll_link_clk_round_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = edp_pll_link_clk_round(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static unsigned long edp_pll_vco_div_clk_get_rate(struct dp_pll *pll)
+ {
+ 	if (pll->vco_rate == DP_VCO_HSCLK_RATE_8100MHZDIV1000)
+@@ -684,6 +694,16 @@ static long edp_pll_vco_div_clk_round(struct clk_hw *hw, unsigned long rate,
+ 	return edp_pll_vco_div_clk_recalc_rate(hw, *parent_rate);
+ }
+ 
++static int edp_pll_vco_div_clk_round_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = edp_pll_vco_div_clk_round(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static int edp_pll_vco_div_clk_set_rate(struct clk_hw *hw, unsigned long rate,
+ 				       unsigned long parent_rate)
+ {
+@@ -718,12 +738,12 @@ static int edp_pll_vco_div_clk_set_rate(struct clk_hw *hw, unsigned long rate,
+ 
+ static const struct clk_ops edp_pll_link_clk_ops = {
+ 	.recalc_rate = edp_pll_link_clk_recalc_rate,
+-	.round_rate = edp_pll_link_clk_round,
++	.determine_rate = edp_pll_link_clk_round_request,
+ };
+ 
+ static const struct clk_ops edp_pll_vco_div_clk_ops = {
+ 	.recalc_rate = edp_pll_vco_div_clk_recalc_rate,
+-	.round_rate = edp_pll_vco_div_clk_round,
++	.determine_rate = edp_pll_vco_div_clk_round_request,
+ 	.set_rate = edp_pll_vco_div_clk_set_rate,
+ };
+ 
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_display.c b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_display.c
+index 876ed77..4f1c150 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_display.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_display.c
+@@ -6898,7 +6898,7 @@ static enum drm_mode_status dsi_display_drm_ext_mode_valid(
+ 
+ static int dsi_display_drm_ext_atomic_check(struct drm_connector *connector,
+ 		void *disp,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct dsi_display *display = disp;
+ 	struct drm_connector_state *c_state;
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_drm.c b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_drm.c
+index 6c74cd3..574233e 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_drm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_drm.c
+@@ -195,7 +195,8 @@ static int dsi_bridge_attach(struct drm_bridge *bridge, struct drm_encoder *enco
+ 
+ }
+ 
+-static void dsi_bridge_pre_enable(struct drm_bridge *bridge)
++static void dsi_bridge_pre_enable(struct drm_bridge *bridge,
++				struct drm_atomic_commit *commit)
+ {
+ 	int rc = 0;
+ 	struct dsi_bridge *c_bridge = to_dsi_bridge(bridge);
+@@ -270,7 +271,8 @@ static void dsi_bridge_pre_enable(struct drm_bridge *bridge)
+ 									rc);
+ }
+ 
+-static void dsi_bridge_enable(struct drm_bridge *bridge)
++static void dsi_bridge_enable(struct drm_bridge *bridge,
++				struct drm_atomic_commit *commit)
+ {
+ 	int rc = 0;
+ 	struct dsi_bridge *c_bridge = to_dsi_bridge(bridge);
+@@ -311,7 +313,8 @@ static void dsi_bridge_enable(struct drm_bridge *bridge)
+ 	}
+ }
+ 
+-static void dsi_bridge_disable(struct drm_bridge *bridge)
++static void dsi_bridge_disable(struct drm_bridge *bridge,
++				struct drm_atomic_commit *commit)
+ {
+ 	int rc = 0;
+ 	struct dsi_display *display;
+@@ -351,7 +354,8 @@ static void dsi_bridge_disable(struct drm_bridge *bridge)
+ 	}
+ }
+ 
+-static void dsi_bridge_post_disable(struct drm_bridge *bridge)
++static void dsi_bridge_post_disable(struct drm_bridge *bridge,
++				struct drm_atomic_commit *commit)
+ {
+ 	int rc = 0;
+ 	struct dsi_display *display;
+@@ -758,12 +762,15 @@ int dsi_conn_get_mode_info(struct drm_connector *connector,
+ }
+ 
+ static const struct drm_bridge_funcs dsi_bridge_ops = {
++	.atomic_create_state = drm_atomic_helper_bridge_create_state,
++	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
++	.atomic_destroy_state = drm_atomic_helper_bridge_destroy_state,
+ 	.attach       = dsi_bridge_attach,
+ 	.mode_fixup   = dsi_bridge_mode_fixup,
+-	.pre_enable   = dsi_bridge_pre_enable,
+-	.enable       = dsi_bridge_enable,
+-	.disable      = dsi_bridge_disable,
+-	.post_disable = dsi_bridge_post_disable,
++	.atomic_pre_enable   = dsi_bridge_pre_enable,
++	.atomic_enable       = dsi_bridge_enable,
++	.atomic_disable      = dsi_bridge_disable,
++	.atomic_post_disable = dsi_bridge_post_disable,
+ 	.mode_set     = dsi_bridge_mode_set,
+ };
+ 
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_panel.c b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_panel.c
+index c8b127c..c31f98b 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_panel.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_panel.c
+@@ -4576,6 +4576,9 @@ static void dsi_panel_setup_vm_ops(struct dsi_panel *panel, bool trusted_vm_env)
+ 	}
+ }
+ 
++/* Modes and power sequencing are provided by the DSI connector. */
++static const struct drm_panel_funcs dsi_drm_panel_funcs = {};
++
+ struct dsi_panel *dsi_panel_get(struct device *parent,
+ 				struct device_node *of_node,
+ 				struct device_node *parser_node,
+@@ -4590,9 +4593,10 @@ struct dsi_panel *dsi_panel_get(struct device *parent,
+ 	char *new_panel_name = NULL, *panel_type;
+ 	bool is_panel_xr;
+ 
+-	panel = kzalloc(sizeof(*panel), GFP_KERNEL);
+-	if (!panel)
+-		return ERR_PTR(-ENOMEM);
++	panel = devm_drm_panel_alloc(parent, struct dsi_panel, drm_panel,
++				     &dsi_drm_panel_funcs, DRM_MODE_CONNECTOR_DSI);
++	if (IS_ERR(panel))
++		return panel;
+ 
+ 	dsi_panel_setup_vm_ops(panel, trusted_vm_env);
+ 
+@@ -4777,8 +4781,8 @@ struct dsi_panel *dsi_panel_get(struct device *parent,
+ 	}
+ 
+ 	panel->power_mode = SDE_MODE_DPMS_OFF;
+-	drm_panel_init(&panel->drm_panel, &panel->mipi_device.dev,
+-			NULL, DRM_MODE_CONNECTOR_DSI);
++	/* Preserve OF panel lookup through the embedded MIPI device. */
++	panel->drm_panel.dev = &panel->mipi_device.dev;
+ 	panel->mipi_device.dev.of_node = of_node;
+ 
+ 	drm_panel_add(&panel->drm_panel);
+@@ -4788,7 +4792,6 @@ struct dsi_panel *dsi_panel_get(struct device *parent,
+ 	return panel;
+ error:
+ 	kfree(new_panel_name);
+-	kfree(panel);
+ 	return ERR_PTR(rc);
+ }
+ 
+@@ -4800,7 +4803,6 @@ void dsi_panel_put(struct dsi_panel *panel)
+ 	dsi_panel_esd_config_deinit(&panel->esd_config);
+ 
+ 	kfree(panel->avr_caps.avr_step_fps_list);
+-	kfree(panel);
+ }
+ 
+ int dsi_panel_drv_init(struct dsi_panel *panel,
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_parser.c b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_parser.c
+index ae98816..2468dd8 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_parser.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_parser.c
+@@ -3,6 +3,7 @@
+  * Copyright (c) 2018-2024, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <drm/drm_print.h>
+ #include <linux/delay.h>
+ #include <linux/slab.h>
+ #include <linux/string.h>
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_phy_hw.h b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_phy_hw.h
+index d385d70..aef2f23 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_phy_hw.h
++++ b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_phy_hw.h
+@@ -7,6 +7,7 @@
+ #ifndef _DSI_PHY_HW_H_
+ #define _DSI_PHY_HW_H_
+ 
++#include <drm/drm_print.h>
+ #include "dsi_defs.h"
+ #include "dsi_hw.h"
+ #ifdef OPLUS_FEATURE_DISPLAY
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll.c b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll.c
+index 6524093..1592cec 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll.c
+@@ -6,6 +6,7 @@
+ 
+ #define pr_fmt(fmt)	"%s: " fmt, __func__
+ 
++#include <drm/drm_print.h>
+ #include <linux/platform_device.h>
+ #include <linux/module.h>
+ #include <linux/of_device.h>
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_3nm.c b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_3nm.c
+index 6bc1264..9b5fec6 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_3nm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_3nm.c
+@@ -3,6 +3,7 @@
+  * Copyright (c) 2023-2024, Qualcomm Innovation Center, Inc. All rights reserved.
+  */
+ 
++#include <drm/drm_print.h>
+ #include <linux/kernel.h>
+ #include <linux/err.h>
+ #include <linux/iopoll.h>
+@@ -678,6 +679,16 @@ static long dsi_pll_byteclk_round_rate(struct clk_hw *hw, unsigned long rate,
+ 	return pll_res->byteclk_rate;
+ }
+ 
++static int dsi_pll_byteclk_round_rate_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = dsi_pll_byteclk_round_rate(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static long dsi_pll_pclk_round_rate(struct clk_hw *hw, unsigned long rate,
+ 		unsigned long *parent_rate)
+ {
+@@ -687,6 +698,16 @@ static long dsi_pll_pclk_round_rate(struct clk_hw *hw, unsigned long rate,
+ 	return pll_res->pclk_rate;
+ }
+ 
++static int dsi_pll_pclk_round_rate_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = dsi_pll_pclk_round_rate(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static unsigned long dsi_pll_vco_recalc_rate(struct dsi_pll_resource *pll)
+ {
+ 	u64 ref_clk;
+@@ -817,7 +838,7 @@ static unsigned long dsi_pll_pclk_recalc_rate(struct clk_hw *hw, unsigned long p
+ static const struct clk_ops pll_byteclk_ops = {
+ 	.recalc_rate = dsi_pll_byteclk_recalc_rate,
+ 	.set_rate = dsi_pll_set_rate_stub,
+-	.round_rate = dsi_pll_byteclk_round_rate,
++	.determine_rate = dsi_pll_byteclk_round_rate_request,
+ 	.prepare = dsi_pll_prepare_stub,
+ 	.unprepare = dsi_pll_unprepare_stub,
+ };
+@@ -825,7 +846,7 @@ static const struct clk_ops pll_byteclk_ops = {
+ static const struct clk_ops pll_pclk_ops = {
+ 	.recalc_rate = dsi_pll_pclk_recalc_rate,
+ 	.set_rate = dsi_pll_set_rate_stub,
+-	.round_rate = dsi_pll_pclk_round_rate,
++	.determine_rate = dsi_pll_pclk_round_rate_request,
+ 	.prepare = dsi_pll_prepare_stub,
+ 	.unprepare = dsi_pll_unprepare_stub,
+ };
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_4nm.c b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_4nm.c
+index 9edcd23..db0848e 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_4nm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_4nm.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2021-2024, Qualcomm Innovation Center, Inc. All rights reserved.
+  */
+ 
++#include <drm/drm_print.h>
+ #include <linux/kernel.h>
+ #include <linux/err.h>
+ #include <linux/iopoll.h>
+@@ -668,6 +669,16 @@ static long dsi_pll_byteclk_round_rate(struct clk_hw *hw, unsigned long rate,
+ 	return pll_res->byteclk_rate;
+ }
+ 
++static int dsi_pll_byteclk_round_rate_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = dsi_pll_byteclk_round_rate(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static long dsi_pll_pclk_round_rate(struct clk_hw *hw, unsigned long rate,
+ 		unsigned long *parent_rate)
+ {
+@@ -677,6 +688,16 @@ static long dsi_pll_pclk_round_rate(struct clk_hw *hw, unsigned long rate,
+ 	return pll_res->pclk_rate;
+ }
+ 
++static int dsi_pll_pclk_round_rate_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = dsi_pll_pclk_round_rate(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static unsigned long dsi_pll_vco_recalc_rate(struct dsi_pll_resource *pll)
+ {
+ 	u64 ref_clk;
+@@ -807,7 +828,7 @@ static unsigned long dsi_pll_pclk_recalc_rate(struct clk_hw *hw, unsigned long p
+ static const struct clk_ops pll_byteclk_ops = {
+ 	.recalc_rate = dsi_pll_byteclk_recalc_rate,
+ 	.set_rate = dsi_pll_set_rate_stub,
+-	.round_rate = dsi_pll_byteclk_round_rate,
++	.determine_rate = dsi_pll_byteclk_round_rate_request,
+ 	.prepare = dsi_pll_prepare_stub,
+ 	.unprepare = dsi_pll_unprepare_stub,
+ };
+@@ -815,7 +836,7 @@ static const struct clk_ops pll_byteclk_ops = {
+ static const struct clk_ops pll_pclk_ops = {
+ 	.recalc_rate = dsi_pll_pclk_recalc_rate,
+ 	.set_rate = dsi_pll_set_rate_stub,
+-	.round_rate = dsi_pll_pclk_round_rate,
++	.determine_rate = dsi_pll_pclk_round_rate_request,
+ 	.prepare = dsi_pll_prepare_stub,
+ 	.unprepare = dsi_pll_unprepare_stub,
+ };
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_5nm.c b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_5nm.c
+index 40c8fca..14f44e5 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_5nm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_5nm.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2022-2024, Qualcomm Innovation Center, Inc. All rights reserved.
+  */
+ 
++#include <drm/drm_print.h>
+ #include <linux/kernel.h>
+ #include <linux/err.h>
+ #include <linux/iopoll.h>
+@@ -717,6 +718,16 @@ static long dsi_pll_byteclk_round_rate(struct clk_hw *hw, unsigned long rate,
+ 	return pll_res->byteclk_rate;
+ }
+ 
++static int dsi_pll_byteclk_round_rate_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = dsi_pll_byteclk_round_rate(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static long dsi_pll_pclk_round_rate(struct clk_hw *hw, unsigned long rate,
+ 		unsigned long *parent_rate)
+ {
+@@ -726,6 +737,16 @@ static long dsi_pll_pclk_round_rate(struct clk_hw *hw, unsigned long rate,
+ 	return pll_res->pclk_rate;
+ }
+ 
++static int dsi_pll_pclk_round_rate_request(struct clk_hw *hw, struct clk_rate_request *req)
++{
++	long rate = dsi_pll_pclk_round_rate(hw, req->rate, &req->best_parent_rate);
++
++	if (rate < 0)
++		return rate;
++	req->rate = rate;
++	return 0;
++}
++
+ static unsigned long dsi_pll_vco_recalc_rate(struct dsi_pll_resource *pll)
+ {
+ 	u64 ref_clk;
+@@ -858,7 +879,7 @@ static unsigned long dsi_pll_pclk_recalc_rate(struct clk_hw *hw,
+ static const struct clk_ops pll_byteclk_ops = {
+ 	.recalc_rate = dsi_pll_byteclk_recalc_rate,
+ 	.set_rate = dsi_pll_set_rate_stub,
+-	.round_rate = dsi_pll_byteclk_round_rate,
++	.determine_rate = dsi_pll_byteclk_round_rate_request,
+ 	.prepare = dsi_pll_prepare_stub,
+ 	.unprepare = dsi_pll_unprepare_stub,
+ };
+@@ -866,7 +887,7 @@ static const struct clk_ops pll_byteclk_ops = {
+ static const struct clk_ops pll_pclk_ops = {
+ 	.recalc_rate = dsi_pll_pclk_recalc_rate,
+ 	.set_rate = dsi_pll_set_rate_stub,
+-	.round_rate = dsi_pll_pclk_round_rate,
++	.determine_rate = dsi_pll_pclk_round_rate_request,
+ 	.prepare = dsi_pll_prepare_stub,
+ 	.unprepare = dsi_pll_unprepare_stub,
+ };
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pwr.c b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pwr.c
+index b301417..b4033bc 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pwr.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pwr.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <drm/drm_print.h>
+ #include <linux/of.h>
+ #include <linux/delay.h>
+ #include <linux/slab.h>
+diff --git a/vendor/qcom/opensource/display-drivers/msm/msm_atomic.c b/vendor/qcom/opensource/display-drivers/msm/msm_atomic.c
+index bfc1932..a953253 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/msm_atomic.c
++++ b/vendor/qcom/opensource/display-drivers/msm/msm_atomic.c
+@@ -34,7 +34,7 @@
+ 
+ struct msm_commit {
+ 	struct drm_device *dev;
+-	struct drm_atomic_state *state;
++	struct drm_atomic_commit *state;
+ 	uint32_t crtc_mask;
+ 	uint32_t plane_mask;
+ 	bool nonblock;
+@@ -66,7 +66,7 @@ static struct drm_connector_state *_msm_get_conn_state(struct drm_crtc_state *cr
+ 	return conn_state;
+ }
+ 
+-static inline bool _msm_seamless_for_crtc(struct drm_atomic_state *state,
++static inline bool _msm_seamless_for_crtc(struct drm_atomic_commit *state,
+ 			struct drm_crtc_state *crtc_state, bool enable)
+ {
+ 	struct drm_connector *connector = NULL;
+@@ -170,7 +170,7 @@ static void commit_destroy(struct msm_commit *c)
+ 
+ static void msm_atomic_wait_for_commit_done(
+ 		struct drm_device *dev,
+-		struct drm_atomic_state *old_state)
++		struct drm_atomic_commit *old_state)
+ {
+ 	struct drm_crtc *crtc;
+ 	struct drm_crtc_state *new_crtc_state;
+@@ -187,7 +187,7 @@ static void msm_atomic_wait_for_commit_done(
+ }
+ 
+ static void
+-msm_disable_outputs(struct drm_device *dev, struct drm_atomic_state *old_state)
++msm_disable_outputs(struct drm_device *dev, struct drm_atomic_commit *old_state)
+ {
+ 	struct drm_connector *connector;
+ 	struct drm_connector_state *old_conn_state;
+@@ -292,7 +292,7 @@ msm_disable_outputs(struct drm_device *dev, struct drm_atomic_state *old_state)
+ }
+ 
+ static void
+-msm_crtc_set_mode(struct drm_device *dev, struct drm_atomic_state *old_state)
++msm_crtc_set_mode(struct drm_device *dev, struct drm_atomic_commit *old_state)
+ {
+ 	struct drm_crtc *crtc;
+ 	struct drm_crtc_state *old_crtc_state;
+@@ -388,7 +388,7 @@ msm_crtc_set_mode(struct drm_device *dev, struct drm_atomic_state *old_state)
+  * PM since planes updates then only happen when the CRTC is actually enabled.
+  */
+ void msm_atomic_helper_commit_modeset_disables(struct drm_device *dev,
+-		struct drm_atomic_state *old_state)
++		struct drm_atomic_commit *old_state)
+ {
+ 	msm_disable_outputs(dev, old_state);
+ 
+@@ -412,7 +412,7 @@ void msm_atomic_helper_commit_modeset_disables(struct drm_device *dev,
+  * PM since planes updates then only happen when the CRTC is actually enabled.
+  */
+ static void msm_atomic_helper_commit_modeset_enables(struct drm_device *dev,
+-		struct drm_atomic_state *old_state)
++		struct drm_atomic_commit *old_state)
+ {
+ 	struct drm_crtc *crtc;
+ 	struct drm_crtc_state *old_crtc_state;
+@@ -645,7 +645,7 @@ extern int dbg_cnt;
+  */
+ static void complete_commit(struct msm_commit *c)
+ {
+-	struct drm_atomic_state *state = c->state;
++	struct drm_atomic_commit *state = c->state;
+ 	struct drm_device *dev = state->dev;
+ 	struct msm_drm_private *priv = dev->dev_private;
+ 	struct msm_kms *kms = priv->kms;
+@@ -685,7 +685,7 @@ static void complete_commit(struct msm_commit *c)
+ 
+ 	kms->funcs->complete_commit(kms, state);
+ 
+-	drm_atomic_state_put(state);
++	drm_atomic_commit_put(state);
+ 
+ 	commit_destroy(c);
+ }
+@@ -706,7 +706,7 @@ static void _msm_drm_commit_work_cb(struct kthread_work *work)
+ 	SDE_ATRACE_END("complete_commit");
+ }
+ 
+-static struct msm_commit *commit_init(struct drm_atomic_state *state,
++static struct msm_commit *commit_init(struct drm_atomic_commit *state,
+ 	bool nonblock)
+ {
+ 	struct msm_commit *c = kzalloc(sizeof(*c), GFP_KERNEL);
+@@ -725,7 +725,7 @@ static struct msm_commit *commit_init(struct drm_atomic_state *state,
+ 
+ /* Start display thread function */
+ static void msm_atomic_commit_dispatch(struct drm_device *dev,
+-		struct drm_atomic_state *state, struct msm_commit *commit)
++		struct drm_atomic_commit *state, struct msm_commit *commit)
+ {
+ 	struct msm_drm_private *priv = dev->dev_private;
+ 	struct drm_crtc *crtc = NULL;
+@@ -801,7 +801,7 @@ static void msm_atomic_commit_dispatch(struct drm_device *dev,
+  * Zero for success or -errno.
+  */
+ int msm_atomic_commit(struct drm_device *dev,
+-		struct drm_atomic_state *state, bool nonblock)
++		struct drm_atomic_commit *state, bool nonblock)
+ {
+ 	struct msm_drm_private *priv = dev->dev_private;
+ 	struct msm_commit *c;
+@@ -929,7 +929,7 @@ retry:
+ 	 * current layout
+ 	 */
+ 
+-	drm_atomic_state_get(state);
++	drm_atomic_commit_get(state);
+ 	msm_atomic_commit_dispatch(dev, state, c);
+ 
+ 	SDE_ATRACE_END("atomic_commit");
+@@ -943,11 +943,11 @@ error:
+ 	return ret;
+ }
+ 
+-struct drm_atomic_state *msm_atomic_state_alloc(struct drm_device *dev)
++struct drm_atomic_commit *msm_atomic_state_alloc(struct drm_device *dev)
+ {
+ 	struct msm_kms_state *state = kzalloc(sizeof(*state), GFP_KERNEL);
+ 
+-	if (!state || drm_atomic_state_init(dev, &state->base) < 0) {
++	if (!state || drm_atomic_commit_init(dev, &state->base) < 0) {
+ 		kfree(state);
+ 		return NULL;
+ 	}
+@@ -955,23 +955,23 @@ struct drm_atomic_state *msm_atomic_state_alloc(struct drm_device *dev)
+ 	return &state->base;
+ }
+ 
+-void msm_atomic_state_clear(struct drm_atomic_state *s)
++void msm_atomic_state_clear(struct drm_atomic_commit *s)
+ {
+ 	struct msm_kms_state *state = to_kms_state(s);
+ 
+-	drm_atomic_state_default_clear(&state->base);
++	drm_atomic_commit_default_clear(&state->base);
+ 	kfree(state->state);
+ 	state->state = NULL;
+ }
+ 
+-void msm_atomic_state_free(struct drm_atomic_state *state)
++void msm_atomic_state_free(struct drm_atomic_commit *state)
+ {
+ 	kfree(to_kms_state(state)->state);
+-	drm_atomic_state_default_release(state);
++	drm_atomic_commit_default_release(state);
+ 	kfree(state);
+ }
+ 
+-void msm_atomic_commit_tail(struct drm_atomic_state *state)
++void msm_atomic_commit_tail(struct drm_atomic_commit *state)
+ {
+ 	pr_err_once("k618_disp: first atomic commit\n");
+ 	struct drm_device *dev = state->dev;
+diff --git a/vendor/qcom/opensource/display-drivers/msm/msm_cooling_device.c b/vendor/qcom/opensource/display-drivers/msm/msm_cooling_device.c
+index c2cc26e..3c9a66b 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/msm_cooling_device.c
++++ b/vendor/qcom/opensource/display-drivers/msm/msm_cooling_device.c
+@@ -78,7 +78,7 @@ struct sde_cdev *backlight_cdev_register(struct device *dev,
+ 	else
+ 		disp_cdev->cdev_sf = 1;
+ 
+-	disp_cdev->cdev = thermal_of_cooling_device_register(dev->of_node,
++	disp_cdev->cdev = thermal_of_cooling_device_register(dev->of_node, 0,
+ 				(char *)dev_name(&bd->dev), disp_cdev,
+ 				&sde_cdev_ops);
+ 	if (IS_ERR_OR_NULL(disp_cdev->cdev)) {
+diff --git a/vendor/qcom/opensource/display-drivers/msm/msm_drv.c b/vendor/qcom/opensource/display-drivers/msm/msm_drv.c
+index 6a9449e..119c304 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/msm_drv.c
++++ b/vendor/qcom/opensource/display-drivers/msm/msm_drv.c
+@@ -119,8 +119,10 @@ static void msm_fb_output_poll_changed(struct drm_device *dev)
+ 
+ 	priv = dev->dev_private;
+ 
++#ifdef CONFIG_DRM_FBDEV_EMULATION
+ 	if (priv->fbdev)
+ 		drm_fb_helper_hotplug_event(priv->fbdev);
++#endif
+ }
+ 
+ static void msm_drm_display_thread_priority_worker(struct kthread_work *work)
+@@ -158,7 +160,7 @@ static void msm_drm_display_thread_priority_worker(struct kthread_work *work)
+  * Zero for success or -errorno.
+  */
+ int msm_atomic_check(struct drm_device *dev,
+-			    struct drm_atomic_state *state)
++			    struct drm_atomic_commit *state)
+ {
+ 	struct msm_drm_private *priv;
+ 
+@@ -1256,11 +1258,14 @@ static void msm_lastclose(struct drm_device *dev)
+ 
+ 	msm_atomic_flush_display_threads(priv);
+ 
++#ifdef CONFIG_DRM_FBDEV_EMULATION
+ 	if (priv->fbdev) {
+-		rc = drm_fb_helper_restore_fbdev_mode_unlocked(priv->fbdev);
++		rc = drm_fb_helper_restore_fbdev_mode_unlocked(priv->fbdev, false);
+ 		if (rc)
+ 			DRM_ERROR("restore FBDEV mode failed: %d\n", rc);
+-	} else if (kms && kms->client.dev) {
++	} else
++#endif
++	if (kms && kms->client.dev) {
+ 		rc = drm_client_modeset_commit_locked(&kms->client);
+ 		if (rc)
+ 			DRM_ERROR("client modeset commit failed: %d\n", rc);
+diff --git a/vendor/qcom/opensource/display-drivers/msm/msm_drv.h b/vendor/qcom/opensource/display-drivers/msm/msm_drv.h
+index a54b09f..86dc655 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/msm_drv.h
++++ b/vendor/qcom/opensource/display-drivers/msm/msm_drv.h
+@@ -1310,7 +1310,7 @@ struct msm_drm_private {
+ 	struct notifier_block vmap_notifier;
+ 	struct shrinker shrinker;
+ 
+-	struct drm_atomic_state *pm_state;
++	struct drm_atomic_commit *pm_state;
+ 
+ 	/* task holding struct_mutex.. currently only used in submit path
+ 	 * to detect and reject faults from copy_from_user() for submit
+@@ -1353,9 +1353,9 @@ struct msm_format {
+ 
+ int msm_atomic_prepare_fb(struct drm_plane *plane,
+ 			  struct drm_plane_state *new_state);
+-void msm_atomic_commit_tail(struct drm_atomic_state *state);
++void msm_atomic_commit_tail(struct drm_atomic_commit *state);
+ int msm_atomic_commit(struct drm_device *dev,
+-	struct drm_atomic_state *state, bool nonblock);
++	struct drm_atomic_commit *state, bool nonblock);
+ 
+ /* callback from wq once fence has passed: */
+ struct msm_fence_cb {
+@@ -1371,9 +1371,9 @@ void __msm_fence_worker(struct work_struct *work);
+ 		(_cb)->func = _func;                         \
+ 	} while (0)
+ 
+-struct drm_atomic_state *msm_atomic_state_alloc(struct drm_device *dev);
+-void msm_atomic_state_clear(struct drm_atomic_state *state);
+-void msm_atomic_state_free(struct drm_atomic_state *state);
++struct drm_atomic_commit *msm_atomic_state_alloc(struct drm_device *dev);
++void msm_atomic_state_clear(struct drm_atomic_commit *state);
++void msm_atomic_state_free(struct drm_atomic_commit *state);
+ 
+ void msm_atomic_flush_display_threads(struct msm_drm_private *priv);
+ 
+diff --git a/vendor/qcom/opensource/display-drivers/msm/msm_fb.c b/vendor/qcom/opensource/display-drivers/msm/msm_fb.c
+index afe8e85..c6f5c29 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/msm_fb.c
++++ b/vendor/qcom/opensource/display-drivers/msm/msm_fb.c
+@@ -17,6 +17,7 @@
+  * this program.  If not, see <http://www.gnu.org/licenses/>.
+  */
+ 
++#include <drm/drm_print.h>
+ #include <drm/drm_crtc.h>
+ #include <drm/drm_fourcc.h>
+ #include <drm/drm_damage_helper.h>
+diff --git a/vendor/qcom/opensource/display-drivers/msm/msm_gem_prime.c b/vendor/qcom/opensource/display-drivers/msm/msm_gem_prime.c
+index 56f8b81..267ab2b 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/msm_gem_prime.c
++++ b/vendor/qcom/opensource/display-drivers/msm/msm_gem_prime.c
+@@ -17,6 +17,7 @@
+  * this program.  If not, see <http://www.gnu.org/licenses/>.
+  */
+ 
++#include <drm/drm_print.h>
+ #include "msm_drv.h"
+ #include "msm_gem.h"
+ #include "msm_mmu.h"
+diff --git a/vendor/qcom/opensource/display-drivers/msm/msm_kms.h b/vendor/qcom/opensource/display-drivers/msm/msm_kms.h
+index 4c02ba0..c8fac71 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/msm_kms.h
++++ b/vendor/qcom/opensource/display-drivers/msm/msm_kms.h
+@@ -66,12 +66,12 @@ struct msm_kms_funcs {
+ 	irqreturn_t (*irq)(struct msm_kms *kms);
+ 	/* modeset, bracketing atomic_commit(): */
+ 	void (*prepare_fence)(struct msm_kms *kms,
+-			struct drm_atomic_state *state);
++			struct drm_atomic_commit *state);
+ 	void (*prepare_commit)(struct msm_kms *kms,
+-			struct drm_atomic_state *state);
+-	void (*commit)(struct msm_kms *kms, struct drm_atomic_state *state);
++			struct drm_atomic_commit *state);
++	void (*commit)(struct msm_kms *kms, struct drm_atomic_commit *state);
+ 	void (*complete_commit)(struct msm_kms *kms,
+-			struct drm_atomic_state *state);
++			struct drm_atomic_commit *state);
+ 	struct msm_display_mode *(*get_msm_mode)(
+ 				struct drm_connector_state *c_state);
+ 	/* functions to wait for atomic commit completed on each CRTC */
+@@ -91,7 +91,7 @@ struct msm_kms_funcs {
+ 			struct drm_gem_object **bos);
+ 	/* perform complete atomic check of given atomic state */
+ 	int (*atomic_check)(struct msm_kms *kms,
+-			struct drm_atomic_state *state);
++			struct drm_atomic_commit *state);
+ 	/* misc: */
+ 	long (*round_pixclk)(struct msm_kms *kms, unsigned long rate,
+ 			struct drm_encoder *encoder);
+@@ -132,7 +132,7 @@ struct msm_kms_funcs {
+ 	void (*debugfs_destroy)(struct msm_kms *kms);
+ 	/* handle continuous splash  */
+ 	int (*cont_splash_config)(struct msm_kms *kms,
+-			struct drm_atomic_state *state);
++			struct drm_atomic_commit *state);
+ 	/* check for continuous splash status */
+ 	bool (*check_for_splash)(struct msm_kms *kms);
+ 	/*trigger null flush if stuck in cont splash*/
+@@ -166,13 +166,13 @@ struct msm_kms {
+ };
+ 
+ /**
+- * Subclass of drm_atomic_state, to allow kms backend to have driver
++ * Subclass of drm_atomic_commit, to allow kms backend to have driver
+  * private global state.  The kms backend can do whatever it wants
+  * with the ->state ptr.  On ->atomic_state_clear() the ->state ptr
+  * is kfree'd and set back to NULL.
+  */
+ struct msm_kms_state {
+-	struct drm_atomic_state base;
++	struct drm_atomic_commit base;
+ 	void *state;
+ };
+ #define to_kms_state(x) container_of(x, struct msm_kms_state, base)
+diff --git a/vendor/qcom/opensource/display-drivers/msm/msm_prop.c b/vendor/qcom/opensource/display-drivers/msm/msm_prop.c
+index 5cc3fee..3a6d82f 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/msm_prop.c
++++ b/vendor/qcom/opensource/display-drivers/msm/msm_prop.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <drm/drm_print.h>
+ #include "msm_prop.h"
+ 
+ void msm_property_init(struct msm_property_info *info,
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_connector.c b/vendor/qcom/opensource/display-drivers/msm/sde/sde_connector.c
+index 911662d..28c44ec 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_connector.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_connector.c
+@@ -2910,7 +2910,7 @@ int sde_connector_get_dpms(struct drm_connector *connector)
+ }
+ 
+ int sde_connector_set_property_for_commit(struct drm_connector *connector,
+-		struct drm_atomic_state *atomic_state,
++		struct drm_atomic_commit *atomic_state,
+ 		uint32_t property_idx, uint64_t value)
+ {
+ 	struct drm_connector_state *state;
+@@ -3616,7 +3616,7 @@ sde_connector_mode_valid(struct drm_connector *connector,
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+ static struct drm_encoder *
+ sde_connector_atomic_best_encoder(struct drm_connector *connector,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct sde_connector *c_conn;
+ 	struct drm_encoder *encoder = NULL;
+@@ -3660,7 +3660,7 @@ sde_connector_atomic_best_encoder(struct drm_connector *connector,
+ #endif
+ 
+ static int sde_connector_atomic_check(struct drm_connector *connector,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct sde_connector *c_conn;
+ 
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_connector.h b/vendor/qcom/opensource/display-drivers/msm/sde/sde_connector.h
+index 5c91135..68de67e 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_connector.h
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_connector.h
+@@ -351,7 +351,7 @@ struct sde_connector_ops {
+ 	 */
+ 	int (*atomic_check)(struct drm_connector *connector,
+ 			void *display,
+-			struct drm_atomic_state *state);
++			struct drm_atomic_commit *state);
+ 
+ 	/**
+ 	 * pre_destroy - handle pre destroy operations for the connector
+@@ -860,7 +860,7 @@ struct sde_connector {
+  * @dyn_hdr_meta: Dynamic HDR metadata payload and state tracking
+  * @msm_mode: struct containing drm_mode and downstream private variables
+  * @old_topology_name: topology of previous atomic state. remove this in later
+- *	kernel versions which provide drm_atomic_state old_state pointers
++ *	kernel versions which provide drm_atomic_commit old_state pointers
+  * @cont_splash_populated: State was populated as part of cont. splash
+  * @dnsc_blur_count: Number of downscale blur blocks used
+  * @dnsc_blur_cfg: Configs for the downscale blur block
+@@ -1068,7 +1068,7 @@ static inline void sde_connector_get_dnsc_blur_io_res(struct drm_connector_state
+  * Returns: Zero on success
+  */
+ int sde_connector_set_property_for_commit(struct drm_connector *connector,
+-		struct drm_atomic_state *atomic_state,
++		struct drm_atomic_commit *atomic_state,
+ 		uint32_t property_idx, uint64_t value);
+ 
+ /**
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_core_irq.c b/vendor/qcom/opensource/display-drivers/msm/sde/sde_core_irq.c
+index 4c6dd2b..943f3b1 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_core_irq.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_core_irq.c
+@@ -583,7 +583,7 @@ int sde_core_irq_domain_add(struct sde_kms *sde_kms)
+ 
+ 	dev = sde_kms->dev->dev;
+ 
+-	domain = irq_domain_add_linear(dev->of_node, 32,
++	domain = irq_domain_create_linear(dev_fwnode(dev), 32,
+ 			&sde_core_irqdomain_ops, sde_kms);
+ 	if (!domain) {
+ 		pr_err("failed to add irq_domain\n");
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_crtc.c b/vendor/qcom/opensource/display-drivers/msm/sde/sde_crtc.c
+index 2ed497d..bc073d0 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_crtc.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_crtc.c
+@@ -273,7 +273,7 @@ static void _sde_crtc_check_loopback_pstates(struct drm_crtc_state *crtc_state)
+ 	 * pipes staged on that LM.
+ 	 */
+ 	drm_atomic_crtc_state_for_each_plane(plane, crtc_state) {
+-		plane_state = drm_atomic_get_existing_plane_state(
++		plane_state = drm_atomic_get_new_plane_state(
+ 				crtc_state->state, plane);
+ 		if (!plane_state)
+ 			continue;
+@@ -444,7 +444,7 @@ int sde_crtc_get_lb_layout_split(struct drm_crtc *crtc, struct drm_crtc_state *c
+ 
+ 	cstate = to_sde_crtc_state(crtc_state);
+ 	drm_atomic_crtc_state_for_each_plane(plane, crtc_state) {
+-		plane_state = drm_atomic_get_existing_plane_state(
++		plane_state = drm_atomic_get_new_plane_state(
+ 				crtc_state->state, plane);
+ 		if (!plane_state)
+ 			continue;
+@@ -874,7 +874,7 @@ static void sde_crtc_destroy(struct drm_crtc *crtc)
+ }
+ 
+ struct sde_connector_state *_sde_crtc_get_sde_connector_state(struct drm_crtc *crtc,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct drm_connector *conn;
+ 	struct drm_connector_state *conn_state;
+@@ -4981,7 +4981,7 @@ end:
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+ static void sde_crtc_atomic_begin(struct drm_crtc *crtc,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct drm_crtc_state *old_state = NULL;
+ 
+@@ -5006,7 +5006,7 @@ static void sde_crtc_atomic_begin(struct drm_crtc *crtc,
+ #endif
+ 
+ static void sde_crtc_atomic_flush_common(struct drm_crtc *crtc,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct sde_crtc *sde_crtc;
+ 	struct drm_device *dev;
+@@ -5119,7 +5119,7 @@ static void sde_crtc_atomic_flush_common(struct drm_crtc *crtc,
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+ static void sde_crtc_atomic_flush(struct drm_crtc *crtc,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	return sde_crtc_atomic_flush_common(crtc, state);
+ }
+@@ -6080,7 +6080,7 @@ static void sde_crtc_disable(struct drm_crtc *crtc)
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+ static void sde_crtc_enable(struct drm_crtc *crtc,
+-		struct drm_atomic_state *old_state)
++		struct drm_atomic_commit *old_state)
+ #else
+ static void sde_crtc_enable(struct drm_crtc *crtc,
+ 		struct drm_crtc_state *old_crtc_state)
+@@ -6809,7 +6809,7 @@ static int _sde_crtc_check_plane_layout(struct drm_crtc *crtc,
+ 	lb_layout_split = sde_crtc_get_lb_layout_split(crtc, crtc_state);
+ 
+ 	drm_atomic_crtc_state_for_each_plane(plane, crtc_state) {
+-		plane_state = drm_atomic_get_existing_plane_state(
++		plane_state = drm_atomic_get_new_plane_state(
+ 				crtc_state->state, plane);
+ 		if (!plane_state)
+ 			continue;
+@@ -6980,7 +6980,7 @@ end:
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+ static int sde_crtc_atomic_check(struct drm_crtc *crtc,
+-		struct drm_atomic_state *atomic_state)
++		struct drm_atomic_commit *atomic_state)
+ {
+ 	struct drm_crtc_state *state = NULL;
+ 
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_crtc.h b/vendor/qcom/opensource/display-drivers/msm/sde/sde_crtc.h
+index 13de0ec..ef87ed4 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_crtc.h
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_crtc.h
+@@ -979,13 +979,13 @@ static inline int sde_crtc_get_secure_level(struct drm_crtc *crtc,
+ }
+ 
+ /** sde_crtc_atomic_check_has_modeset - checks if the new_crtc_state in the
+- *	drm_atomic_state has a modeset
+- * @state : pointer to drm_atomic_state
++ *	drm_atomic_commit has a modeset
++ * @state : pointer to drm_atomic_commit
+  * @crtc : Pointer to drm crtc structure
+  * Returns true if crtc has modeset
+  */
+ static inline bool sde_crtc_atomic_check_has_modeset(
+-	struct drm_atomic_state *state, struct drm_crtc *crtc)
++	struct drm_atomic_commit *state, struct drm_crtc *crtc)
+ {
+ 	struct drm_crtc_state *crtc_state;
+ 
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder.c b/vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder.c
+index 3eb19d5..14d629b 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder.c
+@@ -1752,7 +1752,6 @@ static int _sde_encoder_rsc_client_update_vsync_wait(
+ 	int wait_vblank_crtc_id)
+ {
+ 	int wait_refcount = 0, ret = 0;
+-	int pipe = -1;
+ 	int wait_count = 0;
+ 	struct drm_crtc *primary_crtc;
+ 	struct drm_crtc *crtc;
+@@ -1774,7 +1773,6 @@ static int _sde_encoder_rsc_client_update_vsync_wait(
+ 					wait_vblank_crtc_id);
+ 			return -EINVAL;
+ 		}
+-		pipe = drm_crtc_index(primary_crtc);
+ 	}
+ 
+ 	/**
+@@ -1790,7 +1788,7 @@ static int _sde_encoder_rsc_client_update_vsync_wait(
+ 			ret = sde_encoder_wait_for_event(drm_enc,
+ 					MSM_ENC_VBLANK);
+ 		else
+-			drm_wait_one_vblank(drm_enc->dev, pipe);
++			drm_crtc_wait_one_vblank(primary_crtc);
+ 
+ 		if (ret) {
+ 			SDE_ERROR_ENC(sde_enc,
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder.h b/vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder.h
+index 2a528da..63a51f3 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder.h
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder.h
+@@ -183,7 +183,7 @@ struct sde_encoder_vrr_info {
+ 	u32 frame_interval;
+ 	struct msm_freq_step_pattern *curr_freq_pattern;
+ 	u32 curr_idx;
+-	struct drm_atomic_state *current_state;
++	struct drm_atomic_commit *current_state;
+ 	struct sde_sim_arp_panel_mode sim_arp_panel_mode;
+ 	u32 debugfs_arp_te_in_ms;
+ 	u32 *debugfs_freq_array;
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder_phys_vid.c b/vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder_phys_vid.c
+index 82157ee..b252246 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder_phys_vid.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder_phys_vid.c
+@@ -941,7 +941,7 @@ retry:
+ 
+ 		if (ret < 0)
+ 			DRM_ERROR("failed to restore state, %d\n", ret);
+-		drm_atomic_state_put(sde_enc->vrr_info.current_state);
++		drm_atomic_commit_put(sde_enc->vrr_info.current_state);
+ 		sde_enc->vrr_info.current_state = NULL;
+ 	}
+ end:
+@@ -977,7 +977,7 @@ retry:
+ 
+ 		if (IS_ERR_OR_NULL(sde_enc->vrr_info.current_state)) {
+ 			if (sde_kms->suspend_state) {
+-				drm_atomic_state_put(sde_kms->suspend_state);
++				drm_atomic_commit_put(sde_kms->suspend_state);
+ 				sde_kms->suspend_state = NULL;
+ 			}
+ 		}
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_fence.c b/vendor/qcom/opensource/display-drivers/msm/sde/sde_fence.c
+index ac61db6..1bc8f92 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_fence.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_fence.c
+@@ -448,7 +448,7 @@ int sde_fence_register_hw_fences_wait(struct sde_hw_ctl *hw_ctl, struct dma_fenc
+ 
+ 		seqno = data->hw_fence_array_seqno++;
+ 		temp_array = dma_fence_array_create(fence_list_index, fence_list,
+-				data->dma_context, seqno, 0);
++				data->dma_context, seqno);
+ 		if (!temp_array) {
+ 			SDE_ERROR("unable to create fence array, cant register for wait\n");
+ 			_cleanup_fences_refcount(fences, num_fences);
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_hw_ad4.c b/vendor/qcom/opensource/display-drivers/msm/sde/sde_hw_ad4.c
+index d834644..52da8a3 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_hw_ad4.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_hw_ad4.c
+@@ -2,6 +2,7 @@
+ /*
+  * Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
+  */
++#include <drm/drm_print.h>
+ #include <drm/msm_drm_pp.h>
+ #include "sde_hw_catalog.h"
+ #include "sde_hw_util.h"
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_hw_color_processing_v1_7.c b/vendor/qcom/opensource/display-drivers/msm/sde/sde_hw_color_processing_v1_7.c
+index b39250b..199a6ad 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_hw_color_processing_v1_7.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_hw_color_processing_v1_7.c
+@@ -3,6 +3,7 @@
+  * Copyright (c) 2016-2019, 2021, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <drm/drm_print.h>
+ #include <drm/msm_drm_pp.h>
+ #include "sde_hw_color_processing_v1_7.h"
+ #include "sde_hw_ctl.h"
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_kms.c b/vendor/qcom/opensource/display-drivers/msm/sde/sde_kms.c
+index 0c25c92..471d955 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_kms.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_kms.c
+@@ -724,7 +724,7 @@ end:
+ }
+ 
+ static int sde_kms_prepare_secure_transition(struct msm_kms *kms,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct drm_crtc *crtc;
+ 	struct drm_crtc_state *old_crtc_state;
+@@ -1072,7 +1072,7 @@ static int _sde_kms_get_blank(struct drm_crtc_state *crtc_state,
+ 	return blank;
+ }
+ 
+-static void _sde_kms_drm_check_dpms(struct drm_atomic_state *old_state,
++static void _sde_kms_drm_check_dpms(struct drm_atomic_commit *old_state,
+ 			bool is_pre_commit)
+ {
+ 	struct panel_event_notification notification;
+@@ -1096,9 +1096,11 @@ static void _sde_kms_drm_check_dpms(struct drm_atomic_state *old_state,
+ 		new_mode = _sde_kms_get_blank(crtc->state, connector->state);
+ 
+ 		if (old_conn_state->crtc) {
+-			old_crtc_state = drm_atomic_get_existing_crtc_state(
++			old_crtc_state = drm_atomic_get_old_crtc_state(
+ 					old_state, old_conn_state->crtc);
+ 
++			if (!old_crtc_state)
++				old_crtc_state = old_conn_state->crtc->state;
+ 			old_fps = drm_mode_vrefresh(&old_crtc_state->mode);
+ 			old_mode = _sde_kms_get_blank(old_crtc_state,
+ 							old_conn_state);
+@@ -1158,7 +1160,7 @@ static void _sde_kms_drm_check_dpms(struct drm_atomic_state *old_state,
+ }
+ 
+ static struct drm_crtc *sde_kms_vm_get_vm_crtc(
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	int i;
+ 	enum sde_crtc_vm_req vm_req = VM_REQ_NONE;
+@@ -1241,7 +1243,7 @@ static void _sde_kms_remove_pm_qos_irq_request(struct sde_kms *sde_kms, const cp
+ }
+ 
+ int sde_kms_vm_primary_prepare_commit(struct sde_kms *sde_kms,
+-				      struct drm_atomic_state *state)
++				      struct drm_atomic_commit *state)
+ {
+ 	struct drm_device *ddev;
+ 	struct drm_crtc *crtc;
+@@ -1324,7 +1326,7 @@ void sde_kms_vm_set_sid(struct sde_kms *sde_kms, u32 vm)
+ }
+ 
+ int sde_kms_vm_trusted_prepare_commit(struct sde_kms *sde_kms,
+-					   struct drm_atomic_state *state)
++					   struct drm_atomic_commit *state)
+ {
+ 	struct drm_crtc *crtc;
+ 	struct drm_crtc_state *new_cstate;
+@@ -1354,7 +1356,7 @@ int sde_kms_vm_trusted_prepare_commit(struct sde_kms *sde_kms,
+ }
+ 
+ static void sde_kms_prepare_commit(struct msm_kms *kms,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct sde_kms *sde_kms;
+ 	struct msm_drm_private *priv;
+@@ -1430,7 +1432,7 @@ end:
+ }
+ 
+ static void sde_kms_commit(struct msm_kms *kms,
+-		struct drm_atomic_state *old_state)
++		struct drm_atomic_commit *old_state)
+ {
+ 	struct sde_kms *sde_kms;
+ 	struct drm_crtc *crtc;
+@@ -1549,7 +1551,7 @@ static void sde_kms_cancel_delayed_work(struct drm_crtc *crtc)
+ }
+ 
+ int sde_kms_vm_pre_release(struct sde_kms *sde_kms,
+-	struct drm_atomic_state *state, bool is_primary)
++	struct drm_atomic_commit *state, bool is_primary)
+ {
+ 	struct drm_crtc *crtc;
+ 	struct drm_encoder *encoder;
+@@ -1595,7 +1597,7 @@ int sde_kms_vm_pre_release(struct sde_kms *sde_kms,
+ }
+ 
+ int sde_kms_vm_trusted_post_commit(struct sde_kms *sde_kms,
+-	struct drm_atomic_state *state)
++	struct drm_atomic_commit *state)
+ {
+ 	struct sde_vm_ops *vm_ops;
+ 	struct drm_crtc *crtc;
+@@ -1633,7 +1635,7 @@ int sde_kms_vm_trusted_post_commit(struct sde_kms *sde_kms,
+ }
+ 
+ int sde_kms_vm_primary_post_commit(struct sde_kms *sde_kms,
+-	struct drm_atomic_state *state)
++	struct drm_atomic_commit *state)
+ {
+ 	struct sde_vm_ops *vm_ops;
+ 	struct sde_crtc_state *cstate;
+@@ -1698,7 +1700,7 @@ exit:
+ }
+ 
+ static void sde_kms_complete_commit(struct msm_kms *kms,
+-		struct drm_atomic_state *old_state)
++		struct drm_atomic_commit *old_state)
+ {
+ 	struct sde_kms *sde_kms;
+ 	struct msm_drm_private *priv;
+@@ -1848,7 +1850,7 @@ static void sde_kms_wait_for_commit_done(struct msm_kms *kms,
+ }
+ 
+ static void sde_kms_prepare_fence(struct msm_kms *kms,
+-		struct drm_atomic_state *old_state)
++		struct drm_atomic_commit *old_state)
+ {
+ 	struct drm_crtc *crtc;
+ 	struct drm_crtc_state *old_crtc_state;
+@@ -2810,7 +2812,7 @@ static void sde_kms_destroy(struct msm_kms *kms)
+ 	kfree(sde_kms);
+ }
+ 
+-static void sde_kms_helper_clear_dim_layers(struct drm_atomic_state *state, struct drm_crtc *crtc)
++static void sde_kms_helper_clear_dim_layers(struct drm_atomic_commit *state, struct drm_crtc *crtc)
+ {
+ 	struct drm_crtc_state *crtc_state = NULL;
+ 	struct sde_crtc_state *c_state;
+@@ -2828,7 +2830,7 @@ static void sde_kms_helper_clear_dim_layers(struct drm_atomic_state *state, stru
+ }
+ 
+ static int sde_kms_set_crtc_for_conn(struct drm_device *dev,
+-		struct drm_encoder *enc, struct drm_atomic_state *state)
++		struct drm_encoder *enc, struct drm_atomic_commit *state)
+ {
+ 	struct drm_connector *conn = NULL;
+ 	struct drm_connector *tmp_conn = NULL;
+@@ -2878,7 +2880,7 @@ static int sde_kms_set_crtc_for_conn(struct drm_device *dev,
+ }
+ 
+ static void _sde_kms_plane_force_remove(struct drm_plane *plane,
+-			struct drm_atomic_state *state)
++			struct drm_atomic_commit *state)
+ {
+ 	struct drm_plane_state *plane_state;
+ 	int ret = 0;
+@@ -2904,7 +2906,7 @@ static void _sde_kms_plane_force_remove(struct drm_plane *plane,
+ }
+ 
+ static int _sde_kms_connector_add_refcount(struct sde_kms *sde_kms,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct drm_device *dev = sde_kms->dev;
+ 	struct drm_connector *conn;
+@@ -2936,7 +2938,7 @@ static int _sde_kms_connector_add_refcount(struct sde_kms *sde_kms,
+ }
+ 
+ static int _sde_kms_remove_fbs(struct sde_kms *sde_kms, struct drm_file *file,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct drm_device *dev = sde_kms->dev;
+ 	struct drm_framebuffer *fb, *tfb;
+@@ -3028,7 +3030,7 @@ static void sde_kms_preclose(struct msm_kms *kms, struct drm_file *file)
+ 	struct drm_device *dev = sde_kms->dev;
+ 	struct msm_drm_private *priv = dev->dev_private;
+ 	unsigned int i;
+-	struct drm_atomic_state *state = NULL;
++	struct drm_atomic_commit *state = NULL;
+ 	struct drm_modeset_acquire_ctx ctx;
+ 	int ret = 0;
+ 
+@@ -3046,7 +3048,7 @@ retry:
+ 		goto end;
+ 	}
+ 
+-	state = drm_atomic_state_alloc(dev);
++	state = drm_atomic_commit_alloc(dev);
+ 	if (!state) {
+ 		ret = -ENOMEM;
+ 		goto end;
+@@ -3058,13 +3060,13 @@ retry:
+ 		ret = _sde_kms_remove_fbs(sde_kms, file, state);
+ 		if (ret != -EDEADLK && ret != -ERESTARTSYS)
+ 			break;
+-		drm_atomic_state_clear(state);
++		drm_atomic_commit_clear(state);
+ 		drm_modeset_backoff(&ctx);
+ 	}
+ 
+ end:
+ 	if (state)
+-		drm_atomic_state_put(state);
++		drm_atomic_commit_put(state);
+ 
+ 	SDE_DEBUG("sde preclose done, ret:%d\n", ret);
+ 	drm_modeset_drop_locks(&ctx);
+@@ -3072,7 +3074,7 @@ end:
+ }
+ 
+ static int _sde_kms_helper_reset_custom_properties(struct sde_kms *sde_kms,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct drm_device *dev = sde_kms->dev;
+ 	struct drm_plane *plane;
+@@ -3145,7 +3147,7 @@ static void sde_kms_lastclose(struct msm_kms *kms)
+ {
+ 	struct sde_kms *sde_kms;
+ 	struct drm_device *dev;
+-	struct drm_atomic_state *state;
++	struct drm_atomic_commit *state;
+ 	struct drm_modeset_acquire_ctx ctx;
+ 	int ret;
+ 
+@@ -3159,7 +3161,7 @@ static void sde_kms_lastclose(struct msm_kms *kms)
+ 
+ 	drm_modeset_acquire_init(&ctx, 0);
+ 
+-	state = drm_atomic_state_alloc(dev);
++	state = drm_atomic_commit_alloc(dev);
+ 	if (!state) {
+ 		ret = -ENOMEM;
+ 		goto out_ctx;
+@@ -3182,7 +3184,7 @@ out_state:
+ 	if (ret == -EDEADLK)
+ 		goto backoff;
+ 
+-	drm_atomic_state_put(state);
++	drm_atomic_commit_put(state);
+ out_ctx:
+ 	drm_modeset_drop_locks(&ctx);
+ 	drm_modeset_acquire_fini(&ctx);
+@@ -3195,13 +3197,13 @@ out_ctx:
+ 	return;
+ 
+ backoff:
+-	drm_atomic_state_clear(state);
++	drm_atomic_commit_clear(state);
+ 	drm_modeset_backoff(&ctx);
+ 	SDE_EVT32(ret, SDE_EVTLOG_FUNC_CASE1);
+ 	goto retry;
+ }
+ 
+-static int _sde_kms_validate_vm_request(struct drm_atomic_state *state, struct sde_kms *sde_kms,
++static int _sde_kms_validate_vm_request(struct drm_atomic_commit *state, struct sde_kms *sde_kms,
+ 		enum sde_crtc_vm_req vm_req, bool vm_owns_hw)
+ {
+ 	struct drm_crtc *crtc, *active_crtc = NULL, *global_active_crtc = NULL;
+@@ -3299,7 +3301,7 @@ static int _sde_kms_validate_vm_request(struct drm_atomic_state *state, struct s
+ }
+ 
+ static int sde_kms_check_vm_request(struct msm_kms *kms,
+-				    struct drm_atomic_state *state)
++				    struct drm_atomic_commit *state)
+ {
+ 	struct sde_kms *sde_kms;
+ 	struct drm_crtc *crtc;
+@@ -3384,7 +3386,7 @@ static int sde_kms_check_vm_request(struct msm_kms *kms,
+ }
+ 
+ static int sde_kms_check_secure_transition(struct msm_kms *kms,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct sde_kms *sde_kms;
+ 	struct drm_device *dev;
+@@ -3479,7 +3481,7 @@ static int sde_kms_check_secure_transition(struct msm_kms *kms,
+ }
+ 
+ static void sde_kms_vm_res_release(struct msm_kms *kms,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct drm_crtc *crtc;
+ 	struct drm_crtc_state *new_cstate;
+@@ -3511,7 +3513,7 @@ static void sde_kms_vm_res_release(struct msm_kms *kms,
+ }
+ 
+ static int sde_kms_check_cwb_concurreny(struct msm_kms *kms,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct sde_kms *sde_kms;
+ 	struct drm_crtc *crtc;
+@@ -3549,7 +3551,7 @@ static int sde_kms_check_cwb_concurreny(struct msm_kms *kms,
+ }
+ 
+ static int sde_kms_atomic_check(struct msm_kms *kms,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct sde_kms *sde_kms;
+ 	struct drm_device *dev;
+@@ -3853,7 +3855,7 @@ static int sde_kms_vm_trusted_cont_splash_res_init(struct sde_kms *sde_kms)
+ 
+ static struct drm_display_mode *_sde_kms_get_splash_mode(
+ 		struct sde_kms *sde_kms, struct drm_connector *connector,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct drm_display_mode *mode, *cur_mode = NULL;
+ 	struct drm_crtc *crtc;
+@@ -3888,7 +3890,7 @@ static struct drm_display_mode *_sde_kms_get_splash_mode(
+ }
+ 
+ static int sde_kms_cont_splash_config(struct msm_kms *kms,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	void *display;
+ 	struct dsi_display *dsi_display;
+@@ -4203,7 +4205,7 @@ static int _sde_kms_null_commit(struct drm_device *dev,
+ 		struct drm_encoder *enc)
+ {
+ 	struct drm_modeset_acquire_ctx ctx;
+-	struct drm_atomic_state *state = NULL;
++	struct drm_atomic_commit *state = NULL;
+ 	int retry_cnt = 0;
+ 	int ret = 0;
+ 
+@@ -4220,7 +4222,7 @@ retry:
+ 		goto end;
+ 	}
+ 
+-	state = drm_atomic_state_alloc(dev);
++	state = drm_atomic_commit_alloc(dev);
+ 	if (!state) {
+ 		DRM_ERROR("failed to allocate atomic state, %d\n", ret);
+ 		goto end;
+@@ -4238,7 +4240,7 @@ retry:
+ 
+ end:
+ 	if (state)
+-		drm_atomic_state_put(state);
++		drm_atomic_commit_put(state);
+ 
+ 	drm_modeset_drop_locks(&ctx);
+ 	drm_modeset_acquire_fini(&ctx);
+@@ -4415,7 +4417,7 @@ static int sde_kms_pm_suspend(struct device *dev)
+ 	struct drm_connector *conn;
+ 	struct drm_encoder *enc;
+ 	struct drm_connector_list_iter conn_iter;
+-	struct drm_atomic_state *state = NULL;
++	struct drm_atomic_commit *state = NULL;
+ 	struct sde_kms *sde_kms;
+ 	int ret = 0, num_crtcs = 0;
+ 
+@@ -4455,7 +4457,7 @@ retry:
+ 
+ 	/* save current state for resume */
+ 	if (sde_kms->suspend_state)
+-		drm_atomic_state_put(sde_kms->suspend_state);
++		drm_atomic_commit_put(sde_kms->suspend_state);
+ 	sde_kms->suspend_state = drm_atomic_helper_duplicate_state(ddev, &ctx);
+ 	if (IS_ERR_OR_NULL(sde_kms->suspend_state)) {
+ 		ret = PTR_ERR(sde_kms->suspend_state);
+@@ -4465,7 +4467,7 @@ retry:
+ 	}
+ 
+ 	/* create atomic state to disable all CRTCs */
+-	state = drm_atomic_state_alloc(ddev);
++	state = drm_atomic_commit_alloc(ddev);
+ 	if (!state) {
+ 		ret = -ENOMEM;
+ 		DRM_ERROR("failed to allocate crtc disable state, %d\n", ret);
+@@ -4539,7 +4541,7 @@ retry:
+ 
+ unlock:
+ 	if (state) {
+-		drm_atomic_state_put(state);
++		drm_atomic_commit_put(state);
+ 		state = NULL;
+ 	}
+ 
+@@ -4549,7 +4551,7 @@ unlock:
+ 	}
+ 
+ 	if ((ret || !num_crtcs) && sde_kms->suspend_state) {
+-		drm_atomic_state_put(sde_kms->suspend_state);
++		drm_atomic_commit_put(sde_kms->suspend_state);
+ 		sde_kms->suspend_state = NULL;
+ 	}
+ 
+@@ -4629,7 +4631,7 @@ retry:
+ 		if (ret < 0)
+ 			DRM_ERROR("failed to restore state, %d\n", ret);
+ 
+-		drm_atomic_state_put(sde_kms->suspend_state);
++		drm_atomic_commit_put(sde_kms->suspend_state);
+ 		sde_kms->suspend_state = NULL;
+ 	}
+ 
+@@ -5678,7 +5680,7 @@ void sde_kms_vm_trusted_resource_deinit(struct sde_kms *sde_kms)
+ }
+ 
+ int sde_kms_vm_trusted_resource_init(struct sde_kms *sde_kms,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	struct drm_device *dev;
+ 	struct msm_drm_private *priv;
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_kms.h b/vendor/qcom/opensource/display-drivers/msm/sde/sde_kms.h
+index 7f0b87a..e052d9e 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_kms.h
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_kms.h
+@@ -287,7 +287,7 @@ struct sde_kms {
+ 	struct sde_core_perf perf;
+ 
+ 	/* saved atomic state during system suspend */
+-	struct drm_atomic_state *suspend_state;
++	struct drm_atomic_commit *suspend_state;
+ 	bool suspend_block;
+ 
+ 	struct sde_rm rm;
+@@ -761,7 +761,7 @@ int sde_kms_get_io_resources(struct sde_kms *kms, struct msm_io_res *io_res);
+  * return: 0 on success; error code otherwise
+  */
+ int sde_kms_vm_trusted_resource_init(struct sde_kms *sde_kms,
+-		struct drm_atomic_state *state);
++		struct drm_atomic_commit *state);
+ 
+ /**
+  * sde_kms_vm_trusted_resource_deinit - release the HW/SW resources
+@@ -777,7 +777,7 @@ void sde_kms_vm_trusted_resource_deinit(struct sde_kms *sde_kms);
+  * @state: current frames atomic commit state
+  */
+ int sde_kms_vm_trusted_post_commit(struct sde_kms *sde_kms,
+-	struct drm_atomic_state *state);
++	struct drm_atomic_commit *state);
+ 
+ /**
+  * sde_kms_vm_primary_post_commit - function to prepare the VM after the
+@@ -787,7 +787,7 @@ int sde_kms_vm_trusted_post_commit(struct sde_kms *sde_kms,
+  * @state: current frames atomic commit state
+  */
+ int sde_kms_vm_primary_post_commit(struct sde_kms *sde_kms,
+-	struct drm_atomic_state *state);
++	struct drm_atomic_commit *state);
+ 
+ /**
+  * sde_kms_vm_trusted_prepare_commit - function to prepare the VM before the
+@@ -797,7 +797,7 @@ int sde_kms_vm_primary_post_commit(struct sde_kms *sde_kms,
+  * @state: current frame's atomic commit state
+  */
+ int sde_kms_vm_trusted_prepare_commit(struct sde_kms *sde_kms,
+-					   struct drm_atomic_state *state);
++					   struct drm_atomic_commit *state);
+ /**
+  * sde_kms_vm_primary_prepare_commit - function to prepare the VM before the
+  *				       the first commit after the reclaming
+@@ -806,7 +806,7 @@ int sde_kms_vm_trusted_prepare_commit(struct sde_kms *sde_kms,
+  * @state: current frame's atomic commit state
+  */
+ int sde_kms_vm_primary_prepare_commit(struct sde_kms *sde_kms,
+-					   struct drm_atomic_state *state);
++					   struct drm_atomic_commit *state);
+ 
+ void sde_kms_add_data_to_minidump_va(struct sde_kms *sde_kms);
+ #endif /* __sde_kms_H__ */
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_plane.c b/vendor/qcom/opensource/display-drivers/msm/sde/sde_plane.c
+index 395a9f7..f3bfa0c 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_plane.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_plane.c
+@@ -3153,7 +3153,7 @@ exit:
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+ static int sde_plane_atomic_check(struct drm_plane *plane,
+-		struct drm_atomic_state *atomic_state)
++		struct drm_atomic_commit *atomic_state)
+ {
+ 	struct drm_plane_state *state = NULL;
+ 
+@@ -4070,7 +4070,7 @@ static void sde_plane_atomic_update(struct drm_plane *plane,
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+ static void sde_plane_atomic_update(struct drm_plane *plane,
+-				struct drm_atomic_state *atomic_state)
++				struct drm_atomic_commit *atomic_state)
+ {
+ 	struct drm_plane_state *old_state = drm_atomic_get_old_plane_state(atomic_state, plane);
+ 
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_rm.c b/vendor/qcom/opensource/display-drivers/msm/sde/sde_rm.c
+index b259aa4..8c37995 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_rm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_rm.c
+@@ -1173,12 +1173,12 @@ static bool _sde_rm_reserve_pp(
+ 		struct sde_rm_rsvp *rsvp,
+ 		struct sde_rm_requirements *reqs,
+ 		const struct sde_lm_cfg *lm_cfg,
+-		const struct sde_pingpong_cfg *pp_cfg,
+ 		struct sde_rm_hw_blk *lm,
+ 		struct sde_rm_hw_blk **dspp,
+ 		struct sde_rm_hw_blk **ds,
+ 		struct sde_rm_hw_blk **pp)
+ {
++	const struct sde_pingpong_cfg *pp_cfg;
+ 	struct sde_rm_hw_iter iter;
+ 
+ 	sde_rm_init_hw_iter(&iter, 0, SDE_HW_BLK_PINGPONG);
+@@ -1242,7 +1242,6 @@ static bool _sde_rm_check_lm_and_get_connected_blks(
+ 		u32 conn_lm_mask)
+ {
+ 	const struct sde_lm_cfg *lm_cfg = to_sde_hw_mixer(lm->hw)->cap;
+-	const struct sde_pingpong_cfg *pp_cfg;
+ 	bool ret, is_conn_primary, is_conn_secondary;
+ 	u32 lm_primary_pref, lm_secondary_pref, cwb_pref, dcwb_pref;
+ 	u32 cac_lb_pref, cac_primary_pref;
+@@ -1344,7 +1343,7 @@ static bool _sde_rm_check_lm_and_get_connected_blks(
+ 		return ret;
+ 
+ 	/* Reserve pp */
+-	ret = _sde_rm_reserve_pp(rm, rsvp, reqs, lm_cfg, pp_cfg, lm,
++	ret = _sde_rm_reserve_pp(rm, rsvp, reqs, lm_cfg, lm,
+ 			dspp, ds, pp);
+ 	if (!ret)
+ 		return ret;
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_trace.h b/vendor/qcom/opensource/display-drivers/msm/sde/sde_trace.h
+index c394d32..903c23e 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_trace.h
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_trace.h
+@@ -538,5 +538,5 @@ TRACE_EVENT(oplus_kgsl_fence_timeout,
+ 
+ /* This part must be outside protection */
+ #undef TRACE_INCLUDE_PATH
+-#define TRACE_INCLUDE_PATH /home/bushi/kernel/build-exp3/kernel/out/vendor/op13/tree/vendor/qcom/opensource/display-drivers/msm/sde
++#define TRACE_INCLUDE_PATH vendor/qcom/opensource/display-drivers/msm/sde
+ #include <trace/define_trace.h>
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_vm.h b/vendor/qcom/opensource/display-drivers/msm/sde/sde_vm.h
+index 4fc688c..c3a9e98 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_vm.h
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_vm.h
+@@ -97,7 +97,7 @@ struct sde_vm_ops {
+ 	 * @return - return 0 on success
+ 	 */
+ 	int (*vm_prepare_commit)(struct sde_kms *sde_kms,
+-			struct drm_atomic_state *state);
++			struct drm_atomic_commit *state);
+ 
+ 	/**
+ 	 * vm_post_commit - hook to handle operations after
+@@ -107,7 +107,7 @@ struct sde_vm_ops {
+ 	 * @return - return 0 on success
+ 	 */
+ 	int (*vm_post_commit)(struct sde_kms *sde_kms,
+-			struct drm_atomic_state *state);
++			struct drm_atomic_commit *state);
+ 
+ 	/**
+ 	 * vm_deinit - deinitialize VM layer
+@@ -175,7 +175,7 @@ struct sde_vm_ops {
+ 	 * @state: current update atomic commit state
+ 	 */
+ 	int (*vm_resource_init)(struct sde_kms *sde_kms,
+-			struct drm_atomic_state *state);
++			struct drm_atomic_commit *state);
+ };
+ 
+ /**
+diff --git a/vendor/qcom/opensource/display-drivers/msm/sde/sde_vm_trusted.c b/vendor/qcom/opensource/display-drivers/msm/sde/sde_vm_trusted.c
+index 22fcb00..9903490 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/sde/sde_vm_trusted.c
++++ b/vendor/qcom/opensource/display-drivers/msm/sde/sde_vm_trusted.c
+@@ -193,7 +193,7 @@ end:
+ }
+ 
+ int _sde_vm_resource_init(struct sde_kms *sde_kms,
+-		struct drm_atomic_state *state)
++		struct drm_atomic_commit *state)
+ {
+ 	int rc = 0;
+ 
+diff --git a/vendor/qcom/opensource/display-drivers/msm/shd_drm.c b/vendor/qcom/opensource/display-drivers/msm/shd_drm.c
+index 44165bc..a02d090 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/shd_drm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/shd_drm.c
+@@ -260,7 +260,7 @@ static int shd_display_init_base_crtc(struct drm_device *dev, struct shd_display
+ }
+ 
+ static int shd_crtc_validate_shared_display(struct drm_crtc *crtc,
+-					    struct drm_atomic_state *atomic_state)
++					    struct drm_atomic_commit *atomic_state)
+ {
+ 	struct sde_crtc *sde_crtc;
+ 	struct shd_crtc *shd_crtc;
+@@ -281,7 +281,7 @@ static int shd_crtc_validate_shared_display(struct drm_crtc *crtc,
+ 		struct shd_display *display = shd_crtc->display;
+ 		struct drm_crtc_state *base_crtc_state;
+ 
+-		base_crtc_state = drm_atomic_get_existing_crtc_state(state->state,
++		base_crtc_state = drm_atomic_get_new_crtc_state(state->state,
+ 								     display->base->crtc);
+ 		if (!base_crtc_state)
+ 			base_crtc_state = display->base->crtc->state;
+@@ -328,7 +328,7 @@ static int shd_crtc_validate_shared_display(struct drm_crtc *crtc,
+ 	return 0;
+ }
+ 
+-static int shd_crtc_atomic_check(struct drm_crtc *crtc, struct drm_atomic_state *atomic_state)
++static int shd_crtc_atomic_check(struct drm_crtc *crtc, struct drm_atomic_commit *atomic_state)
+ {
+ 	struct drm_crtc_state *state = drm_atomic_get_new_crtc_state(atomic_state, crtc);
+ 	struct sde_crtc *sde_crtc = to_sde_crtc(crtc);
+@@ -339,7 +339,7 @@ static int shd_crtc_atomic_check(struct drm_crtc *crtc, struct drm_atomic_state
+ 	struct sde_crtc *base_sde_crtc;
+ 
+ 	base_drm_crtc_state =
+-		drm_atomic_get_existing_crtc_state(state->state,
++		drm_atomic_get_new_crtc_state(state->state,
+ 						   shd_crtc->display->base->crtc);
+ 	if (!base_drm_crtc_state)
+ 		base_drm_crtc_state = shd_crtc->display->base->crtc->state;
+@@ -529,7 +529,7 @@ static int shd_display_set_default_clock(struct drm_crtc_state *crtc_state,
+ 	return 0;
+ }
+ 
+-static int shd_display_atomic_check(struct msm_kms *kms, struct drm_atomic_state *state)
++static int shd_display_atomic_check(struct msm_kms *kms, struct drm_atomic_commit *state)
+ {
+ 	struct msm_drm_private *priv;
+ 	struct drm_crtc *crtc;
+diff --git a/vendor/qcom/opensource/display-drivers/oplus/SM8750/oplus_display_device_ioctl.c b/vendor/qcom/opensource/display-drivers/oplus/SM8750/oplus_display_device_ioctl.c
+index cf7cc11..ae06264 100755
+--- a/vendor/qcom/opensource/display-drivers/oplus/SM8750/oplus_display_device_ioctl.c
++++ b/vendor/qcom/opensource/display-drivers/oplus/SM8750/oplus_display_device_ioctl.c
+@@ -207,8 +207,8 @@ int oplus_display_panel_get_vendor(void *buf)
+ 	vendor = (char *)display->panel->oplus_panel.vendor_name;
+ 	manu_name = (char *)display->panel->oplus_panel.manufacture_name;
+ 
+-	strncpy(p_info->version, vendor, sizeof(p_info->version));
+-	strncpy(p_info->manufacture, manu_name, sizeof(p_info->manufacture));
++	strscpy_pad(p_info->version, vendor, sizeof(p_info->version));
++	strscpy_pad(p_info->manufacture, manu_name, sizeof(p_info->manufacture));
+ 
+ 	return 0;
+ }
+@@ -216,7 +216,7 @@ int oplus_display_panel_get_vendor(void *buf)
+ int oplus_display_get_brightness_time(void *data) {
+ 	struct panel_brightness_time *p_time = data;
+ 
+-	strncpy(p_time->brightness_time, brightness_time, sizeof(p_time->brightness_time));
++	strscpy_pad(p_time->brightness_time, brightness_time, sizeof(p_time->brightness_time));
+ 
+ 	OPLUS_DSI_INFO("get brightness time: brightness_time[%s] l\n", p_time->brightness_time);
+ 	return 0;
+diff --git a/vendor/qcom/opensource/display-drivers/rotator/sde_rotator_trace.h b/vendor/qcom/opensource/display-drivers/rotator/sde_rotator_trace.h
+index 6d138b5..2100928 100644
+--- a/vendor/qcom/opensource/display-drivers/rotator/sde_rotator_trace.h
++++ b/vendor/qcom/opensource/display-drivers/rotator/sde_rotator_trace.h
+@@ -8,7 +8,7 @@
+ #undef TRACE_SYSTEM
+ #define TRACE_SYSTEM sde_rotator
+ #undef TRACE_INCLUDE_PATH
+-#define TRACE_INCLUDE_PATH /home/bushi/kernel/build-exp3/kernel/out/vendor/op13/tree/vendor/qcom/opensource/display-drivers/rotator
++#define TRACE_INCLUDE_PATH vendor/qcom/opensource/display-drivers/rotator
+ #undef TRACE_INCLUDE_FILE
+ #define TRACE_INCLUDE_FILE sde_rotator_trace
+ 
+diff --git a/vendor/qcom/opensource/graphics-kernel/governor_gpubw_mon.c b/vendor/qcom/opensource/graphics-kernel/governor_gpubw_mon.c
+index 88fc1c7..5b0efdc 100644
+--- a/vendor/qcom/opensource/graphics-kernel/governor_gpubw_mon.c
++++ b/vendor/qcom/opensource/graphics-kernel/governor_gpubw_mon.c
+@@ -7,7 +7,7 @@
+ #include <linux/devfreq.h>
+ #include <linux/slab.h>
+ 
+-#include "governor.h"
++#include <linux/devfreq-governor.h>
+ #include "msm_adreno_devfreq.h"
+ 
+ #define MIN_BUSY                1000
+diff --git a/vendor/qcom/opensource/graphics-kernel/governor_msm_adreno_tz.c b/vendor/qcom/opensource/graphics-kernel/governor_msm_adreno_tz.c
+index 900466f..6ad244d 100644
+--- a/vendor/qcom/opensource/graphics-kernel/governor_msm_adreno_tz.c
++++ b/vendor/qcom/opensource/graphics-kernel/governor_msm_adreno_tz.c
+@@ -22,7 +22,7 @@
+ #endif
+ #include <linux/qtee_shmbridge.h>
+ 
+-#include "governor.h"
++#include <linux/devfreq-governor.h>
+ #include "msm_adreno_devfreq.h"
+ 
+ static DEFINE_SPINLOCK(tz_lock);
+diff --git a/vendor/qcom/opensource/graphics-kernel/kgsl.c b/vendor/qcom/opensource/graphics-kernel/kgsl.c
+index c75975e..c6b442e 100755
+--- a/vendor/qcom/opensource/graphics-kernel/kgsl.c
++++ b/vendor/qcom/opensource/graphics-kernel/kgsl.c
+@@ -114,7 +114,7 @@ static unsigned long kgsl_mm_get_unmapped_area(struct mm_struct *mm, struct file
+ 		     unsigned long addr, unsigned long len,
+ 		     unsigned long pgoff, unsigned long flags)
+ {
+-	return mm_get_unmapped_area(mm, file, addr, len, pgoff, flags);
++	return mm_get_unmapped_area(file, addr, len, pgoff, flags);
+ }
+ #endif
+ 
+@@ -5245,7 +5245,7 @@ static int _register_device(struct kgsl_device *device)
+ 	 */
+ 	if (kgsl_mmu_has_feature(device, KGSL_MMU_IO_COHERENT) &&
+ 		IS_ENABLED(CONFIG_QCOM_KGSL_IOCOHERENCY_DEFAULT))
+-		device->dev->dma_coherent = true;
++		dev_set_dma_coherent(device->dev);
+ 
+ 	dma_set_max_seg_size(device->dev, (u32)DMA_BIT_MASK(32));
+ 
+diff --git a/vendor/qcom/opensource/graphics-kernel/kgsl_drawobj.c b/vendor/qcom/opensource/graphics-kernel/kgsl_drawobj.c
+index 61da8b6..cf3c5c6 100644
+--- a/vendor/qcom/opensource/graphics-kernel/kgsl_drawobj.c
++++ b/vendor/qcom/opensource/graphics-kernel/kgsl_drawobj.c
+@@ -563,7 +563,7 @@ static int drawobj_add_sync_timeline(struct kgsl_device *device,
+ 		return -EFAULT;
+ 
+ 	fence = kgsl_timelines_to_fence_array(device, sync.timelines,
+-		sync.count, sync.timelines_size, false);
++		sync.count, sync.timelines_size);
+ 	if (IS_ERR(fence))
+ 		return PTR_ERR(fence);
+ 
+diff --git a/vendor/qcom/opensource/graphics-kernel/kgsl_pwrctrl.c b/vendor/qcom/opensource/graphics-kernel/kgsl_pwrctrl.c
+index 159fcb4..8a882bc 100644
+--- a/vendor/qcom/opensource/graphics-kernel/kgsl_pwrctrl.c
++++ b/vendor/qcom/opensource/graphics-kernel/kgsl_pwrctrl.c
+@@ -1981,7 +1981,7 @@ static int register_thermal_cooling_device(struct kgsl_device *device, struct de
+ 	if (ret)
+ 		goto err;
+ 
+-	pwr->cooling_dev = thermal_of_cooling_device_register(np, name, device,
++	pwr->cooling_dev = thermal_of_cooling_device_register(np, 0, name, device,
+ 			&kgsl_cooling_ops);
+ 	if (IS_ERR(pwr->cooling_dev)) {
+ 		dev_pm_qos_remove_request(&pwr->pmqos_max_freq);
+diff --git a/vendor/qcom/opensource/graphics-kernel/kgsl_sync.c b/vendor/qcom/opensource/graphics-kernel/kgsl_sync.c
+index 46680cf..eec0860 100644
+--- a/vendor/qcom/opensource/graphics-kernel/kgsl_sync.c
++++ b/vendor/qcom/opensource/graphics-kernel/kgsl_sync.c
+@@ -49,12 +49,12 @@ static inline void add_hw_fence(struct kgsl_sync_fence *kfence)
+ 	 * If dma fence is not signaled then increment the refcount one more time.
+ 	 * This refcount will be put back when this dma fence gets signaled.
+ 	 */
+-	spin_lock_irqsave(fence->lock, flags);
++	dma_fence_lock_irqsave(fence, flags);
+ 	if (!test_bit(DMA_FENCE_FLAG_SIGNALED_BIT, &fence->flags)) {
+ 		kref_get(&kfence->hw_refcount);
+ 		set_bit(KGSL_FENCE_FLAG_SIGNAL_REFCOUNT, &kfence->flags);
+ 	}
+-	spin_unlock_irqrestore(fence->lock, flags);
++	dma_fence_unlock_irqrestore(fence, flags);
+ }
+ 
+ #ifdef CONFIG_QCOM_KGSL_SYNX
+diff --git a/vendor/qcom/opensource/graphics-kernel/kgsl_timeline.c b/vendor/qcom/opensource/graphics-kernel/kgsl_timeline.c
+index f17bc09..996ef4c 100644
+--- a/vendor/qcom/opensource/graphics-kernel/kgsl_timeline.c
++++ b/vendor/qcom/opensource/graphics-kernel/kgsl_timeline.c
+@@ -14,6 +14,7 @@
+ #include "kgsl_eventlog.h"
+ #include "kgsl_sharedmem.h"
+ #include "kgsl_timeline.h"
++#include "kgsl_timeline_wait.h"
+ #include "kgsl_trace.h"
+ 
+ struct kgsl_timeline_fence {
+@@ -23,7 +24,7 @@ struct kgsl_timeline_fence {
+ };
+ 
+ struct dma_fence *kgsl_timelines_to_fence_array(struct kgsl_device *device,
+-		u64 timelines, u32 count, u64 usize, bool any)
++		u64 timelines, u32 count, u64 usize)
+ {
+ 	void __user *uptr = u64_to_user_ptr(timelines);
+ 	struct dma_fence_array *array;
+@@ -79,7 +80,7 @@ struct dma_fence *kgsl_timelines_to_fence_array(struct kgsl_device *device,
+ 	}
+ 
+ 	array = dma_fence_array_create(count, fences,
+-		dma_fence_context_alloc(1), 0, any);
++		dma_fence_context_alloc(1), 0);
+ 
+ 	if (array)
+ 		return &array->base;
+@@ -414,8 +415,7 @@ long kgsl_ioctl_timeline_wait(struct kgsl_device_private *dev_priv,
+ 		return -EINVAL;
+ 
+ 	fence = kgsl_timelines_to_fence_array(device, param->timelines,
+-		param->count, param->timelines_size,
+-		(param->flags == KGSL_TIMELINE_WAIT_ANY));
++		param->count, param->timelines_size);
+ 
+ 	if (IS_ERR(fence))
+ 		return PTR_ERR(fence);
+@@ -430,18 +430,7 @@ long kgsl_ioctl_timeline_wait(struct kgsl_device_private *dev_priv,
+ 
+ 	trace_kgsl_timeline_wait(param->flags, param->tv_sec, param->tv_nsec);
+ 
+-	/* secs.nsecs to jiffies */
+-	if (!timeout)
+-		ret = dma_fence_is_signaled(fence) ? 0 : -EBUSY;
+-	else {
+-		ret = dma_fence_wait_timeout(fence, true, timeout);
+-
+-		if (!ret)
+-			ret = -ETIMEDOUT;
+-		else if (ret > 0)
+-			ret = 0;
+-	}
+-
++	ret = kgsl_wait_timelines(fence, param->flags == KGSL_TIMELINE_WAIT_ANY, timeout);
+ 	dma_fence_put(fence);
+ 
+ 	return ret;
+diff --git a/vendor/qcom/opensource/graphics-kernel/kgsl_timeline.h b/vendor/qcom/opensource/graphics-kernel/kgsl_timeline.h
+index 8cffaa3..7e24ac2 100644
+--- a/vendor/qcom/opensource/graphics-kernel/kgsl_timeline.h
++++ b/vendor/qcom/opensource/graphics-kernel/kgsl_timeline.h
+@@ -127,17 +127,11 @@ static inline void kgsl_timeline_put(struct kgsl_timeline *timeline)
+  * @timelines: Userspace pointer to an array of &struct kgsl_timeline_val
+  * @count: Number of entries in @timelines
+  * @usize: Size of each entry in @timelines
+- * @any: True if the fence should expire on any timeline expiring or false if it
+- * should wait until all timelines have expired
+  *
+- * Give a list of &struct kgsl_timeline_val entries, create a dma-fence-array
+- * containing fences for each timeline/seqno pair. If @any is set the
+- * dma-fence-array will be set to expire if any of the encapsulated timeline
+- * fences expire.  If @any is false, then the fence will wait for ALL of the
+- * encapsulated timeline fences to expire.
++ * Returns a single fence or an all-of array. WAIT_ANY is handled by the waiter.
+  */
+ struct dma_fence *kgsl_timelines_to_fence_array(struct kgsl_device *device,
+-		u64 timelines, u32 count, u64 usize, bool any);
++		u64 timelines, u32 count, u64 usize);
+ 
+ /* k618: stands in for the &dma_fence_ops.timeline_value_str callback 6.18 removed */
+ void kgsl_timeline_fence_value_str(struct dma_fence *fence, char *str, int size);
+diff --git a/vendor/qcom/opensource/graphics-kernel/kgsl_timeline_wait.h b/vendor/qcom/opensource/graphics-kernel/kgsl_timeline_wait.h
+new file mode 100644
+index 0000000..6edb6c8
+--- /dev/null
++++ b/vendor/qcom/opensource/graphics-kernel/kgsl_timeline_wait.h
+@@ -0,0 +1,27 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef KGSL_TIMELINE_WAIT_H
++#define KGSL_TIMELINE_WAIT_H
++
++#include <linux/dma-fence-array.h>
++
++/* 7.3 arrays represent all-of. Keep KGSL's wait-any semantics at the waiter. */
++static inline long kgsl_wait_timelines(struct dma_fence *fence, bool any, long timeout)
++{
++	long ret;
++
++	if (any && dma_fence_is_array(fence)) {
++		struct dma_fence_array *array = to_dma_fence_array(fence);
++
++		ret = dma_fence_wait_any_timeout(array->fences, array->num_fences,
++						 true, timeout, NULL);
++	} else if (!timeout) {
++		ret = dma_fence_is_signaled(fence);
++	} else {
++		ret = dma_fence_wait_timeout(fence, true, timeout);
++	}
++
++	if (!ret)
++		return timeout ? -ETIMEDOUT : -EBUSY;
++	return ret < 0 ? ret : 0;
++}
++#endif
+diff --git a/vendor/qcom/opensource/mm-drivers/hw_fence/include/hw_fence_drv_fence.h b/vendor/qcom/opensource/mm-drivers/hw_fence/include/hw_fence_drv_fence.h
+index c6e7028..60c8653 100644
+--- a/vendor/qcom/opensource/mm-drivers/hw_fence/include/hw_fence_drv_fence.h
++++ b/vendor/qcom/opensource/mm-drivers/hw_fence/include/hw_fence_drv_fence.h
+@@ -90,7 +90,7 @@ static void hw_fence_dbg_release(struct dma_fence *fence)
+ 	if (test_bit(MSM_HW_FENCE_FLAG_ENABLED_BIT, &fence->flags))
+ 		_hw_fence_release(hw_dma_fence);
+ 
+-	kfree(fence->lock);
++	kfree(fence->extern_lock);
+ 	kfree(hw_dma_fence);
+ }
+ 
+diff --git a/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_debug.c b/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_debug.c
+index ee2bb5e..6563a74 100644
+--- a/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_debug.c
++++ b/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_debug.c
+@@ -1253,7 +1253,7 @@ static ssize_t hw_fence_dbg_create_join_fence(struct file *file,
+ 
+ 	/* create the fence array from array of dma fences */
+ 	fence_array = dma_fence_array_create(num_fences, fences,
+-				client_info_src->dma_context, hw_fence_dbg_seqno + num_fences, 0);
++				client_info_src->dma_context, hw_fence_dbg_seqno + num_fences);
+ 	if (!fence_array) {
+ 		HWFNC_ERR("Error creating fence_array\n");
+ 		_cleanup_fences(num_fences - 1, fences, fences_lock);
+diff --git a/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_priv.c b/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_priv.c
+index ba2d2d0..093a9ce 100644
+--- a/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_priv.c
++++ b/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_priv.c
+@@ -1669,7 +1669,7 @@ static int hw_fence_dma_fence_table_del(struct hw_fence_driver_data *drv_data, u
+ 	/* avoid signaling hw-fence when releasing hlos ref */
+ 	dma_fence_remove_callback(fence, &hw_dma_fence->signal_cb.fence_cb);
+ 
+-	spin_lock_irqsave(fence->lock, lock_flags);
++	dma_fence_lock_irqsave(fence, lock_flags);
+ 	if (!dma_fence_is_signaled(fence)) {
+ 		if (!(flags & MSM_HW_FENCE_FLAG_SIGNAL))
+ 			error = SYNX_STATE_SIGNALED_CANCEL;
+@@ -1677,7 +1677,7 @@ static int hw_fence_dma_fence_table_del(struct hw_fence_driver_data *drv_data, u
+ 			dma_fence_set_error(fence, -error);
+ 		dma_fence_signal_locked(fence);
+ 	}
+-	spin_unlock_irqrestore(fence->lock, lock_flags);
++	dma_fence_unlock_irqrestore(fence, lock_flags);
+ 	dma_fence_put(fence);
+ 
+ 	return ret;
+diff --git a/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_ioctl.c b/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_ioctl.c
+index 25391df..9f320ec 100644
+--- a/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_ioctl.c
++++ b/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_ioctl.c
+@@ -363,7 +363,7 @@ static long hw_sync_ioctl_create_fence_array(struct hw_sync_obj *obj, unsigned l
+ 	}
+ 
+ 	/* create the fence array from array of dma fences */
+-	fence_array = dma_fence_array_create(num_fences, fences, obj->context, data.seqno, 0);
++	fence_array = dma_fence_array_create(num_fences, fences, obj->context, data.seqno);
+ 	if (!fence_array) {
+ 		HWFNC_ERR("Error creating fence_array\n");
+ 		/* decrease the refcount incremented for each child fences */
+diff --git a/vendor/qcom/opensource/mm-drivers/sync_fence/src/qcom_sync_file.c b/vendor/qcom/opensource/mm-drivers/sync_fence/src/qcom_sync_file.c
+index cec951d..53b6f18 100644
+--- a/vendor/qcom/opensource/mm-drivers/sync_fence/src/qcom_sync_file.c
++++ b/vendor/qcom/opensource/mm-drivers/sync_fence/src/qcom_sync_file.c
+@@ -252,7 +252,10 @@ static int spec_sync_create_array(struct fence_create_data *f)
+ 	signal_any = f->flags & SPEC_FENCE_SIGNAL_ALL ? false : true;
+ 
+ 	fence_array = dma_fence_array_create(f->num_fences, fences,
+-				dma_fence_context_alloc(1), 0, signal_any);
++				dma_fence_context_alloc(1), 0);
++	/* Bind sets up callbacks later. Set the threshold before sharing the fd. */
++	if (fence_array && signal_any)
++		atomic_set(&fence_array->num_pending, 1);
+ 	if (!fence_array) {
+ 		/* fence-array create failed,  remove extra refcounts */
+ 		for (i = 0; i < f->num_fences; i++)
+@@ -399,7 +402,7 @@ static int spec_sync_bind_array(struct fence_bind_data *sync_bind_info)
+ 		goto out;
+ 	}
+ 
+-	spin_lock(fence->lock);
++	spin_lock(dma_fence_spinlock(fence));
+ 	for (i = 0; i < num_fences; i++) {
+ 		user_fence = sync_file_get_fence(user_fds[i]);
+ 		if (!user_fence) {
+@@ -427,8 +430,8 @@ static int spec_sync_bind_array(struct fence_bind_data *sync_bind_info)
+ 	}
+ 
+ 	clear_bit(DMA_FENCE_FLAG_ENABLE_SIGNAL_BIT, &fence->flags);
+-	spin_unlock(fence->lock);
+-	dma_fence_enable_sw_signaling(&fence_array->base);
++	spin_unlock(dma_fence_spinlock(fence));
++	dma_fence_enable_signaling(&fence_array->base);
+ 
+ 	clear_fence_array_tracker(false);
+ 
+@@ -438,7 +441,7 @@ bind_invalid:
+ 
+ 	if (ret) {
+ 		dma_fence_set_error(fence, -EINVAL);
+-		spin_unlock(fence->lock);
++		spin_unlock(dma_fence_spinlock(fence));
+ 		dma_fence_signal(fence);
+ 		clear_fence_array_tracker(false);
+ 	}
+diff --git a/vendor/qcom/opensource/securemsm-kernel/crypto-qti/qcrypto.c b/vendor/qcom/opensource/securemsm-kernel/crypto-qti/qcrypto.c
+index db0679c..2d770bb 100644
+--- a/vendor/qcom/opensource/securemsm-kernel/crypto-qti/qcrypto.c
++++ b/vendor/qcom/opensource/securemsm-kernel/crypto-qti/qcrypto.c
+@@ -5524,7 +5524,7 @@ static int __init _qcrypto_init(void)
+ 	spin_lock_init(&pcp->lock);
+ 	mutex_init(&pcp->engine_lock);
+ 	pcp->resp_wq = alloc_workqueue("qcrypto_seq_response_wq",
+-			WQ_MEM_RECLAIM | WQ_HIGHPRI | WQ_CPU_INTENSIVE, 1);
++			WQ_PERCPU | WQ_MEM_RECLAIM | WQ_HIGHPRI | WQ_CPU_INTENSIVE, 1);
+ 	if (!pcp->resp_wq) {
+ 		pr_err("Error allocating workqueue\n");
+ 		return -ENOMEM;
+diff --git a/vendor/qcom/opensource/synx-kernel/msm/synx/synx.c b/vendor/qcom/opensource/synx-kernel/msm/synx/synx.c
+index 04f2c78..f25af5a 100644
+--- a/vendor/qcom/opensource/synx-kernel/msm/synx/synx.c
++++ b/vendor/qcom/opensource/synx-kernel/msm/synx/synx.c
+@@ -166,7 +166,7 @@ const char *synx_fence_driver_name(struct dma_fence *fence)
+ void synx_fence_release(struct dma_fence *fence)
+ {
+ 	/* release the memory allocated during create */
+-	kfree(fence->lock);
++	kfree(fence->extern_lock);
+ 	kfree(fence);
+ 	dprintk(SYNX_MEM, "released backing fence %pK\n", fence);
+ }
+@@ -590,11 +590,11 @@ int synx_native_signal_fence(struct synx_coredata *synx_obj,
+ 	/* releasing reference held by signal cb */
+ 	synx_util_put_object(synx_obj);
+ 
+-	spin_lock_irqsave(synx_obj->fence->lock, flags);
++	dma_fence_lock_irqsave(synx_obj->fence, flags);
+ 	/* check the status again acquiring lock to avoid errors */
+ 	if (synx_util_get_object_status_locked(synx_obj) !=
+ 		SYNX_STATE_ACTIVE) {
+-		spin_unlock_irqrestore(synx_obj->fence->lock, flags);
++		dma_fence_unlock_irqrestore(synx_obj->fence, flags);
+ 		return -SYNX_ALREADY;
+ 	}
+ 
+@@ -607,12 +607,12 @@ int synx_native_signal_fence(struct synx_coredata *synx_obj,
+ 	if (status != SYNX_STATE_SIGNALED_SUCCESS)
+ 		dma_fence_set_error(synx_obj->fence, -status);
+ 
+-	rc = dma_fence_signal_locked(synx_obj->fence);
++	rc = dma_fence_check_and_signal_locked(synx_obj->fence) ? -EINVAL : 0;
+ 	if (rc)
+ 		dprintk(SYNX_ERR,
+ 			"signaling fence %pK failed=%d\n",
+ 			synx_obj->fence, rc);
+-	spin_unlock_irqrestore(synx_obj->fence->lock, flags);
++	dma_fence_unlock_irqrestore(synx_obj->fence, flags);
+ 
+ 	return rc;
+ }
+@@ -637,15 +637,15 @@ int synx_native_signal_merged_fence(struct synx_coredata *synx_obj, u32 status)
+ 		}
+ 
+ 		mutex_lock(&synx_child_obj[i]->obj_lock);
+-		spin_lock_irqsave(synx_child_obj[i]->fence->lock, flags);
++		dma_fence_lock_irqsave(synx_child_obj[i]->fence, flags);
+ 		if (synx_util_get_object_status_locked(synx_child_obj[i]) != SYNX_STATE_ACTIVE ||
+ 			!synx_util_is_global_object(synx_child_obj[i]))
+ 		{
+-			spin_unlock_irqrestore(synx_child_obj[i]->fence->lock, flags);
++			dma_fence_unlock_irqrestore(synx_child_obj[i]->fence, flags);
+ 			mutex_unlock(&synx_child_obj[i]->obj_lock);
+ 			continue;
+ 		}
+-		spin_unlock_irqrestore(synx_child_obj[i]->fence->lock, flags);
++		dma_fence_unlock_irqrestore(synx_child_obj[i]->fence, flags);
+ 
+ 		status = synx_global_get_status(synx_child_obj[i]->global_idx);
+ 		rc = synx_native_signal_fence(synx_child_obj[i], status);
+@@ -3240,43 +3240,39 @@ static int synx_handle_merge_n(struct synx_private_ioctl_arg *k_ioctl,
+ 			k_ioctl->size))
+ 		return -EFAULT;
+ 
+-	if (merge_n_info.type == SYNX_MERGE_INDV_PARAMS) {
+-
+-		if (merge_n_info.indv.num_objs >= SYNX_MAX_OBJS)
+-			return -SYNX_INVALID;
++	if (merge_n_info.type != SYNX_MERGE_INDV_PARAMS)
++		return -SYNX_INVALID;
+ 
+-		h_synxs = kcalloc(merge_n_info.indv.num_objs,
+-					sizeof(*h_synxs), GFP_KERNEL);
+-		if (IS_ERR_OR_NULL(h_synxs)) {
+-			dprintk(SYNX_ERR, "h_synxs allocation failed\n");
+-			return -ENOMEM;
+-		}
++	if (merge_n_info.indv.num_objs >= SYNX_MAX_OBJS)
++		return -SYNX_INVALID;
+ 
+-		if (copy_from_user(h_synxs,
+-			u64_to_user_ptr(merge_n_info.indv.synx_objs),
+-			sizeof(u32) * merge_n_info.indv.num_objs)) {
+-			kfree(h_synxs);
+-			return -EFAULT;
+-		}
++	h_synxs = kcalloc(merge_n_info.indv.num_objs,
++				sizeof(*h_synxs), GFP_KERNEL);
++	if (IS_ERR_OR_NULL(h_synxs)) {
++		dprintk(SYNX_ERR, "h_synxs allocation failed\n");
++		return -ENOMEM;
++	}
+ 
+-		params.type = SYNX_MERGE_INDV_PARAMS;
+-		params.indv.num_objs = merge_n_info.indv.num_objs;
+-		params.indv.h_synxs = h_synxs;
+-		params.indv.flags = merge_n_info.indv.flags;
+-		params.indv.h_merged_obj = &merge_n_info.indv.merged;
+-		params.indv.security_key_hi = merge_n_info.indv.security_key_hi;
+-		params.indv.security_key_lo = merge_n_info.indv.security_key_lo;
+-
+-		result = synx_merge_n(session, &params);
+-		if (!result)
+-			if (copy_to_user(u64_to_user_ptr(k_ioctl->ioctl_ptr),
+-					&merge_n_info,
+-					k_ioctl->size)) {
+-				kfree(h_synxs);
+-				return -EFAULT;
+-		}
++	if (copy_from_user(h_synxs,
++		u64_to_user_ptr(merge_n_info.indv.synx_objs),
++		sizeof(u32) * merge_n_info.indv.num_objs)) {
++		kfree(h_synxs);
++		return -EFAULT;
+ 	}
+ 
++	params.type = SYNX_MERGE_INDV_PARAMS;
++	params.indv.num_objs = merge_n_info.indv.num_objs;
++	params.indv.h_synxs = h_synxs;
++	params.indv.flags = merge_n_info.indv.flags;
++	params.indv.h_merged_obj = &merge_n_info.indv.merged;
++	params.indv.security_key_hi = merge_n_info.indv.security_key_hi;
++	params.indv.security_key_lo = merge_n_info.indv.security_key_lo;
++
++	result = synx_merge_n(session, &params);
++	if (!result && copy_to_user(u64_to_user_ptr(k_ioctl->ioctl_ptr),
++				    &merge_n_info, k_ioctl->size))
++		result = -EFAULT;
++
+ 	kfree(h_synxs);
+ 	return result;
+ }
+diff --git a/vendor/qcom/opensource/synx-kernel/msm/synx/synx_test_ioctl.c b/vendor/qcom/opensource/synx-kernel/msm/synx/synx_test_ioctl.c
+index a53f0a1..8b17b99 100644
+--- a/vendor/qcom/opensource/synx-kernel/msm/synx/synx_test_ioctl.c
++++ b/vendor/qcom/opensource/synx-kernel/msm/synx/synx_test_ioctl.c
+@@ -272,7 +272,7 @@ const char *synx_test_fence_driver_name(struct dma_fence *fence)
+ void synx_test_fence_release(struct dma_fence *fence)
+ {
+ 	/* release the memory allocated during create */
+-	kfree(fence->lock);
++	kfree(fence->extern_lock);
+ 	kfree(fence);
+ 	dprintk(SYNX_MEM, "Released backing fence %pK\n", fence);
+ }
+@@ -390,7 +390,7 @@ static struct dma_fence *synx_dma_fence_util_init(u64 context)
+ 	dma_fence_init(fence, &synx_test_fence_ops, fence_lock, context, seq);
+ 
+ 	/* move synx to ACTIVE state and register cb */
+-	dma_fence_enable_sw_signaling(fence);
++	dma_fence_enable_signaling(fence);
+ 
+ 	fence_cb = kzalloc(sizeof(*fence_cb), GFP_KERNEL);
+ 	if (IS_ERR_OR_NULL(fence_cb)) {
+@@ -490,13 +490,10 @@ static int synx_dma_array_fence_create(struct synx_dma_array_create_params *para
+ 
+ 	seq = atomic64_inc_return(&test_dma_seq_counter);
+ 
+-	// Create a dma array
+-	if (params->flags == SYNX_DMA_ARRAY_SIGNAL_ANY)
+-		new_array = dma_fence_array_create(params->num_fences, fences,
+-			context, seq, true);
+-	else
+-		new_array = dma_fence_array_create(params->num_fences, fences,
+-			context, seq, false);
++	new_array = dma_fence_array_create(params->num_fences, fences, context, seq);
++	/* Match the 6.18 signal-on-any threshold before publishing the array. */
++	if (!IS_ERR_OR_NULL(new_array) && params->flags == SYNX_DMA_ARRAY_SIGNAL_ANY)
++		atomic_set(&new_array->num_pending, 1);
+ 
+ 	if (IS_ERR_OR_NULL(new_array)) {
+ 		dprintk(SYNX_ERR, "Failed to create dma_fence_array\n");
+@@ -509,7 +506,7 @@ static int synx_dma_array_fence_create(struct synx_dma_array_create_params *para
+ 	fence = &new_array->base;
+ 
+ 	/* move synx to ACTIVE state and register cb */
+-	dma_fence_enable_sw_signaling(fence);
++	dma_fence_enable_signaling(fence);
+ 
+ 	fence_cb = kzalloc(sizeof(*fence_cb), GFP_KERNEL);
+ 
+@@ -791,7 +788,7 @@ static int synx_handle_dma_signal(
+ 			(struct dma_fence *)params.indv.dma_fence,
+ 			dma_signal_info.indv.dma_fd);
+ 
+-		spin_lock_irqsave(((struct dma_fence *)params.indv.dma_fence)->lock, flags);
++		dma_fence_lock_irqsave(((struct dma_fence *)params.indv.dma_fence), flags);
+ 		if (!dma_fence_is_signaled((struct dma_fence *)params.indv.dma_fence)) {
+ 			/*
+ 			 * Treating SYNX_STATE_SIGNALED_SUCESS and 0
+@@ -803,7 +800,7 @@ static int synx_handle_dma_signal(
+ 
+ 			dma_fence_signal_locked((struct dma_fence *)params.indv.dma_fence);
+ 		}
+-		spin_unlock_irqrestore(((struct dma_fence *)params.indv.dma_fence)->lock, flags);
++		dma_fence_unlock_irqrestore(((struct dma_fence *)params.indv.dma_fence), flags);
+ 
+ 		// Put the reference taken by file_get_fence
+ 		dma_fence_put((struct dma_fence *)params.indv.dma_fence);
+diff --git a/vendor/qcom/opensource/synx-kernel/msm/synx/synx_util.c b/vendor/qcom/opensource/synx-kernel/msm/synx/synx_util.c
+index 3cba4d7..795f22c 100644
+--- a/vendor/qcom/opensource/synx-kernel/msm/synx/synx_util.c
++++ b/vendor/qcom/opensource/synx-kernel/msm/synx/synx_util.c
+@@ -140,7 +140,7 @@ int synx_dma_add_cb_no_enable_sig(struct dma_fence *fence,
+ 	if (WARN_ON(!fence || !func))
+ 		return -EINVAL;
+ 
+-	spin_lock_irqsave(fence->lock, flags);
++	dma_fence_lock_irqsave(fence, flags);
+ 	if (test_bit(DMA_FENCE_FLAG_SIGNALED_BIT, &fence->flags)) {
+ 		INIT_LIST_HEAD(&cb->node);
+ 		ret = -ENOENT;
+@@ -148,7 +148,7 @@ int synx_dma_add_cb_no_enable_sig(struct dma_fence *fence,
+ 		cb->func = func;
+ 		list_add_tail(&cb->node, &fence->cb_list);
+ 	}
+-	spin_unlock_irqrestore(fence->lock, flags);
++	dma_fence_unlock_irqrestore(fence, flags);
+ 
+ 	return ret;
+ }
+@@ -275,7 +275,7 @@ int synx_util_init_group_coredata(struct synx_coredata *synx_obj,
+ 	}
+ 
+ 	array = dma_fence_array_create(num_objs, fences,
+-				dma_context, 1, false);
++				dma_context, 1);
+ 	if (IS_ERR_OR_NULL(array)) {
+ 		dprintk(SYNX_ERR, "dma fence array creation failed\n");
+ 		rc = -SYNX_INVALID;
+@@ -371,7 +371,7 @@ int synx_util_cleanup_merged_fence(struct synx_coredata *synx_obj, int status)
+ 				dma_fence_set_error(array->fences[i],
+ 					-SYNX_STATE_SIGNALED_CANCEL);
+ 
+-				rc = dma_fence_signal(array->fences[i]);
++				rc = dma_fence_check_and_signal(array->fences[i]) ? -EINVAL : 0;
+ 				if (rc)
+ 					dprintk(SYNX_ERR,
+ 						"signaling child fence %pK failed=%d\n",
+@@ -473,7 +473,7 @@ void synx_util_object_destroy(struct synx_coredata *synx_obj)
+ 	 * on other cores are still active to carry out usual callflow.
+ 	 */
+ 	if (!IS_ERR_OR_NULL(synx_obj->fence)) {
+-		spin_lock_irqsave(synx_obj->fence->lock, flags);
++		dma_fence_lock_irqsave(synx_obj->fence, flags);
+ 		if (synx_util_is_merged_object(synx_obj) &&
+ 			synx_util_get_object_status_locked(synx_obj) == SYNX_STATE_ACTIVE)
+ 			rc = synx_util_cleanup_merged_fence(synx_obj, -SYNX_STATE_SIGNALED_CANCEL);
+@@ -484,10 +484,10 @@ void synx_util_object_destroy(struct synx_coredata *synx_obj)
+ 				dma_fence_set_error(synx_obj->fence,
+ 					-SYNX_STATE_SIGNALED_CANCEL);
+ 
+-				rc = dma_fence_signal_locked(synx_obj->fence);
++				rc = dma_fence_check_and_signal_locked(synx_obj->fence) ? -EINVAL : 0;
+ 			}
+ 		}
+-		spin_unlock_irqrestore(synx_obj->fence->lock, flags);
++		dma_fence_unlock_irqrestore(synx_obj->fence, flags);
+ 		if (rc)
+ 			dprintk(SYNX_ERR,
+ 				"signaling fence %pK failed=%d\n",
+@@ -645,7 +645,7 @@ int synx_util_activate(struct synx_coredata *synx_obj)
+ 		return -SYNX_INVALID;
+ 
+ 	/* move synx to ACTIVE state and register cb for merged object */
+-	dma_fence_enable_sw_signaling(synx_obj->fence);
++	dma_fence_enable_signaling(synx_obj->fence);
+ 	return 0;
+ }
+ 
+@@ -1152,7 +1152,7 @@ static void synx_util_cleanup_fence(
+ 			else
+ 				synx_native_signal_fence(synx_obj, g_status);
+ 		} else {
+-			spin_lock_irqsave(synx_obj->fence->lock, flags);
++			dma_fence_lock_irqsave(synx_obj->fence, flags);
+ 			if (synx_util_get_object_status_locked(synx_obj) ==
+ 				SYNX_STATE_ACTIVE) {
+ 				signal_cb->synx_obj = NULL;
+@@ -1166,7 +1166,7 @@ static void synx_util_cleanup_fence(
+ 				synx_util_put_object(synx_obj);
+ 				synx_global_get_ref(synx_obj->global_idx);
+ 			}
+-			spin_unlock_irqrestore(synx_obj->fence->lock, flags);
++			dma_fence_unlock_irqrestore(synx_obj->fence, flags);
+ 		}
+ 	} else if (synx_obj->map_count == 0 && signal_cb &&
+ 		(f_status == SYNX_STATE_ACTIVE)) {
+@@ -1754,7 +1754,6 @@ int synx_util_save_data(void *fence, u32 flags,
+ 		break;
+ 	default:
+ 		dprintk(SYNX_ERR, "invalid hash table selection\n");
+-		kfree(entry);
+ 		rc = -SYNX_INVALID;
+ 	}
+ 
+diff --git a/touch/olc/olc_debug.c b/touch/olc/olc_debug.c
+index 058a158..4eee0a5 100755
+--- a/touch/olc/olc_debug.c
++++ b/touch/olc/olc_debug.c
+@@ -118,7 +118,7 @@ static ssize_t proc_generate_exception_write(struct file *file,
+             value = strchr(token, '=');
+             if (value != NULL)
+             {
+-                strncpy(exp.logParams, value + 1, sizeof(exp.logParams) - 1);
++                strscpy_pad(exp.logParams, value + 1, sizeof(exp.logParams));
+             }
+         }
+ 
+diff --git a/touch/synaptics_hbp/Kbuild b/touch/synaptics_hbp/Kbuild
+index 48c4e6c..a00d82c 100644
+--- a/touch/synaptics_hbp/Kbuild
++++ b/touch/synaptics_hbp/Kbuild
+@@ -1,3 +1,3 @@
+ obj-m += oplus_bsp_synaptics_tcm2.o
+ oplus_bsp_synaptics_tcm2-y := syna_tcm2.o tcm/synaptics_touchcom_core_v1.o tcm/synaptics_touchcom_core_v2.o tcm/synaptics_touchcom_func_base.o tcm/synaptics_touchcom_func_touch.o tcm/synaptics_touchcom_func_reflash.o tcm/synaptics_touchcom_func_romboot.o syna_tcm2_platform_spi.o syna_tcm2_sysfs.o syna_tcm2_testing.o synaptics_common.o touchpanel_proc.o touch_comon_api/touch_comon_api.o touchpanel_autotest/touchpanel_autotest.o touchpanel_healthinfo/touchpanel_healthinfo.o touchpanel_healthinfo/touchpanel_exception.o
+-ccflags-y := -I$(src) -DCONFIG_TOUCHPANEL_NOTIFY=1 -DCONFIG_TOUCHPANEL_OPLUS_MODULE=1 -DBUILD_BY_BAZEL=1 -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER=1 -DCONFIG_OPLUS_FEATURE_OLC_MODULE=1 -I/home/bushi/kernel/build-exp3/kernel/out/extra/oplus_touchscreen_v2 -I/home/bushi/kernel/build-exp3/kernel/out/extra/oplus_touchscreen_v2/touchpanel_notify
++ccflags-y := -I$(src) -DCONFIG_TOUCHPANEL_NOTIFY=1 -DCONFIG_TOUCHPANEL_OPLUS_MODULE=1 -DBUILD_BY_BAZEL=1 -DCONFIG_QCOM_PANEL_EVENT_NOTIFIER=1 -DCONFIG_OPLUS_FEATURE_OLC_MODULE=1 -I$(src)/../oplus_touchscreen_v2 -I$(src)/../oplus_touchscreen_v2/touchpanel_notify
+diff --git a/touch/synaptics_hbp/syna_tcm2.c b/touch/synaptics_hbp/syna_tcm2.c
+index d5a436d..fd99f51 100755
+--- a/touch/synaptics_hbp/syna_tcm2.c
++++ b/touch/synaptics_hbp/syna_tcm2.c
+@@ -57,11 +57,7 @@
+ #include "touchpanel_healthinfo/touchpanel_exception.h"
+ #define CREATE_TRACE_POINTS
+ #include "touchpanel_healthinfo/touchpanel_stats.h"
+-#ifdef BUILD_BY_BAZEL
+-#include <soc/oplus/touchpanel_event_notify.h>/* kernel 6.1 */
+-#else
+-#include "../touchpanel_notify/touchpanel_event_notify.h"
+-#endif
++#include <soc/oplus/touchpanel_event_notify.h>
+ #include "touchpanel_autotest/touchpanel_autotest.h"
+ #include "touch_comon_api/touch_comon_api.h"
+ 
+@@ -1599,10 +1595,9 @@ static int syna_dev_set_up_app_fw(struct syna_tcm *tcm)
+ 	}
+ 
+ 	memset(tcm->panel_data.manufacture_info.version, 0, MAX_DEVICE_VERSION_LENGTH);
+-	strncpy(tcm->panel_data.manufacture_info.version, tcm_dev->config_id, MAX_DEVICE_VERSION_LENGTH);
+-	strncat(tcm->panel_data.manufacture_info.version, " & algo ", MAX_DEVICE_VERSION_LENGTH - strlen(tcm->panel_data.manufacture_info.version));
+-	strncat(tcm->panel_data.manufacture_info.version, tcm->algo_version, MAX_DEVICE_VERSION_LENGTH - strlen(tcm->panel_data.manufacture_info.version));
+-	tcm->panel_data.manufacture_info.version[MAX_DEVICE_VERSION_LENGTH - 1] = '\0';
++	scnprintf(tcm->panel_data.manufacture_info.version, MAX_DEVICE_VERSION_LENGTH,
++		  "%.*s & algo %.*s", (int)sizeof(tcm_dev->config_id), tcm_dev->config_id,
++		  (int)sizeof(tcm->algo_version), tcm->algo_version);
+ 
+ 	/* set up the format of touch report */
+ #ifdef USE_CUSTOM_TOUCH_REPORT_CONFIG
+@@ -2915,6 +2910,11 @@ err_detect_dev:
+ }
+ 
+ #if IS_ENABLED(CONFIG_DRM_OPLUS_PANEL_NOTIFY) || IS_ENABLED(CONFIG_QCOM_PANEL_EVENT_NOTIFIER)
++static void syna_dev_put_panel(void *data)
++{
++	drm_panel_put(data);
++}
++
+ static struct drm_panel *syna_dev_get_panel(struct device_node *of_node)
+ {
+ 	int i;
+@@ -2927,13 +2927,15 @@ static struct drm_panel *syna_dev_get_panel(struct device_node *of_node)
+ 	np = of_find_node_by_name(NULL, "oplus,dsi-display-dev");
+ 	if (!np) {
+ 		LOGI("[oplus,dsi-display-dev] is missing, try to find [panel] node \n");
+-		np = of_node;
++		np = of_node_get(of_node);
++		if (!np)
++			return NULL;
+ 		LOGI("np full name = %s \n", np->full_name);
+-		strncpy(disp_node, "panel", sizeof("panel"));
++		strscpy(disp_node, "panel", sizeof(disp_node));
+ 	} else {
+ 		LOGI("[oplus,dsi-display-dev] node found \n");
+ 		/* for primary panel */
+-		strncpy(disp_node, "oplus,dsi-panel-primary", sizeof("oplus,dsi-panel-primary"));
++		strscpy(disp_node, "oplus,dsi-panel-primary", sizeof(disp_node));
+ 		/* for secondary panel later... */
+ 		//strncpy(disp_node, "oplus,dsi-panel-secondary", sizeof("oplus,dsi-panel-secondary"));
+ 	}
+@@ -2942,20 +2944,24 @@ static struct drm_panel *syna_dev_get_panel(struct device_node *of_node)
+ 	count = of_count_phandle_with_args(np, disp_node, NULL);
+ 	if (count <= 0) {
+ 		LOGI("can not find [%s] node in dts \n", disp_node);
+-		return NULL;
++		goto out;
+ 	}
+ 
+ 	for (i = 0; i < count; i++) {
+ 		node = of_parse_phandle(np, disp_node, i);
++		if (!node)
++			continue;
+ 		panel = of_drm_find_panel(node);
+ 		LOGI("panel[%d] IS_ERR =%d \n", i, IS_ERR(panel));
+ 		of_node_put(node);
+ 		if (!IS_ERR(panel)) {
+ 			LOGI("Find available panel\n");
++			of_node_put(np);
+ 			return panel;
+ 		}
+ 	}
+-
++out:
++	of_node_put(np);
+ 	return NULL;
+ }
+ #endif
+@@ -3570,6 +3576,12 @@ static int syna_dev_probe(struct platform_device *pdev)
+ 	for(retry = 0; retry < 10; retry++) {
+ 		tcm->active_panel = syna_dev_get_panel(syna_spi_pdev->of_node);
+ 		if (tcm->active_panel) {
++			retval = devm_add_action_or_reset(&pdev->dev, syna_dev_put_panel,
++							  tcm->active_panel);
++			if (retval) {
++				tcm->active_panel = NULL;
++				goto err_create_cdev;
++			}
+ 			LOGI("Success to get panel info\n");
+ 			break;
+ 		}
+diff --git a/touch/synaptics_hbp/syna_tcm2_runtime.h b/touch/synaptics_hbp/syna_tcm2_runtime.h
+index 3adbfe3..2de25d4 100755
+--- a/touch/synaptics_hbp/syna_tcm2_runtime.h
++++ b/touch/synaptics_hbp/syna_tcm2_runtime.h
+@@ -698,7 +698,10 @@ static inline int syna_pal_str_cpy(char *dest, unsigned int dest_size,
+ 		return -1;
+ 	}
+ 
+-	strncpy(dest, src, num);
++	size_t len = strnlen(src, num);
++
++	memcpy(dest, src, len);
++	memset(dest + len, 0, num - len);
+ 
+ 	return 0;
+ }
+diff --git a/touch/synaptics_hbp/touchpanel_healthinfo/touchpanel_healthinfo.c b/touch/synaptics_hbp/touchpanel_healthinfo/touchpanel_healthinfo.c
+index 224ea74..9b9ac81 100755
+--- a/touch/synaptics_hbp/touchpanel_healthinfo/touchpanel_healthinfo.c
++++ b/touch/synaptics_hbp/touchpanel_healthinfo/touchpanel_healthinfo.c
+@@ -185,7 +185,7 @@ int update_value_count_list(struct list_head *list, void *value,
+ 			vc->value = kzalloc(sizeof(char) * (strlen(value_str) + 1), GFP_KERNEL);
+ 
+ 			if (vc->value) {
+-				strncpy((char *)vc->value, value_str, strlen(value_str) + 1);
++				memcpy(vc->value, value_str, strlen(value_str) + 1);
+ 				vc->value_type = value_type;
+ 				vc->count = 1;
+ 				list_add_tail(&vc->head, list);
+@@ -335,7 +335,7 @@ char *print_as_matrix(struct seq_file *s, void *value, int len, int linebreak,
+ 			TPD_DETAIL("%s\n", tmp_str);
+ 
+ 			if (tmp_str_feedback && (i / linebreak == 0)) {
+-				strncpy(tmp_str_feedback, tmp_str, strlen(tmp_str));
++				strscpy(tmp_str_feedback, tmp_str, linebreak * DEFAULT_CHILD_STR_LEN);
+ 			}
+ 
+ 			memset(tmp_str, 0, linebreak * DEFAULT_CHILD_STR_LEN);
+@@ -350,7 +350,7 @@ char *print_as_matrix(struct seq_file *s, void *value, int len, int linebreak,
+ 		TPD_DETAIL("%s\n", tmp_str);
+ 
+ 		if (tmp_str_feedback && (i / linebreak == 0)) {
+-			strncpy(tmp_str_feedback, tmp_str, strlen(tmp_str));
++			strscpy(tmp_str_feedback, tmp_str, linebreak * DEFAULT_CHILD_STR_LEN);
+ 		}
+ 	}
+ 
+diff --git a/touch/synaptics_hbp/touchpanel_healthinfo/touchpanel_stats.h b/touch/synaptics_hbp/touchpanel_healthinfo/touchpanel_stats.h
+index f495451..5c934f1 100755
+--- a/touch/synaptics_hbp/touchpanel_healthinfo/touchpanel_stats.h
++++ b/touch/synaptics_hbp/touchpanel_healthinfo/touchpanel_stats.h
+@@ -52,7 +52,7 @@ TRACE_EVENT(stats_report,
+ #endif /* _TRACE_TOUCH_H */
+ 
+ #undef TRACE_INCLUDE_PATH
+-#define TRACE_INCLUDE_PATH  /home/bushi/kernel/build-exp3/kernel/out/extra/synaptics_hbp/touchpanel_healthinfo
++#define TRACE_INCLUDE_PATH  touch/synaptics_hbp/touchpanel_healthinfo
+ 
+ #undef TRACE_INCLUDE_FILE
+ #define TRACE_INCLUDE_FILE touchpanel_stats
+diff --git a/touch/synaptics_hbp/touchpanel_proc.c b/touch/synaptics_hbp/touchpanel_proc.c
+index 75858bd..0c4f56c 100755
+--- a/touch/synaptics_hbp/touchpanel_proc.c
++++ b/touch/synaptics_hbp/touchpanel_proc.c
+@@ -784,10 +784,9 @@ static ssize_t proc_algo_version_write(struct file *file,
+ 	TP_INFO(tcm->tp_index, "%s:algo_version=%s\n", __func__,  tcm->algo_version);
+ 
+ 	memset(tcm->panel_data.manufacture_info.version, 0, MAX_DEVICE_VERSION_LENGTH);
+-	strncpy(tcm->panel_data.manufacture_info.version, tcm->tcm_dev->config_id, MAX_DEVICE_VERSION_LENGTH);
+-	strncat(tcm->panel_data.manufacture_info.version, " & algo ", MAX_DEVICE_VERSION_LENGTH - strlen(tcm->panel_data.manufacture_info.version));
+-	strncat(tcm->panel_data.manufacture_info.version, tcm->algo_version, MAX_DEVICE_VERSION_LENGTH - strlen(tcm->panel_data.manufacture_info.version));
+-	tcm->panel_data.manufacture_info.version[MAX_DEVICE_VERSION_LENGTH - 1] = '\0';
++	scnprintf(tcm->panel_data.manufacture_info.version, MAX_DEVICE_VERSION_LENGTH,
++		  "%.*s & algo %.*s", (int)sizeof(tcm->tcm_dev->config_id), tcm->tcm_dev->config_id,
++		  (int)sizeof(tcm->algo_version), tcm->algo_version);
+ 
+ 	return count;
+ }
+@@ -1097,8 +1096,8 @@ static int tp_health_monitor_read_func(struct seq_file *s, void *v)
+ 
+ 	if (monitor_data->fw_version) {
+ 		memset(monitor_data->fw_version, 0, MAX_DEVICE_VERSION_LENGTH);
+-		strncpy(monitor_data->fw_version, tcm->panel_data.manufacture_info.version,
+-			strlen(tcm->panel_data.manufacture_info.version));
++		strscpy(monitor_data->fw_version, tcm->panel_data.manufacture_info.version,
++			MAX_DEVICE_VERSION_LENGTH);
+ 	}
+ 
+ 	tp_healthinfo_read(s, monitor_data);

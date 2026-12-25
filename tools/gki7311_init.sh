@@ -26,6 +26,10 @@ $bb grep -w bbr /proc/sys/net/ipv4/tcp_available_congestion_control || finish FA
 $bb rmmod tcp_bbr || finish FAIL
 if $bb grep -q '^tcp_bbr ' /proc/modules; then finish FAIL; fi
 echo "tcp_bbr inserted and removed"
+if [ -f /pjz110_selftest.ko ]; then
+    $bb insmod /pjz110_selftest.ko || finish FAIL
+    $bb rmmod pjz110_selftest || finish FAIL
+fi
 if [ -f /soc/list ]; then
     failed=0
     while read -r module; do

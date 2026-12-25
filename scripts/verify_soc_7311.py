@@ -5,11 +5,15 @@ import hashlib
 from pathlib import Path
 import subprocess
 import sys
+import os
 import tempfile
 
 work = Path(sys.argv[1]).resolve()
-out = Path(__file__).resolve().parents[1] / 'out/gki-7311'
-release = '7.3.11-bushi.love-test1'
+variant = os.environ.get('VARIANT', 'test1')
+if variant not in ('test1', 'test2'):
+    raise SystemExit('Unknown kernel variant')
+out = Path(__file__).resolve().parents[1] / ('out/gki-7311-test2' if variant == 'test2' else 'out/gki-7311')
+release = '7.3.11-bushi.love-' + variant
 stage = work / 'stage/lib/modules' / release
 soc = work / 'soc'
 marker = b'~Module signature appended~\n'
@@ -33,8 +37,12 @@ def norm(name):
     return Path(name).stem.replace('-', '_')
 
 
+media = work / 'media'
+tables = [out, soc]
+if media.exists():
+    tables.extend(media / d for d in (work / 'media.dirs').read_text().splitlines())
 symbols = {}
-for table in (out, soc):
+for table in tables:
     for line in (table / 'Module.symvers').read_text().splitlines():
         crc, name, owner, *_ = line.split()
         check(name not in symbols, f'duplicate export {name}')
@@ -43,6 +51,14 @@ for table in (out, soc):
 all_paths = {str(p.relative_to(stage)) for p in stage.rglob('*.ko')}
 vendor = expected(soc)
 check(len(vendor) == 249, 'Unexpected SoC set size')
+if media.exists():
+    for table in tables[2:]:
+        for path in expected(table):
+            name = Path(path).name
+            check(name not in vendor, f'Duplicate media module {name}')
+            vendor.add(name)
+    check({'msm_drm.ko', 'msm_kgsl.ko', 'oplus_bsp_boot_projectinfo.ko'} <= vendor,
+          'Missing display, GPU or project info')
 check(all_paths == ({'updates/' + name for name in vendor} |
                     {'kernel/' + name for name in expected(out)}), 'Staged files mismatch')
 builtin = (out / 'modules.builtin').read_text().splitlines()
@@ -105,5 +121,5 @@ with tempfile.TemporaryDirectory() as tmp:
         report.append(f'{name}\t{len(imports)}\t{hashlib.sha256(data).hexdigest()}\t' +
                       ','.join(sorted(providers)))
 (work / 'verified.tsv').write_text('\n'.join(report) + '\n')
-print(f'{len(vendor)} ARM64 SoC modules verified with GKI signing certificate')
+print(f'{len(vendor)} ARM64 external modules verified with GKI signing certificate')
 print(f'{count} matching versioned imports, {len(order)} modules in acyclic depmod graph')

@@ -3,10 +3,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
-out=$root/out/gki-7311
+case ${VARIANT:-test1} in
+    test1) suffix= ;;
+    test2) suffix=-test2 ;;
+    *) exit 2 ;;
+esac
+out=$root/out/gki-7311$suffix
+if [[ $suffix ]]; then export KBUILD_KCONFIG="$out/Kconfig.pjz110"; fi
 src=$root/src/common
 base=${SOC_BASE:-$root/../port/soc}
-release=7.3.11-bushi.love-test1
+release=7.3.11-bushi.love-${VARIANT:-test1}
 test "$(git -C "$base" rev-parse 'd46605817eb914bbda210c507bf4771bd5693d1b^{tree}')" = eb786a0898a378faddaf71913e220fda0610b4ca
 test "$(git -C "$src" rev-parse 'HEAD^{tree}')" = 02acd9f48d89ea3de6ece4e01214f010626d5622
 test "$(head -1 "$out/include/config/kernel.release")" = "$release"

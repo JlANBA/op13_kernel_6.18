@@ -2,12 +2,14 @@
 """Generate a depmod-ordered initramfs fragment for disposable virt guests."""
 from pathlib import Path
 import sys
+import os
 
-root = Path(sys.argv[1]).resolve() / 'lib/modules/7.3.11-bushi.love-test1'
+root = Path(sys.argv[1]).resolve() / ('lib/modules/7.3.11-bushi.love-' + os.environ.get('VARIANT', 'test1'))
 work = Path(sys.argv[2]).resolve()
 requested = sys.argv[3:]
 if requested in (['all'], ['virt']):
-    skip = {'boot_stats'} if requested == ['virt'] else set()
+    # virt lacks Qualcomm IMEM and the IPCLite shared memory partition.
+    skip = {'boot_stats', 'ipclite_test'} if requested == ['virt'] else set()
     requested = sorted(p.stem for p in (root / 'updates').glob('*.ko') if p.stem not in skip)
 if not requested:
     raise SystemExit('Select at least one module name')
