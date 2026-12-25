@@ -3,8 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 K=$PWD
-C=$K/src/common
-O=$K/out/gki-7311-test2
+variant=${VARIANT:-test2}
+C=$K/src/$([[ $variant == test4 ]] && echo common-test4 || echo common)
+O=$K/out/gki-7311-$variant
 export KBUILD_KCONFIG="$O/Kconfig.pjz110"
 
 T=$(realpath "${AUDCAM_SRC:-$K/../port/audcam}")

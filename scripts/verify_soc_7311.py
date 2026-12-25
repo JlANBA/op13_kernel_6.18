@@ -10,9 +10,9 @@ import tempfile
 
 work = Path(sys.argv[1]).resolve()
 variant = os.environ.get('VARIANT', 'test1')
-if variant not in ('test1', 'test2'):
+if variant not in ('test1', 'test2', 'test4'):
     raise SystemExit('Unknown kernel variant')
-out = Path(__file__).resolve().parents[1] / ('out/gki-7311-test2' if variant == 'test2' else 'out/gki-7311')
+out = Path(__file__).resolve().parents[1] / (f'out/gki-7311-{variant}' if variant != 'test1' else 'out/gki-7311')
 release = '7.3.11-bushi.love-' + variant
 stage = work / 'stage/lib/modules' / release
 soc = work / 'soc'

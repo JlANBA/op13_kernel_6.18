@@ -2,12 +2,14 @@
 """Verify all 64 test3b modules (Audio 47+4, Late-SoC 3, Camera 3, RMNET-ext 7) and total 405 external set."""
 import csv
 from pathlib import Path
+import os
 import subprocess
 import sys
 
 work = Path(sys.argv[1]).resolve()
 vendor_work = Path(sys.argv[2]).resolve()
-stage = work / 'stage/lib/modules/7.3.11-bushi.love-test2/updates'
+variant = os.environ.get('VARIANT', 'test2')
+stage = work / f'stage/lib/modules/7.3.11-bushi.love-{variant}/updates'
 
 
 def check(ok, detail):

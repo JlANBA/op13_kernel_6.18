@@ -2,12 +2,14 @@
 """Check the PJZ110 module selection, variant-specific code and required imports."""
 import csv
 from pathlib import Path
+import os
 import subprocess
 import sys
 
 work = Path(sys.argv[1]).resolve()
+variant = os.environ.get('VARIANT', 'test2')
 tree = work / 'media/vendor/qcom/opensource'
-stage = work / 'stage/lib/modules/7.3.11-bushi.love-test2/updates'
+stage = work / f'stage/lib/modules/7.3.11-bushi.love-{variant}/updates'
 
 
 def check(ok, detail):

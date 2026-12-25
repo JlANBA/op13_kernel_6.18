@@ -3,10 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 K=$PWD
-C=$K/src/common
 case ${VARIANT:-test1} in
-    test1) suffix= ;;
-    test2) suffix=-test2 ;;
+    test1) suffix= ; C=$K/src/common ;;
+    test2) suffix=-test2 ; C=$K/src/common ;;
+    test4) suffix=-test4 ; C=$K/src/common-test4 ;;
     *) exit 2 ;;
 esac
 O=$K/out/gki-7311$suffix

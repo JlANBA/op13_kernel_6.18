@@ -3,8 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case ${VARIANT:-test1} in
-    test1) suffix= ;;
-    test2) suffix=-test2 ;;
+    test1) suffix= ; ksrc=src/common ;;
+    test2) suffix=-test2 ; ksrc=src/common ;;
+    test4) suffix=-test4 ; ksrc=src/common-test4 ;;
     *) exit 2 ;;
 esac
 out=$PWD/out/gki-7311$suffix
@@ -26,7 +27,7 @@ if [[ -n ${MEDIA_SRC:-} ]]; then
     testdir=$(mktemp -d "$work/selftest.XXXXXX")
     cp tools/media7311/{Kbuild,pjz110_selftest.c} "$testdir/"
     if [[ $suffix ]]; then export KBUILD_KCONFIG="$out/Kconfig.pjz110"; fi
-    PATH=/usr/lib/llvm-22/bin:$PATH RUSTUP_TOOLCHAIN=1.98.1 make -C "$PWD/src/common" \
+    PATH=/usr/lib/llvm-22/bin:$PATH RUSTUP_TOOLCHAIN=1.98.1 make -C "$PWD/$ksrc" \
         O="$out" M="$testdir" ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION= \
         KCPPFLAGS=-D__ANDROID_COMMON_KERNEL__ \
         KGSL_TEST_INCLUDE="$MEDIA_SRC/vendor/qcom/opensource/graphics-kernel" modules

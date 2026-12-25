@@ -1,12 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export VARIANT=test2
+export VARIANT=${VARIANT:-test2}
 root=$PWD
 base=${AUDCAM_BASE:-$root/../port/audcam}
-soc_work=$(realpath "${1:?supply verified test2 SoC work directory}")
-vendor_work=$(realpath "${2:?supply verified test3 vendor work directory}")
-release=7.3.11-bushi.love-test2
+soc_work=$(realpath "${1:?supply verified SoC work directory}")
+vendor_work=$(realpath "${2:?supply verified vendor work directory}")
+release=7.3.11-bushi.love-$VARIANT
 
 test -s "$soc_work/verified.tsv"
 test -s "$vendor_work/verified.tsv"

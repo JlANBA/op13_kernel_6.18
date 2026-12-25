@@ -17,7 +17,7 @@ PART=$((96 * 1024 * 1024))
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 AVB_REV=761178607206f4cb2af79ed9eec52d8cbd814adb
 get() {	# get <path in platform/external/avb> <sha256> <out>
-	local c=$ROOT/out/boot/avb/$(basename "$1")
+	local c=$ROOT/tools/avb/$(basename "$1")
 	if [ "$(sha256sum "$c" 2>/dev/null | cut -d' ' -f1)" = "$2" ]; then cp "$c" "$3"; return; fi
 	curl -fsSL --retry 5 "https://android.googlesource.com/platform/external/avb/+/$AVB_REV/$1?format=TEXT" | base64 -d > "$3"
 	[ "$(sha256sum "$3" | cut -d' ' -f1)" = "$2" ] || { echo "test_ak3: $1: not the pinned file"; exit 1; }
@@ -31,7 +31,7 @@ imgs=("$@")
 if [ ${#imgs[@]} = 0 ]; then
 	# a stock-like boot: a raw "6.6" kernel only, header v4, the footer a ROM's boot carries
 	{ printf 'Linux version 6.6.118-android15-8-stocklike (test_ak3)\n'; head -c 30000000 /dev/urandom; } > "$T/k66"
-	python3 "$ROOT/src/mkbootimg/mkbootimg.py" --header_version 4 --kernel "$T/k66" -o "$T/stocklike.img"
+	python3 "$ROOT/tools/mkbootimg/mkbootimg.py" --header_version 4 --kernel "$T/k66" -o "$T/stocklike.img"
 	avb add_hash_footer --image "$T/stocklike.img" --partition_name boot --partition_size "$PART" \
 		--algorithm SHA256_RSA4096 --key "$T/key.pem" \
 		--prop com.android.build.boot.os_version:15 \
@@ -74,8 +74,8 @@ EOF
 	bad=
 	[ "$(stat -c %s "$out")" = "$PART" ] || bad="the partition is $(stat -c %s "$out") bytes"
 	rm -rf "$T/u0" "$T/u1"
-	python3 "$ROOT/src/mkbootimg/unpack_bootimg.py" --boot_img "$img" --out "$T/u0" --format mkbootimg > "$T/h0" 2>/dev/null || true
-	python3 "$ROOT/src/mkbootimg/unpack_bootimg.py" --boot_img "$out" --out "$T/u1" --format mkbootimg > "$T/h1" 2>/dev/null \
+	python3 "$ROOT/tools/mkbootimg/unpack_bootimg.py" --boot_img "$img" --out "$T/u0" --format mkbootimg > "$T/h0" 2>/dev/null || true
+	python3 "$ROOT/tools/mkbootimg/unpack_bootimg.py" --boot_img "$out" --out "$T/u1" --format mkbootimg > "$T/h1" 2>/dev/null \
 		|| bad="${bad:+$bad; }the result does not unpack"
 	[ -z "$bad" ] && { cmp -s "$T/u1/kernel" "$ZK" || bad="the kernel is not the zip's"; }
 	[ -z "$bad" ] && { diff <(sed 's|[^ ]*/u0/|X/|g' "$T/h0") <(sed 's|[^ ]*/u1/|X/|g' "$T/h1") > /dev/null || bad="the header changed: $(diff <(sed 's|[^ ]*/u0/|X/|g' "$T/h0") <(sed 's|[^ ]*/u1/|X/|g' "$T/h1") | tr '\n' ' ')"; }

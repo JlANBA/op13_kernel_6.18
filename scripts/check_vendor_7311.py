@@ -2,12 +2,14 @@
 """Verify the 56 OP13 PJZ110 test3 vendor modules, key symbols, and manifest integrity."""
 import csv
 from pathlib import Path
+import os
 import subprocess
 import sys
 
 work = Path(sys.argv[1]).resolve()
 media_work = Path(sys.argv[2]).resolve()
-stage = work / 'stage/lib/modules/7.3.11-bushi.love-test2/updates'
+variant = os.environ.get('VARIANT', 'test2')
+stage = work / f'stage/lib/modules/7.3.11-bushi.love-{variant}/updates'
 
 
 def check(ok, detail):

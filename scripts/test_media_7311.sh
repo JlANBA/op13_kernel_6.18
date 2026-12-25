@@ -1,12 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export VARIANT=test2
+export VARIANT=${VARIANT:-test2}
 root=$PWD
 base=${MEDIA_BASE:-$root/../port/media}
-soc_work=$(realpath "${1:?supply verified test2 SoC work directory}")
-out=$root/out/gki-7311-test2
-release=7.3.11-bushi.love-test2
+soc_work=$(realpath "${1:?supply verified SoC work directory}")
+out=$root/out/gki-7311-$VARIANT
+release=7.3.11-bushi.love-$VARIANT
 test -s "$soc_work/verified.tsv"
 test -d "$soc_work/stage/lib/modules/$release"
 test "$(git -C "$base" rev-parse '2789f84d9b1f48dc30d189406392662b25105b2f^{tree}')" = c37388ac668d552bc2566a3c1f66290448d92f10

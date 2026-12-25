@@ -4,10 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 base=$(realpath ..)
 work=$(realpath "${1:?supply test3b audcam work directory}")
-export VARIANT=test2
+export VARIANT=${VARIANT:-test2}
 export MEDIA_SRC=$(realpath "$work/media") SOC_STAGE=$work/stage
 export SOC_MODULES=${2:-virt}
-release=7.3.11-bushi.love-test2
+release=7.3.11-bushi.love-$VARIANT
 export BBR_KO=$SOC_STAGE/lib/modules/$release/kernel/net/ipv4/tcp_bbr.ko
 export BUSYBOX_ARM64=${BUSYBOX_ARM64:-$base/qemu/busybox}
 if [[ -z ${QEMU_ARM64:-} && -x $base/qemu/sysroot/usr/bin/qemu-system-aarch64 ]]; then
