@@ -34,7 +34,7 @@ required_imports = {
     'lpass_cdc_rx_macro_dlkm.ko': {'snd_soc_dapm_to_card', 'snd_soc_dapm_kcontrol_to_widget'},
     'wcd939x_dlkm.ko': {'snd_soc_dapm_get_bias_level'},
     'camera.ko': {'qti_flash_led_prepare', 'i3c_device_do_xfers', 'dma_fence_signal_locked'},
-    'camera_extension.ko': {'cam_req_mgr_ordered_sd_list', 'iio_channel_get', '__SCT__tp_func_cam_tracing_mark_write'},
+    'camera_extension.ko': {'cam_req_mgr_ordered_sd_list', 'iio_channel_get', '__tracepoint_cam_tracing_mark_write'},
     'rmnet_perf.ko': {'__udp4_lib_lookup', '__udp6_lib_lookup'},
     'rmnet_wlan.ko': {'ip6_dst_lookup_flow'},
 }

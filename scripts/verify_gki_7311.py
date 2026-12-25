@@ -8,7 +8,7 @@ import os
 import zlib
 
 variant = os.environ.get('VARIANT', 'test1')
-if variant not in ('test1', 'test2', 'test4'):
+if variant not in ('test1', 'test2', 'test4', 'test4b'):
     raise SystemExit('Unknown kernel variant')
 out = Path(__file__).resolve().parents[1] / (f'out/gki-7311-{variant}' if variant != 'test1' else 'out/gki-7311')
 release = '7.3.11-bushi.love-' + variant

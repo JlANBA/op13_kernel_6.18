@@ -10,6 +10,8 @@ case "$variant" in
     test2) out=$root/out/gki-7311-test2 ;;
     test4) src=$root/src/common-test4
            out=$root/out/gki-7311-test4 ;;
+    test4b) src=$root/src/common-test4
+            out=$root/out/gki-7311-test4b ;;
     *) exit 2 ;;
 esac
 export PATH=/usr/lib/llvm-22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -20,7 +22,7 @@ jobs=${JOBS:-10}
 mkdir -p "$out"
 exec 8>"$out/.buildlock"
 flock -n 8
-if [[ $variant == test2 || $variant == test4 ]]; then
+if [[ $variant == test2 || $variant == test4 || $variant == test4b ]]; then
     export KBUILD_KCONFIG="$out/Kconfig.pjz110"
     { printf '%s\n' "$(<"$src/Kconfig")"; printf '%s\n' "$(<"$root/configs/Kconfig.7311-media")"; } > "$KBUILD_KCONFIG"
 fi
@@ -32,7 +34,7 @@ bindgen --version
 pahole --version
 "${mk[@]}" rustavailable
 "${mk[@]}" gki_defconfig
-if [[ $variant == test4 ]]; then
+if [[ $variant == test4 || $variant == test4b ]]; then
     GKI_MODS="MTD MTD_BLKDEVS MTD_BLOCK MTD_OOPS MTD_BLOCK2MTD MTD_OF_PARTS USB_EHSET_TEST_FIXTURE IR_SPI IIO_BUFFER_CB TLS PTP_1588_CLOCK_KVM DRM_LONTIUM_LT9611UXC COMMON_CLK_SCMI"
     NF_SW="IP_NF_TARGET_TTL IP6_NF_TARGET_HL NETFILTER_XT_MATCH_ADDRTYPE IP6_NF_NAT IP6_NF_TARGET_MASQUERADE IP_SET IP_SET_HASH_IP IP_SET_HASH_NET IP_SET_HASH_IPPORT IP_SET_HASH_NETPORT IP_SET_LIST_SET NETFILTER_XT_SET"
     cfg_args=()
@@ -47,6 +49,12 @@ if [[ $variant == test4 ]]; then
         -d HWMON -m CORESIGHT -e PID_IN_CONTEXTIDR -e CMDLINE_EXTEND \
         -e TMPFS_XATTR -e TMPFS_POSIX_ACL -e RD_ZSTD -e PSTORE_RAM \
         --set-str LOCALVERSION "-bushi.love-$variant" -d LOCALVERSION_AUTO
+    if [[ $variant == test4b ]]; then
+        "$src/scripts/config" --file "$out/.config" \
+            -d CFI -d KASAN -d KFENCE -d SHADOW_CALL_STACK -d HARDENED_USERCOPY \
+            -d UBSAN -d FORTIFY_SOURCE -d ARM64_SVE -d ARM64_SME -d PANIC_ON_OOPS \
+            --set-str CMDLINE "console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig"
+    fi
 else
     "$src/scripts/config" --file "$out/.config" --set-str LOCALVERSION "-bushi.love-$variant" -d LOCALVERSION_AUTO
 fi
@@ -54,12 +62,12 @@ fi
 for key in ARM64 ARM64_4K_PAGES MODULES MODVERSIONS RUST ANDROID_BINDER_IPC_RUST ASHMEM_RUST; do
     grep -Fx "CONFIG_$key=y" "$out/.config" || { echo "Missing $key" >&2; exit 1; }
 done
-if [[ $variant == test2 || $variant == test4 ]]; then
+if [[ $variant == test2 || $variant == test4 || $variant == test4b ]]; then
     for key in DRM_CLIENT DRM_DISPLAY_HELPER DRM_DISPLAY_DP_HELPER DRM_DISPLAY_HDCP_HELPER DRM_DISPLAY_HDMI_HELPER DRM_BRIDGE_CONNECTOR; do
         grep -Fx "CONFIG_$key=y" "$out/.config" || { echo "Missing $key" >&2; exit 1; }
     done
 fi
-if [[ $variant == test4 ]]; then
+if [[ $variant == test4 || $variant == test4b ]]; then
     for key in MEMCG_V1 DEBUG_INFO_BTF MODULE_ALLOW_BTF_MISMATCH MODULE_SIG_SHA256 CMDLINE_EXTEND PID_IN_CONTEXTIDR TMPFS_XATTR TMPFS_POSIX_ACL RD_ZSTD PSTORE_RAM $NF_SW; do
         grep -Fx "CONFIG_$key=y" "$out/.config" || { echo "Missing test4 $key" >&2; exit 1; }
     done

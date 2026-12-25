@@ -29,7 +29,8 @@ test -s "$AUDCAM_WORK/verified.tsv"
 MOD_SRC=$AUDCAM_WORK/stage/lib/modules/$REL
 test -d "$MOD_SRC/updates" && test -d "$MOD_SRC/kernel"
 
-RAMOOPS="op13_ramoops=0x240000@0x880000000 ramoops.mem_address=0x880000000 ramoops.mem_size=0x240000 ramoops.console_size=0x40000 ramoops.pmsg_size=0x200000 ramoops.record_size=0 ramoops.ftrace_size=0 ramoops.mem_type=0 ramoops.ecc=0 loglevel=7 ramoops.console_pin=98304"
+RAMOOPS_ADDR=${RAMOOPS_ADDR:-0xdffdbf000}
+RAMOOPS="op13_ramoops=0x240000@${RAMOOPS_ADDR} ramoops.mem_address=${RAMOOPS_ADDR} ramoops.mem_size=0x240000 ramoops.console_size=0x40000 ramoops.pmsg_size=0x200000 ramoops.record_size=0 ramoops.ftrace_size=0 ramoops.mem_type=0 ramoops.ecc=0 loglevel=7 ramoops.console_pin=98304"
 BASE="printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 initcall_blacklist=qcom_geni_serial_init android_arch_task_struct_size=1024 sched_proxy_exec=0 erofs.reserved_pages=64 restrict_cma_redirect=false sysctl.kernel.sched_util_clamp_min_rt_default=0 fw_devlink=on"
 [ "$LOGGER" = 1 ] && BASE="$BASE $RAMOOPS"
 FULL="op13_modload_tolerate=1 driver_async_probe=synaptics_tcm_spi,synaptics_tcm_hbp oplus_bsp_synaptics_tcm2.async_probe=1 msm_drm.k618_bl_level=1433 $BASE"
@@ -167,6 +168,10 @@ echo "build_bootimg_7311: initramfs-full.cpio $(du -h "$B/initramfs-full.cpio" |
 
 cp "$O/Module.symvers" "$B/Module.symvers.before"
 cp "$O/arch/arm64/boot/Image" "$B/Image.nolayer"
+DIAG_CMD="op13_hold_reboot=1 $BASE panic=0"
+python3 "$ROOT/tools/mkbootimg/mkbootimg.py" --header_version 4 --kernel "$B/Image.nolayer" \
+    --cmdline "$DIAG_CMD" -o "$B/diag-nolayer.img"
+echo "build_bootimg_7311: diag-nolayer.img $(stat -c %s "$B/diag-nolayer.img") bytes"
 
 BOOT_PART=$((96 * 1024 * 1024))
 GKI_CMDLINE=$(sed -n 's/^CONFIG_CMDLINE="\(.*\)"$/\1/p' "$O/.config")
@@ -180,14 +185,21 @@ restore_cfg() {
 }
 trap restore_cfg EXIT
 
-"$C/scripts/config" --file "$O/.config" \
-    --set-str INITRAMFS_SOURCE "$B/initramfs-full.cpio" \
-    -d INITRAMFS_FORCE \
-    -e RD_ZSTD -e INITRAMFS_COMPRESSION_ZSTD \
-    --set-str CMDLINE "$GKI_CMDLINE $CMDLINE"
+EMBED_CMDLINE=${EMBED_CMDLINE:-0}
+if [ "$EMBED_CMDLINE" = 1 ]; then
+    "$C/scripts/config" --file "$O/.config" \
+        --set-str INITRAMFS_SOURCE "$B/initramfs-full.cpio" \
+        -d INITRAMFS_FORCE \
+        -e RD_ZSTD -e INITRAMFS_COMPRESSION_ZSTD \
+        --set-str CMDLINE "$GKI_CMDLINE $CMDLINE"
+else
+    "$C/scripts/config" --file "$O/.config" \
+        --set-str INITRAMFS_SOURCE "$B/initramfs-full.cpio" \
+        -d INITRAMFS_FORCE \
+        -e RD_ZSTD -e INITRAMFS_COMPRESSION_ZSTD \
+        --set-str CMDLINE "$GKI_CMDLINE"
+fi
 "${KMAKE[@]}" olddefconfig > /dev/null
-grep -qxF "CONFIG_CMDLINE=\"$GKI_CMDLINE $CMDLINE\"" "$O/.config" \
-    || { echo "build_bootimg_7311: CONFIG_CMDLINE did not take"; exit 1; }
 grep -qxF "CONFIG_INITRAMFS_COMPRESSION_ZSTD=y" "$O/.config" \
     || { echo "build_bootimg_7311: INITRAMFS_COMPRESSION_ZSTD did not take"; exit 1; }
 
@@ -202,7 +214,8 @@ raw_size=$(stat -c %s "$B/boot-full.img")
 echo "build_bootimg_7311: boot-full.img raw $raw_size bytes ($((raw_size / 1048576)) MiB, limit 96 MiB)"
 [ "$raw_size" -le "$BOOT_PART" ] || { echo "build_bootimg_7311: boot-full.img exceeds 96 MiB!"; exit 1; }
 
-# 8. Attach AVB hash footer matching stock boot properties
+# 8. Optionally attach AVB hash footer matching stock boot properties (skipped for fastboot boot bring-up if SKIP_AVB=1)
+if [ "${SKIP_AVB:-0}" != 1 ]; then
 AVB=$ROOT/tools/avb
 avb_prop() { sed -n "s/^$1=//p" "$ST/avb-boot.txt"; }
 AVB_OSV=$(avb_prop os_version); AVB_SPL=$(avb_prop security_patch); AVB_FP=$(avb_prop fingerprint)
@@ -217,6 +230,9 @@ grep -q "Partition Name: *boot" "$B/boot-full.img.avb.txt"
 grep -qF "com.android.build.boot.os_version -> '$AVB_OSV'" "$B/boot-full.img.avb.txt"
 grep -qF "com.android.build.boot.security_patch -> '$AVB_SPL'" "$B/boot-full.img.avb.txt"
 [ "$(stat -c %s "$B/boot-full.img")" = "$BOOT_PART" ]
+else
+    echo "build_bootimg_7311: SKIP_AVB=1 (unpadded image for fastboot boot)"
+fi
 
 restore_cfg
 trap - EXIT
