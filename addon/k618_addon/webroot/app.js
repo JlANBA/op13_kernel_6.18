@@ -967,6 +967,8 @@
   }
 
   // Anchored glass popover menu (expands from trigger button, KernelSU style)
+  let ignorePopCount = 0;
+
   function closePopover(fromPop) {
     const pop = document.getElementById('coui-popover');
     const wasOpen = pop.classList.contains('open');
@@ -974,6 +976,7 @@
     pop.classList.remove('open');
     if (wasOpen && !fromPop && navDepth > 0 && history.state && history.state.k618Nav === 'pop') {
       navDepth--;
+      ignorePopCount++;
       history.back();
     }
   }
@@ -1221,6 +1224,7 @@
     el.classList.remove('open');
     if (!fromPop && navDepth > 0 && history.state && history.state.k618Nav === 'hb-apps') {
       navDepth--;
+      ignorePopCount++;
       history.back();
     }
   }
@@ -1323,6 +1327,10 @@
   });
 
   window.addEventListener('popstate', () => {
+    if (ignorePopCount > 0) {
+      ignorePopCount--;
+      return;
+    }
     if (navDepth > 0) navDepth--;
     // 1. Close any open popover or bottom sheet first
     if (document.getElementById('coui-popover').classList.contains('open')) {
