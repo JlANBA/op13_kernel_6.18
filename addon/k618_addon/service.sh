@@ -78,7 +78,36 @@ case "$KVER" in
 		"$CTL" thermal_apply >/dev/null 2>&1 || true
 		# Re-apply after 25s so late-boot ColorOS urcc init never overwrites daily WALT sweet-spot
 		(sleep 25; "$CTL" apply_tuning >/dev/null 2>&1 || true) &
-		klog "boot: applied VM/memcomp & thermal config"
+		# Enable UFS SCSI LUN runtime autosuspend so idle LUNs do not keep 403MHz UFS clocks awake
+		for _lun in /sys/bus/scsi/devices/0:0:0:*; do
+			[ -d "$_lun/power" ] || continue
+			echo 1000 > "$_lun/power/autosuspend_delay_ms" 2>/dev/null || true
+			echo auto > "$_lun/power/control" 2>/dev/null || true
+		done
+		# Release safe boot-time proxy votes (3 SoC rails + 4 peripheral LDOs + 5 QNOC interconnects + gcc_sun).
+		# Unlocks bright-screen ~0.45-0.59W idle floor AND screen-off aosd/cxsd/ddr deep sleep.
+		# Never touch gfxlvl, mxclvl, or ldob11 (use=1 proxy-only rails; releasing causes Minidump crash).
+		(
+			sleep 20
+			for _p in \
+				16500000.rsc:drv@2:rpmh-regulator-cxlvl \
+				16500000.rsc:drv@2:rpmh-regulator-mxlvl \
+				16500000.rsc:drv@2:rpmh-regulator-mmcxlvl \
+				16500000.rsc:drv@2:rpmh-regulator-ldog3 \
+				16500000.rsc:drv@2:rpmh-regulator-ldoi3 \
+				16500000.rsc:drv@2:rpmh-regulator-ldob12 \
+				16500000.rsc:drv@2:rpmh-regulator-ldob13 \
+				1600000.interconnect \
+				16e0000.interconnect \
+				24100000.interconnect \
+				soc:interconnect@0 \
+				soc:interconnect@1 \
+				100000.clock-controller; do
+				_sf="/sys/bus/platform/devices/$_p/state_synced"
+				[ -f "$_sf" ] && [ "$(cat "$_sf" 2>/dev/null)" = "0" ] && printf "1" > "$_sf" 2>/dev/null || true
+			done
+		) &
+		klog "boot: applied VM/memcomp, thermal, UFS runtime-pm & safe sync_state config"
 
 		# Helper: detect if a standalone module with the same role is already active (avoid dual-module conflicts)
 		standalone_active() {
@@ -131,11 +160,17 @@ case "$KVER" in
 						HB_OK=1
 						break
 					fi
-					# If HMBird II kernel module is loaded but BpfManager exited during early boot race, retry starting it
+					# If HMBird II kernel module is loaded AND libhmbirdm.so is mounted, retry BpfManager if it exited early
 					if [ -d /proc/sys/hmbird_II ] && ! pgrep -f /system_ext/bin/oplusHmbirdBpfManager >/dev/null 2>&1; then
-						if [ "$_i" -eq 5 ] || [ "$_i" -eq 15 ] || [ "$_i" -eq 25 ]; then
-							klog "boot: retrying oplusHmbirdBpfManager (attempt $_i)"
-							setprop sys.oplus.hmbird.manager.enable 1 2>/dev/null || true
+						if [ -f /system_ext/lib64/libhmbirdm.so ] || [ -f /apex/vendor.oplus.hmbird/lib64/libhmbirdm.so ]; then
+							if [ "$_i" -eq 5 ] || [ "$_i" -eq 15 ] || [ "$_i" -eq 25 ]; then
+								klog "boot: retrying oplusHmbirdBpfManager (attempt $_i)"
+								setprop sys.oplus.hmbird.manager.enable 1 2>/dev/null || true
+							fi
+						else
+							setprop sys.oplus.hmbird.manager.enable 0 2>/dev/null || true
+							stop oplusHmbirdBpfManager 2>/dev/null || true
+							break
 						fi
 					fi
 					sleep 3

@@ -1072,6 +1072,10 @@ EDITS = [
 SWEEPS = [
     (re.compile(r'\bproc_mkdir\(\s*("oplus_mem"|"task_info"|SCHED_INFO_DIR|TASK_CPUSTATS_FILE|RUNTIME_DIR)\s*,\s*NULL\s*\)'),
      r"op13_proc_mkdir_shared(\1)"),
+    # Oplus fingerprint/vendor modules write MODULE_SOFTDEP("pre:foo") without a space after "pre:",
+    # which triggers modprobe "softdep lines in modules.softdep must have at least 4 entries".
+    (re.compile(r'MODULE_SOFTDEP\("pre:([^\s"])'),
+     r'MODULE_SOFTDEP("pre: \1'),
 ]
 
 
@@ -1086,7 +1090,7 @@ def sweep(top):
             if not os.path.isfile(path):
                 continue
             text = open(path, encoding="utf-8", errors="surrogateescape").read()
-            if "proc_mkdir" not in text:
+            if "proc_mkdir" not in text and "MODULE_SOFTDEP" not in text:
                 continue
             new = text
             for rx, repl in SWEEPS:

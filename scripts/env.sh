@@ -26,8 +26,9 @@ if [ -d "$ROOT/toolchain/cargo/bin" ]; then
 	export CARGO_HOME="$ROOT/toolchain/cargo"
 	PATH="$ROOT/toolchain/cargo/bin:$ROOT/toolchain/host-tools/bin:$PATH"
 fi
-# ccache in front of clang only (as `clang` on PATH: ccache finds the real one behind it)
-if [ "${USE_CCACHE:-1}" = 1 ] && command -v ccache > /dev/null; then
+# ccache in front of clang only (as `clang` on PATH: ccache finds the real one behind it;
+# do NOT also set CC="ccache clang" in KMAKE, which would double-wrap ccache)
+if [ "${USE_CCACHE:-1}" = 1 ] && [ "${OP13_CCACHE:-1}" = 1 ] && command -v ccache > /dev/null; then
 	mkdir -p "$ROOT/toolchain/ccache-bin"
 	ln -sfn "$(command -v ccache)" "$ROOT/toolchain/ccache-bin/clang"
 	PATH=$ROOT/toolchain/ccache-bin:$PATH
@@ -41,10 +42,6 @@ export KBUILD_BUILD_TIMESTAMP="${KBUILD_BUILD_TIMESTAMP:-$(LC_ALL=C date -u)}"
 # (Kleaf's COMMON_KCFLAGS; the SoC repo's build.config.common): vendor code chooses its Android
 # paths by it -- qcacld's IOMMU setup, cnss, ... (KCPPFLAGS, not KCFLAGS: scripts set KCFLAGS)
 KMAKE=(make -C "$C" O="$O" ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION= KCPPFLAGS=-D__ANDROID_COMMON_KERNEL__)
-# Use ccache when available (OP13_CCACHE=0 to disable) to speed up repeated GKI/module builds 3x-5x
-if [ "${OP13_CCACHE:-1}" = 1 ] && command -v ccache >/dev/null 2>&1; then
-	KMAKE+=(CC="ccache clang")
-fi
 # the performance tuning's AutoFDO profile (perf/kernel.afdo, OP13_PERF=1; tools/perf_tune.py): for
 # the kernel's own build and its relink (build_gki.sh, build_bootimg.sh) only -- functions it has no
 # samples for count as cold, so modules built outside the tree do without it. The relink must pass it

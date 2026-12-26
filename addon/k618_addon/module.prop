@@ -1,6 +1,6 @@
 id=k618_kernel_tuning
 name=6.18内核附加模块
-version=v3.7
-versionCode=370
+version=v3.8
+versionCode=380
 author=Shaosu
 description=为6.18提供基础配置、恒压快充、电池解容与WebUI控制面板。鸣谢：palazik、walunt236、nakixii、aapplle。
