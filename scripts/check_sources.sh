@@ -3,8 +3,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 for file in scripts/*.sh tools/*.sh; do bash -n "$file"; done
-sh -n tools/bushi-hmbird-guard.sh
-sh -n tools/install-hmbird-guard.sh
 for file in tools/bushi_power/*.sh; do sh -n "$file"; done
 python3 -I - <<'PY'
 from pathlib import Path
@@ -29,4 +27,4 @@ if sources != pins.keys():
     raise SystemExit(f"Mismatch between sources and lock: {sources ^ pins.keys()}")
 print(f"Script syntax OK, {len(pins)} locked source revisions")
 PY
-for patch in perf/exp1/*.patch; do git apply --numstat "$patch" >/dev/null; done
+for patch in scripts/*7311*.patch perf/exp1/*.patch; do git apply --numstat "$patch" >/dev/null; done

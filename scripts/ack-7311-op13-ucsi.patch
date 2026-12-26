@@ -1,0 +1,55 @@
+From: UserCrazyLove <UserCrazyLove@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 10:34:00 +0800
+Subject: [PATCH] usb: typec: ucsi: fix inverted UCSI_USB4_IMPLIES_USB role check
+
+In ucsi_partner_change(), the UCSI_USB4_IMPLIES_USB quirk check was
+written as:
+
+    if ((!UCSI_CONSTAT(con, PARTNER_FLAG_USB)) &&
+        ((con->ucsi->quirks & UCSI_USB4_IMPLIES_USB) &&
+         (!(UCSI_CONSTAT(con, PARTNER_FLAG_USB4_GEN3) ||
+            UCSI_CONSTAT(con, PARTNER_FLAG_USB4_GEN4)))))
+        u_role = USB_ROLE_NONE;
+
+On controllers without UCSI_USB4_IMPLIES_USB (such as Qualcomm PMIC
+GLINK on SM8750 / OnePlus 13), `(quirks & UCSI_USB4_IMPLIES_USB)` is
+always zero, so the entire condition evaluates to false and `u_role` is
+never cleared to `USB_ROLE_NONE` when a non-data charger
+(`PARTNER_FLAG_USB == 0`) is attached.
+
+This erroneously wakes `dwc3-msm` into `USB_ROLE_DEVICE` and activates
+the AP USB 2.0 PHY (`msm_m31_eusb2_phy`) and `wcd_usbss` switch on
+D+/D-, breaking D+/D- fast-charging handshakes (UFCS handshake failure
+and SUPERVOOC slow handshake / `clk_error` dropouts) while CC-based
+PD/PPS remains unaffected.
+
+Restore the intended condition: force `USB_ROLE_NONE` whenever
+`PARTNER_FLAG_USB` is clear unless `UCSI_USB4_IMPLIES_USB` is set and a
+USB4 Gen3/Gen4 partner is present.
+
+---
+ drivers/usb/typec/ucsi/ucsi.c | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/usb/typec/ucsi/ucsi.c b/drivers/usb/typec/ucsi/ucsi.c
+index 787a43128..679b57264 100644
+--- a/drivers/usb/typec/ucsi/ucsi.c
++++ b/drivers/usb/typec/ucsi/ucsi.c
+@@ -1368,10 +1368,11 @@ static void ucsi_partner_change(struct ucsi_connector *con)
+ 			typec_partner_set_usb_mode(con->partner, USB_MODE_USB4);
+ 	}
+ 
+-	if ((!UCSI_CONSTAT(con, PARTNER_FLAG_USB)) &&
+-	    ((con->ucsi->quirks & UCSI_USB4_IMPLIES_USB) &&
+-	     (!(UCSI_CONSTAT(con, PARTNER_FLAG_USB4_GEN3) ||
+-		UCSI_CONSTAT(con, PARTNER_FLAG_USB4_GEN4)))))
++	/* Only notify USB controller if partner supports USB data */
++	if (!UCSI_CONSTAT(con, PARTNER_FLAG_USB) &&
++	    !((con->ucsi->quirks & UCSI_USB4_IMPLIES_USB) &&
++	      (UCSI_CONSTAT(con, PARTNER_FLAG_USB4_GEN3) ||
++	       UCSI_CONSTAT(con, PARTNER_FLAG_USB4_GEN4))))
+ 		u_role = USB_ROLE_NONE;
+ 
+ 	ret = usb_role_switch_set_role(con->usb_role_sw, u_role);
+-- 
+2.53.0
