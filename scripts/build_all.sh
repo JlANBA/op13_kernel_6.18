@@ -32,8 +32,25 @@ wait "$PID_KSU" || { echo "build_ksu_lkm.sh FAILED"; FAIL=1; }
 [ "$FAIL" -eq 0 ] || exit 1
 echo "--- [$(date +%H:%M:%S)] parallel stage done in $(( $(date +%s) - T_PAR ))s ---"
 
-# 3. Techpacks, Oplus, Extra, Vendor (includes WALT/HMBird II/HANS), Display, Boot image
-for s in build_tp.sh build_oplus.sh build_extra.sh build_vendor.sh build_display.sh build_bootimg.sh; do
+# 3. Parallel independent small stages: build_tp.sh + build_oplus.sh + build_extra.sh
+echo "=== [$(date +%H:%M:%S)] parallel: build_tp.sh + build_oplus.sh + build_extra.sh ==="
+T_TP=$(date +%s)
+bash scripts/build_tp.sh &
+PID_TP=$!
+bash scripts/build_oplus.sh &
+PID_OPLUS=$!
+bash scripts/build_extra.sh &
+PID_EXTRA=$!
+
+FAIL=0
+wait "$PID_TP" || { echo "build_tp.sh FAILED"; FAIL=1; }
+wait "$PID_OPLUS" || { echo "build_oplus.sh FAILED"; FAIL=1; }
+wait "$PID_EXTRA" || { echo "build_extra.sh FAILED"; FAIL=1; }
+[ "$FAIL" -eq 0 ] || exit 1
+echo "--- [$(date +%H:%M:%S)] parallel tp/oplus/extra done in $(( $(date +%s) - T_TP ))s ---"
+
+# 4. Vendor (includes WALT/HMBird II/HANS), Display, Boot image
+for s in build_vendor.sh build_display.sh build_bootimg.sh; do
 	run_step "$s"
 done
 

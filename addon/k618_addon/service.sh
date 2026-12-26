@@ -89,33 +89,14 @@ case "$KVER" in
 			fi
 			echo auto > "$_lun/power/control" 2>/dev/null || true
 		done
-		# Release safe boot-time proxy votes (3 SoC rails + 4 peripheral LDOs + 5 QNOC interconnects + gcc_sun).
-		# Unlocks bright-screen ~0.45-0.59W idle floor AND screen-off aosd/cxsd/ddr deep sleep.
-		# Never touch gfxlvl, mxclvl, or ldob11 (use=1 proxy-only rails; releasing causes Minidump crash).
+		# Boost top-app touch/gesture responsiveness after late-boot urcc/init finishes.
+		# (Boot proxy_consumer votes for safe rails, interconnects & gcc_sun are now released natively in kernel.)
 		(
 			sleep 45
-			# Boost top-app touch/gesture responsiveness after late-boot urcc/init finishes
 			echo 1 > /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 2>/dev/null || true
 			echo 10 > /dev/cpuctl/top-app/cpu.uclamp.min 2>/dev/null || true
-			for _p in \
-				16500000.rsc:drv@2:rpmh-regulator-cxlvl \
-				16500000.rsc:drv@2:rpmh-regulator-mxlvl \
-				16500000.rsc:drv@2:rpmh-regulator-mmcxlvl \
-				16500000.rsc:drv@2:rpmh-regulator-ldog3 \
-				16500000.rsc:drv@2:rpmh-regulator-ldoi3 \
-				16500000.rsc:drv@2:rpmh-regulator-ldob12 \
-				16500000.rsc:drv@2:rpmh-regulator-ldob13 \
-				1600000.interconnect \
-				16e0000.interconnect \
-				24100000.interconnect \
-				soc:interconnect@0 \
-				soc:interconnect@1 \
-				100000.clock-controller; do
-				_sf="/sys/bus/platform/devices/$_p/state_synced"
-				[ -f "$_sf" ] && [ "$(cat "$_sf" 2>/dev/null)" = "0" ] && printf "1" > "$_sf" 2>/dev/null || true
-			done
 		) &
-		klog "boot: applied VM/memcomp, thermal, UFS runtime-pm & safe sync_state config"
+		klog "boot: applied VM/memcomp, thermal & UFS/uclamp config"
 
 		# Helper: detect if a standalone module with the same role is already active (avoid dual-module conflicts)
 		standalone_active() {

@@ -181,6 +181,25 @@ EDITS = [
      "\t\tif (IS_ERR(drvdata->pclk))\n"
      "\t\t\treturn -ENODEV;\n"
      "\t}\n"),
+    # Native rpmh-regulator sync_state (palazik e554cce, issue #5): release all safe rails'
+    # boot proxy votes once sdam@7000 + regulator-ocp-notifier bind, keeping GFX/MXC/L11B
+    # (releasing those three crashes with Minidump).
+    ("drivers/regulator/rpmh-regulator.c",
+     "static struct platform_driver rpmh_regulator_driver = {\n",
+     "/* op13: three rails keep their boot vote (scripts/soc_fix.py) */\n"
+     "static void op13_rpmh_regulator_sync_state(struct device *dev)\n"
+     "{\n"
+     "\tstatic const char * const keep[] = { \"gfx.lvl\", \"mxc.lvl\", \"ldob11\" };\n"
+     "\tconst char *name;\n\n"
+     "\tif (!of_property_read_string(dev->of_node, \"qcom,resource-name\", &name) &&\n"
+     "\t    match_string(keep, ARRAY_SIZE(keep), name) >= 0)\n"
+     "\t\treturn;\n\n"
+     "\tregulator_proxy_consumer_sync_state(dev);\n"
+     "}\n\n"
+     "static struct platform_driver rpmh_regulator_driver = {\n"),
+    ("drivers/regulator/rpmh-regulator.c",
+     "\t\t.sync_state\t= regulator_proxy_consumer_sync_state,\n",
+     "\t\t.sync_state\t= op13_rpmh_regulator_sync_state,\n"),
 ]
 
 # files the generic 6.18 API rules (scripts/vendor_fix618.py) are run on: SoC modules the stock

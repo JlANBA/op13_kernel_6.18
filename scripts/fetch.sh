@@ -71,7 +71,7 @@ msm_pid=$!
 # (6e2a78db). Its whole history and tags (blobless): its Kbuild makes the version code the
 # manager checks from `git rev-list --count HEAD`, the name from `git describe --tags`.
 KSU_URL=https://github.com/tiann/KernelSU.git
-KSU_REV=861089b5a268567ea4fe5a611d2e258361e8d84e
+KSU_REV=28e7f5edcb1cf5b8384b6b6fcb6f8ab9792591ca
 fetch_ksu() {
 	local path=src/KernelSU-LKM
 	if [ "$(git -C "$path" rev-parse -q --verify HEAD 2> /dev/null)" = "$KSU_REV" ]; then

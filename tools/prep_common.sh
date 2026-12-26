@@ -35,6 +35,15 @@ if grep -qE '^[[:space:]]*-Zomit-(crate|impl)-disambiguators=y \\$' $MK; then
 fi
 if grep -q 'Zomit-.*disambiguators' $MK; then echo "rustc options: edit failed"; exit 1; fi
 
+# an nvmem cell whose bits run past its reg is accepted, as 6.6 does (palazik e554cce, issue #5).
+# Allows PMK8550 sdam@7000 + regulator-ocp-notifier to bind so safe rails get native sync_state().
+NV=$C/drivers/nvmem/core.c
+if ! grep -q 'op13: bits past reg' $NV; then
+	perl -0pi -e 's/(\t\t\tif \(info\.bit_offset >= BITS_PER_BYTE \* info\.bytes \|\|\n)\t\t\t    info\.nbits < 1 \|\|\n\t\t\t    info\.bit_offset \+ info\.nbits > BITS_PER_BYTE \* info\.bytes\) \{\n/\t\t\t\/* op13: bits past reg widen the cell, as on 6.6 *\/\n$1\t\t\t    info.nbits < 1) {\n/' $NV
+	grep -q 'op13: bits past reg' $NV || { echo "nvmem cell bits: edit failed"; exit 1; }
+	echo "nvmem: a cell's bits may run past its reg"
+fi
+
 # Oryon Rust codegen alignment + -Copt-level=3 on rust_binder & core rust crates (from walunt236 b72bd98)
 if [ "$PERF" = 1 ] && ! grep -q 'op13: Oryon Rust codegen' "$C/arch/arm64/Makefile"; then
 	python3 -I - "$C" <<'PYR'
