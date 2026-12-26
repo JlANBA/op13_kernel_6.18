@@ -1048,6 +1048,20 @@ EDITS = [
      "\t\t\t\t((cmd->error_code >> 16) & 0xffff),\n"
      "\t\t\t\t(cmd->error_code & 0xffff),\n"
      "\t\t\t\t(char *) cmd->data);\n"),
+    # OP13's gauge IC driver does not implement optional OPLUS_IC_FUNC_GAUGE_GET_GAUGE_TYPE
+    # (-ENOTSUPP / -524), which otherwise spams dmesg 3x every 10 seconds.
+    ("v2/mms/oplus_mms_gauge.c",
+     "\trc = oplus_chg_ic_func(g_mms_gauge->gauge_ic, OPLUS_IC_FUNC_GAUGE_GET_GAUGE_TYPE, &gauge_type);\n"
+     "\tif (rc < 0) {\n"
+     "\t\tchg_err(\"can't get gauge type, rc=%d\\n\", rc);\n"
+     "\t\treturn GAUGE_TYPE_UNKNOW;\n"
+     "\t}\n",
+     "\trc = oplus_chg_ic_func(g_mms_gauge->gauge_ic, OPLUS_IC_FUNC_GAUGE_GET_GAUGE_TYPE, &gauge_type);\n"
+     "\tif (rc < 0) {\n"
+     "\t\tif (rc != -ENOTSUPP)\n"
+     "\t\t\tchg_err(\"can't get gauge type, rc=%d\\n\", rc);\n"
+     "\t\treturn GAUGE_TYPE_UNKNOW;\n"
+     "\t}\n"),
 ]
 
 

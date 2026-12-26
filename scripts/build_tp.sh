@@ -27,7 +27,20 @@ grep -rlZ '\.\./\.\./\.\./\.\./vendor/qcom/opensource' "$TP" | xargs -0 -r \
 	sed -i 's#\.\./\.\./\.\./\.\./vendor/qcom/opensource#../../../vendor/qcom/opensource#g'
 python3 -I "$ROOT/scripts/tp_fix.py" "$REF" "$TP"
 python3 -I "$ROOT/scripts/tp_op13_fix.py" "$TP"
+# Prefer OnePlus 16 (SM8975) native Linux 6.18 graphics-kernel when present: matches the
+# 0891.17.1o Gen8 user-space driver UAPI and requires zero 6.12->6.18 API shims.
+KGSL8975=$ROOT/src/mods8975/vendor/qcom/opensource/graphics-kernel
+KGSL_IS_8975=0
+if [ "${OP13_KGSL_8975:-1}" = 1 ] && [ -d "$KGSL8975" ]; then
+	KGSL_IS_8975=1
+	echo "build_tp: using OnePlus 16 (SM8975) native 6.18 graphics-kernel"
+	rsync -a --delete "$KGSL8975/" "$TP/graphics-kernel/"
+	grep -rlZ '\.\./\.\./\.\./\.\./vendor/qcom/opensource' "$TP/graphics-kernel" | xargs -0 -r \
+		sed -i 's#\.\./\.\./\.\./\.\./vendor/qcom/opensource#../../../vendor/qcom/opensource#g'
+	python3 -I "$ROOT/scripts/tp_kgsl8975_fix.py" "$TP/graphics-kernel"
+fi
 for d in "$TP"/*; do
+	[ "$KGSL_IS_8975" = 1 ] && [ "$(basename "$d")" = "graphics-kernel" ] && continue
 	python3 -I "$REF/k618_fix618.py" "$d" | grep -v 'k618_fix618: 0 files changed' | sed "s|^|$(basename "$d"): |" || true
 done
 
@@ -46,6 +59,8 @@ gpuconf() {
 	grep -E '^CONFIG_[A-Z0-9_]+=' "$GPUCONF" | while IFS='=' read -r k v; do
 		case " $GPUOFF " in *" $k "*) ;; *) echo "$k=$v" ;; esac
 	done
+	# SM8975 gates the non-shmem KGSL page pool behind CONFIG_QCOM_KGSL_POOL
+	[ "$KGSL_IS_8975" = 1 ] && echo "CONFIG_QCOM_KGSL_POOL=y"
 }
 echo "build_tp: KGSL options the OnePlus 13 turns off, left out: ${GPUOFF:-none}"
 GPUVARS=$(gpuconf | grep -v '"' | tr '\n' ' ')
