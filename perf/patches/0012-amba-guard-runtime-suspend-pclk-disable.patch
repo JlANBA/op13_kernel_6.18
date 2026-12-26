@@ -1,0 +1,21 @@
+diff --git a/drivers/amba/bus.c b/drivers/amba/bus.c
+index 74e34a07e..e80b6ed62 100644
+--- a/drivers/amba/bus.c
++++ b/drivers/amba/bus.c
+@@ -17,6 +17,7 @@
+ #include <linux/sizes.h>
+ #include <linux/limits.h>
+ #include <linux/clk/clk-conf.h>
++#include <linux/clk-provider.h>
+ #include <linux/platform_device.h>
+ #include <linux/property.h>
+ #include <linux/reset.h>
+@@ -393,7 +394,7 @@ static int amba_pm_runtime_suspend(struct device *dev)
+ 	struct amba_device *pcdev = to_amba_device(dev);
+ 	int ret = pm_generic_runtime_suspend(dev);
+ 
+-	if (ret == 0 && dev->driver) {
++	if (ret == 0 && dev->driver && __clk_is_enabled(pcdev->pclk)) {
+ 		if (pm_runtime_is_irq_safe(dev))
+ 			clk_disable(pcdev->pclk);
+ 		else
