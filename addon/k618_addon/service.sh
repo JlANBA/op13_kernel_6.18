@@ -80,16 +80,34 @@ case "$KVER" in
 		(sleep 25; "$CTL" apply_tuning >/dev/null 2>&1 || true) &
 		klog "boot: applied VM/memcomp & thermal config"
 
-		# 2. Launch cvchg constant-voltage & thermal controller (UFCS/PPS) unless disabled by user
-		if [ -x "$MODDIR/cvchg/bin/cvchg" ] && [ ! -f "$MODDIR/.cvchg_disabled" ]; then
+		# Helper: detect if a standalone module with the same role is already active (avoid dual-module conflicts)
+		standalone_active() {
+			local _id
+			for _id in "$@"; do
+				if [ -d "/data/adb/modules/$_id" ] && [ ! -f "/data/adb/modules/$_id/disable" ] && [ ! -f "/data/adb/modules/$_id/remove" ]; then
+					echo "$_id"
+					return 0
+				fi
+			done
+			return 1
+		}
+
+		# 2. Launch cvchg constant-voltage & thermal controller (UFCS/PPS) unless disabled or standalone active
+		_dup_cv="$(standalone_active cvchg op13-cvchg op13_cvchg || true)"
+		if [ -n "$_dup_cv" ]; then
+			klog "boot: cvchg skipped (standalone module '$_dup_cv' is active)"
+		elif [ -x "$MODDIR/cvchg/bin/cvchg" ] && [ ! -f "$MODDIR/.cvchg_disabled" ]; then
 			MODDIR="$MODDIR/cvchg" "$MODDIR/cvchg/bin/cvchg" service-daemon >/dev/null 2>&1 || true
 			klog "boot: started cvchg daemon"
 		else
 			klog "boot: cvchg skipped (disabled or missing)"
 		fi
 
-		# 3. Apply uvctl battery unlock service unless disabled by user
-		if [ -x "$MODDIR/uvctl/bin/uvctl" ] && [ ! -f "$MODDIR/.uvctl_disabled" ]; then
+		# 3. Apply uvctl battery unlock service unless disabled or standalone active
+		_dup_uv="$(standalone_active uvctl uv2800 op13-battery-unlock op13_battery_unlock || true)"
+		if [ -n "$_dup_uv" ]; then
+			klog "boot: uvctl skipped (standalone module '$_dup_uv' is active)"
+		elif [ -x "$MODDIR/uvctl/bin/uvctl" ] && [ ! -f "$MODDIR/.uvctl_disabled" ]; then
 			MODDIR="$MODDIR/uvctl" "$MODDIR/uvctl/bin/uvctl" service >/dev/null 2>&1 &
 			klog "boot: started uvctl service"
 		else

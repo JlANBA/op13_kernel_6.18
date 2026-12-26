@@ -175,15 +175,14 @@ apply_tuning() {
 	wr /proc/sys/vm/vfs_cache_pressure "$VFS_CACHE_PRESSURE"
 	wr /proc/sys/vm/dirty_ratio "$DIRTY_RATIO"
 	wr /proc/sys/vm/dirty_background_ratio "$DIRTY_BACKGROUND_RATIO"
-	wr /proc/sys/vm/dirty_expire_centisecs 1500
-	wr /proc/sys/vm/dirty_writeback_centisecs 500
 	wr /proc/sys/vm/compaction_proactiveness "$COMPACTION_PROACTIVENESS"
-	# MGLRU: enable page-table walk (0x0003) + 1000ms thrashing guard for foreground working sets
+	# Note: MGLRU min_ttl_ms=1000, mTHP 16kB=always, TCP BBRv3 sysctls, and VM defaults are baked into the kernel.
+	# Re-assert the 3 sysctls that Android init.rc overrides after kernel boot:
 	wr /sys/kernel/mm/lru_gen/enabled 3
-	wr /sys/kernel/mm/lru_gen/min_ttl_ms 1000
-	# mTHP 16kB: align anonymous allocations with SM8750 Oryon 16KB CONT_PTE hardware TLB coalescing
-	wr /sys/kernel/mm/transparent_hugepage/hugepages-16kB/enabled "always"
-	# UFS 4.0 block queue: disable per-I/O stats overhead & trim read-ahead to 128KB for lower random-read latency
+	wr /proc/sys/kernel/printk_devkmsg "ratelimit"
+	wr /proc/sys/kernel/sched_schedstats 0
+	wr /proc/sys/kernel/printk "3 4 1 3"
+	# UFS 4.0 block queue: disable per-I/O stats overhead & trim read-ahead to 128KB (runtime device nodes)
 	for _q in /sys/block/sd*/queue; do
 		[ -d "$_q" ] || continue
 		wr "$_q/iostats" 0
@@ -193,30 +192,25 @@ apply_tuning() {
 	for _r in /sys/class/net/wlan0/queues/rx-*/rps_cpus; do
 		[ -w "$_r" ] && wr "$_r" "3c"
 	done
-	# TCP low-latency tuning (BBRv3): prevent cwnd collapse after idle, enable TFO, cap bufferbloat
-	wr /proc/sys/net/ipv4/tcp_slow_start_after_idle 0
-	wr /proc/sys/net/ipv4/tcp_fastopen 3
-	wr /proc/sys/net/ipv4/tcp_notsent_lowat 131072
-	# Trim kernel logging & tracing overhead to reduce standby/active power draw
-	wr /proc/sys/kernel/printk "3 4 1 3"
-	# Daily WALT governor sweet-spot tuning (eliminates 4ms DVFS sawtooth & first-frame scroll lag)
+	# Daily WALT governor low-power sweet-spot (pl=0 avoids 2.2GHz periodic-load inflation on video/feeds)
 	if [ "${WALT_OPT:-1}" -eq 1 ]; then
-		for _p in 0 6; do
-			_w="/sys/devices/system/cpu/cpufreq/policy$_p/walt"
-			[ -d "$_w" ] || continue
-			wr "$_w/hispeed_load" 80
-			wr "$_w/pl" 1
-			wr "$_w/up_rate_limit_us" 500
-		done
-		# Note: policy0/walt/hispeed_freq is managed dynamically by ColorOS urcc; rtg_boost_freq=1152000 covers foreground bursts.
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1152000
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 2000
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1689600
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1401600
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 1000
-		wr /proc/sys/walt/sched_conservative_pl 1
-		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
-		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 90
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 0
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 1000
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 500
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 748800
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 90
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 0
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1401600
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1017600
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 2000
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 500
+		wr /proc/sys/walt/sched_conservative_pl 0
+		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 0
+		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 0
+		# Trim aggressive slide/input boost tails (BORE + frame_boost_enabled=1 still guard real drops)
+		wr /proc/sys/fbg/slide_boost_enabled 0
+		wr /proc/sys/walt/input_boost/input_boost_ms 40
 	else
 		for _p in 0 6; do
 			_w="/sys/devices/system/cpu/cpufreq/policy$_p/walt"
@@ -229,9 +223,9 @@ apply_tuning() {
 		wr /proc/sys/walt/sched_conservative_pl 0
 		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 0
 		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 0
+		wr /proc/sys/fbg/slide_boost_enabled 1
+		wr /proc/sys/walt/input_boost/input_boost_ms 100
 	fi
-	wr /proc/sys/kernel/printk_devkmsg "ratelimit"
-	wr /proc/sys/kernel/sched_schedstats 0
 	wr /sys/kernel/tracing/tracing_on 0
 }
 
@@ -495,32 +489,65 @@ cmd_svooc_daemon() {
 	echo $$ > "$SVOOC_PIDFILE"
 	mkdir -p "$SESS_DIR" "$LOG_DIR" 2>/dev/null
 	klog "daemon started (pid=$$)"
-	local cur_sess="" last_rec=0 now vooc_released=0 th_tripped=0
+	local cur_sess="" last_rec=0 now vooc_released=0 th_tripped=0 th_active=0
 	while true; do
 		load_svooc_conf
 		load_thermal_conf
-		if [ "$THERMAL_ENABLE" = "1" ]; then
+		local online
+		online="$(rd /sys/class/power_supply/usb/online)"
+		# Thermal relax & horae disable ONLY while charging (usb/online=1) and battery < 48.0C.
+		# On battery (gaming/daily), always keep stock thermal & horae running to prevent 10W+/54C runaway.
+		if [ "$THERMAL_ENABLE" = "1" ] && [ "$online" = "1" ]; then
 			local bt_chk
 			bt_chk="$(rd /sys/class/power_supply/battery/temp)"
 			if [ -n "$bt_chk" ] && [ "$bt_chk" -ge 480 ]; then
 				apply_thermal_zones off
-				if [ "$th_tripped" -eq 0 ]; then
-					# Re-enable horae while thermal relax is paused so /proc/shell-temp reports real shell temp instead of 0/invalid
-					[ "$THERMAL_DISABLE_HORAE" = "1" ] && setprop persist.sys.horae.enable 1 2>/dev/null || true
-					klog "safety: battery ${bt_chk} >= 48.0C, paused thermal relax (restored horae)"
+				if [ "$th_tripped" -eq 0 ] || [ "$th_active" -eq 1 ]; then
+					setprop persist.sys.horae.enable 1 2>/dev/null || true
+					start horae 2>/dev/null || true
+					klog "safety: battery ${bt_chk} >= 48.0C, paused thermal relax (started horae)"
 					th_tripped=1
+					th_active=0
 				fi
-			elif [ "$th_tripped" -eq 1 ] && [ -n "$bt_chk" ] && [ "$bt_chk" -le 450 ]; then
-				apply_thermal_zones on
-				[ "$THERMAL_DISABLE_HORAE" = "1" ] && setprop persist.sys.horae.enable 0 2>/dev/null || true
-				klog "safety: battery cooled to ${bt_chk} <= 45.0C, resumed thermal relax"
-				th_tripped=0
+			elif [ "$th_tripped" -eq 0 ] || { [ -n "$bt_chk" ] && [ "$bt_chk" -le 450 ]; }; then
+				if [ "$th_active" -eq 0 ]; then
+					apply_thermal_zones on
+					if [ "$THERMAL_DISABLE_HORAE" = "1" ]; then
+						setprop persist.sys.horae.enable 0 2>/dev/null || true
+						stop horae 2>/dev/null || true
+					fi
+					[ "$th_tripped" -eq 1 ] && klog "safety: battery cooled to ${bt_chk} <= 45.0C, resumed charging thermal relax"
+					th_tripped=0
+					th_active=1
+				fi
 			fi
 		else
+			if [ "$th_active" -eq 1 ] || [ "$(getprop init.svc.horae 2>/dev/null)" = "stopped" ]; then
+				apply_thermal_zones off
+				setprop persist.sys.horae.enable 1 2>/dev/null || true
+				start horae 2>/dev/null || true
+				th_active=0
+			fi
 			th_tripped=0
 		fi
-		local online
-		online="$(rd /sys/class/power_supply/usb/online)"
+		# Guard daily WALT low-power tuning against ColorOS urcc resets
+		if [ "$(rd /sys/devices/system/cpu/cpufreq/policy0/scaling_governor)" = "walt" ]; then
+			load_tuning_conf
+			if [ "${WALT_OPT:-1}" -eq 1 ] && [ "$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us)" = "0" ]; then
+				wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 90
+				wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 0
+				wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 1000
+				wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 500
+				wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 748800
+				wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 90
+				wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 0
+				wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1401600
+				wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1017600
+				wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 2000
+				wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 500
+				wr /proc/sys/walt/sched_conservative_pl 0
+			fi
+		fi
 		now="$(date +%s 2>/dev/null || echo 0)"
 		if [ "$online" = "1" ]; then
 			vooc_released=0
@@ -794,16 +821,19 @@ apply_thermal_zones() {
 
 cmd_thermal_apply() {
 	load_thermal_conf
-	local batt_temp
+	local batt_temp online
 	batt_temp="$(rd /sys/class/power_supply/battery/temp)"
+	online="$(rd /sys/class/power_supply/usb/online)"
 	[ -z "$batt_temp" ] && batt_temp=250
 
-	if [ "$THERMAL_ENABLE" = "1" ] && [ "$batt_temp" -lt 480 ]; then
+	if [ "$THERMAL_ENABLE" = "1" ] && [ "$online" = "1" ] && [ "$batt_temp" -lt 480 ]; then
 		apply_thermal_zones on
 		if [ "$THERMAL_DISABLE_HORAE" = "1" ]; then
 			setprop persist.sys.horae.enable 0 2>/dev/null || true
+			stop horae 2>/dev/null || true
 		else
 			setprop persist.sys.horae.enable 1 2>/dev/null || true
+			start horae 2>/dev/null || true
 		fi
 		if [ "$THERMAL_GAUGE_FAST" = "1" ] && [ -d /proc/oplus-votable/GAUGE_UPDATE ]; then
 			wr /proc/oplus-votable/GAUGE_UPDATE/force_val 1000
@@ -813,8 +843,9 @@ cmd_thermal_apply() {
 		fi
 	else
 		apply_thermal_zones off
-		# Always restore horae when thermal relax is off or paused by safety threshold so shell_back reads real temp
+		# Always restore and start horae when unplugged, disabled, or paused by safety threshold
 		setprop persist.sys.horae.enable 1 2>/dev/null || true
+		start horae 2>/dev/null || true
 		[ -d /proc/oplus-votable/GAUGE_UPDATE ] && wr /proc/oplus-votable/GAUGE_UPDATE/force_active 0
 	fi
 }

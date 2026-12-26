@@ -1,0 +1,24 @@
+From: op13_kernel_6.18 <local>
+Subject: [PATCH] mm: vmscan: default MGLRU min_ttl_ms to 1000ms (HZ)
+
+Bake the 1000ms MGLRU thrashing guard into the kernel default so foreground
+working sets are protected out-of-the-box without requiring userspace scripts.
+
+---
+ mm/vmscan.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -4376,7 +4376,7 @@
+ }
+ 
+ /* to protect the working set of the last N jiffies */
+-static unsigned long lru_gen_min_ttl __read_mostly;
++static unsigned long lru_gen_min_ttl __read_mostly = HZ;
+ 
+ static void lru_gen_age_node(struct pglist_data *pgdat, struct scan_control *sc)
+ {
+-- 
+2.47.0
