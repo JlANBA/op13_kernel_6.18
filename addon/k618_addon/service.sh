@@ -88,7 +88,7 @@ case "$KVER" in
 		# Unlocks bright-screen ~0.45-0.59W idle floor AND screen-off aosd/cxsd/ddr deep sleep.
 		# Never touch gfxlvl, mxclvl, or ldob11 (use=1 proxy-only rails; releasing causes Minidump crash).
 		(
-			sleep 20
+			sleep 45
 			for _p in \
 				16500000.rsc:drv@2:rpmh-regulator-cxlvl \
 				16500000.rsc:drv@2:rpmh-regulator-mxlvl \
