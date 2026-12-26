@@ -1062,6 +1062,19 @@ EDITS = [
      "\t\t\tchg_err(\"can't get gauge type, rc=%d\\n\", rc);\n"
      "\t\treturn GAUGE_TYPE_UNKNOW;\n"
      "\t}\n"),
+    # bq28z610 gauge on OP13 does not implement OPLUS_IC_FUNC_GAUGE_SYNC_PLUGIN (-ENOTSUPP = -524)
+    ("oplus_mms_gauge.c",
+     "\trc = oplus_chg_ic_func(g_mms_gauge->gauge_ic, OPLUS_IC_FUNC_GAUGE_SYNC_PLUGIN);\n"
+     "\tif (rc < 0)\n"
+     "\t\tchg_err(\"set gauge plugin status err, rc=%d\\n\", rc);\n",
+     "\trc = oplus_chg_ic_func(g_mms_gauge->gauge_ic, OPLUS_IC_FUNC_GAUGE_SYNC_PLUGIN);\n"
+     "\tif (rc < 0 && rc != -ENOTSUPP)\n"
+     "\t\tchg_err(\"set gauge plugin status err, rc=%d\\n\", rc);\n"),
+    # waker_identify rt_info_proc_write runs in sleepable proc_write context (right after
+    # simple_write_to_buffer); using GFP_ATOMIC for an order:2 (16KB) struct fails under fragmentation.
+    ("waker_identify.c",
+     "\tnew_node = kzalloc(sizeof(*new_node), GFP_ATOMIC);\n",
+     "\tnew_node = kzalloc(sizeof(*new_node), GFP_KERNEL);\n"),
 ]
 
 
