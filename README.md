@@ -6,7 +6,7 @@
 
 ## 当前状态总览（7.3.11 r4）
 
-> **实机验证状态**：已在国行一加 13（`PJZ110`，24 GB RAM，SM8750，ColorOS 17）上通过 `fastboot boot boot-fasttest.img` 完成临时启动与功能验证（连续稳定运行 11.5+ 分钟，峰值 10,389 线程并经历数千线程集中退出，0 卡死、0 重启、0 `Oops/BUG/hung_task/WQ_PERCPU`、0 GPU/GMU 报错）。r3 与 r4 共用版本字符串 `7.3.11-bushi.love`，请按发布标签与 `SHA256SUMS` 区分，**切勿跨构建混用驱动或附加模块**。
+> **实机验证状态**：已在国行一加 13（`PJZ110`，24 GB RAM，SM8750，ColorOS 17）上完成 **AK3 实机刷入 `boot_b` + `bushi_addon` 完整安装重启验证**（以及前期 `fastboot boot` 11.5+ 分钟峰值 10,389 线程高负载/退进程验证）。实机确认 `SELinux=Enforcing`、PTShare 默认开启（121+ VMA）、8 个调度模块与 `walt` 调频、HANS（Rust Binder）、`cvchg.ko` 全 13 个 kprobe 锚点、`uvctl` Mode A1（`2800 mV` 零芯片写入）、13 个 `state_synced` 深度休眠投票释放、UFS 自动休眠、WLAN RPS、ART ISA 与 4 处原厂驱动守卫全部生效，0 `Oops/BUG/hung_task/WQ_PERCPU/HFI Error/GMU Fault`。r3 与 r4 共用版本字符串 `7.3.11-bushi.love`，请按发布标签与 `SHA256SUMS` 区分，**切勿跨构建混用驱动或附加模块**。
 
 ### 已实现并验证的功能
 
@@ -34,7 +34,7 @@
 7. **统一综合附加模块 `bushi_addon`（r4 新增，取代 `bushi_power` 与独立包）**
    - 从 6.18 移植并适配至 7.3（`tools/bushi_addon/`、`scripts/build_addon_7311.py`、`scripts/check_addon_7311.py`），作为唯一伴生 KernelSU 模块分发。
    - 整合 ColorOS 风格 WebUI 控制台、原厂驱动防覆盖守卫（`wlan_ko_guard.sh` / `data_record_guard.sh` / `/vendor/bin/modprobe`）、**PTShare 实时状态与开关**、`memcomp`/VM/WALT/深度休眠 13 设备 `state_synced` 投票释放、充电功率曲线与温控放宽、恒压快充（`cvchg v2.4.3`）与电池解容（`uvctl v13.0.0`，**首次安装默认开启 A1 2800 mV**，升级保留原配置）。
-   - 已通过 CMS SHA256 签名校验、`qemu-aarch64` 真二进制离线安装/迁移/脏 B 模式/内核版本/冲突检测验证、WebUI JS 语法校验，以及真机 7.3 只读后端 JSON 联调。
+   - 已通过 CMS SHA256 签名校验、`qemu-aarch64` 真二进制离线安装/迁移/脏 B 模式/内核版本/冲突检测验证、WebUI JS 语法校验，以及真机 7.3 完整安装重启实测（`cvchg.ko` 全锚点就绪、`uvctl` A1 `2800 mV` 生效、13/13 `state_synced=1`、4 处驱动守卫挂载、`svooc_daemon` 充电记录启动）。
 8. **完整打包与签名校验**
    - 最终镜像内置 **537 个签名模块**（原有 528 + 8 调度 + 1 HANS），**30,471 项版本化符号导入** 0 差异、0 缺失提供方，537/537 模块 CMS SHA256 签名与 `vermagic` 全部通过。
    - AK3、`boot-fasttest.img` 与 `boot-full.img` 内核 SHA-256 完全一致，内嵌 `IKCFG_ST` 与 `config-release` 一致，通过 `test_ak3.sh`（模拟原厂、6.18 EXP4、7.3 r3 三种刷入测试）与 `avbtool verify_image`。
@@ -47,8 +47,8 @@
 
 | 类别 | 当前状态与局限 | 后续计划 |
 | --- | --- | --- |
-| **长期稳定性与续航实测** | r4 仅完成 `fastboot boot` 短时实机验证（11.5+ 分钟及高负载/退进程验证），**尚未完成刷入分区后的多日日用、深度休眠耗电、30 分钟持续游戏温控、重度相机录像及长时间 PTShare/fork 压测** | 刷入分区后持续采集多日续航、Deep Sleep、帧率与温控数据 |
-| **`bushi_addon` 实机完整安装测试** | 已完成 `qemu-aarch64` 离线安装演练与真机 `bushi_ctl.sh` 只读 JSON 联调，**尚未在真机执行安装→停用旧模块→重启→WebUI 写操作全流程实测** | 正式刷入 r4 后实测安装、WebUI 读写、充电曲线与重启持久化 |
+| **长期稳定性与续航实测** | 已完成 AK3 实机刷入 + `bushi_addon` 安装重启及前期 11.5+ 分钟高负载/退进程验证，**尚未完成多日日用续航、深度休眠整夜耗电、30 分钟持续游戏温控、重度相机录像及长时间 PTShare/fork 压测** | 持续采集多日续航、Deep Sleep、帧率与温控数据 |
+| **快充大功率实测** | `cvchg.ko` 全部 13 个 kprobe 锚点与 `uvctl` A1（`2800 mV`）已在真机 7.3 上加载生效，**尚未接入大功率 UFCS/SUPERVOOC/PPS 充电头做完整满血快充曲线与温控压测** | 接入原厂 UFCS/SVOOC 与第三方 PPS 充电头实测完整充电曲线 |
 | **HMBird II 蜂鸟策略未启用** | 仅集成开源内核驱动 `oplus_bsp_sched_ext.ko`，不含 ColorOS 专有用户态插件 `libhmbirdm.so`；目前 `/sys/kernel/sched_ext/state` 为 `disabled` | 保持仅包含 GPL-2.0 内核侧驱动，不分发专有二进制 |
 | **HANS × Rust Binder 语义差异** | Rust Binder 按事务 ID 与目标 UID 跟踪同步调用（上限 8,192 条，查询忽略超 30 分钟记录），无法完整还原原厂 C Binder 的线程栈与前台队列 | 需多日实测息屏推送、微信/QQ 后台保活与冻结核唤醒表现 |
 | **AutoFDO 样本未针对 7.3 重采** | 当前使用从 6.18 沿用的 `perf/kernel.afdo`，尚无 7.3 专属 Profile 与对照跑分结论 | 待 7.3 长期稳定后在真机重新采集 7.3 Profile 对比收益 |
