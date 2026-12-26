@@ -36,7 +36,8 @@ dirs[fw]=kernelFwUpdate
 dirs[olc]=olc
 dirs[custom]=oplus_touchscreen_v2
 dirs[touch]=synaptics_hbp
-order=(synx graphics secure sync ext hw mmrm dsp hfi board display fw olc custom touch)
+# Build hw_fence before synx so synx-driver resolves real synx_hwfence_* inter-op symbols.
+order=(hw synx graphics secure sync ext mmrm dsp hfi board display fw olc custom touch)
 sym=$S/Module.symvers
 failed=0
 for n in "${order[@]}"; do
@@ -53,17 +54,22 @@ for n in "${order[@]}"; do
     extra="$inc"
     flags="-Wno-error -include $T/tp-autoconf.h"
     case $n in
-        synx) opts=(SYNX_ROOT="$d");;
+        synx)
+            opts=(SYNX_ROOT="$d" CONFIG_QTI_HW_FENCE=y)
+            flags+=" -DTARGET_SYNX_ENABLE=1 -DCONFIG_QTI_HW_FENCE=1";;
         graphics)
             opts=(KGSL_PATH="$d" CONFIG_QCOM_KGSL=m CONFIG_QCOM_KGSL_IDLE_TIMEOUT=80
                 CONFIG_QCOM_KGSL_SORT_POOL=y CONFIG_QCOM_KGSL_CONTEXT_DEBUG=y
                 CONFIG_QCOM_KGSL_IOCOHERENCY_DEFAULT=y CONFIG_QCOM_KGSL_SYNX=y CONFIG_ARM_SMMU=y)
             extra+=" -I$C/drivers/devfreq"
-            flags+=" -include $d/gki_sun_gpuconf.h -DCONFIG_ARM_SMMU=1";;
+            flags+=" -include $d/gki_sun_gpuconf.h -DCONFIG_ARM_SMMU=1 -DCONFIG_QTI_HW_FENCE=1";;
         secure) opts=(SSG_MODULE_ROOT="$d" CONFIG_DISABLE_TEST_MODULES=y CONFIG_HW_RANDOM_MSM_LEGACY=n);;
         sync) opts=(SYNC_FENCE_ROOT="$V/mm-drivers/");;
         ext) opts=(MSM_EXT_DISPLAY_ROOT="$V/mm-drivers/");;
-        hw) opts=(MSM_HW_FENCE_ROOT="$V/mm-drivers/");;
+        hw)
+            opts=(MSM_HW_FENCE_ROOT="$V/mm-drivers/" CONFIG_QTI_HW_FENCE=y
+                CONFIG_QTI_HW_FENCE_USE_SYNX=y CONFIG_QTI_ENABLE_HW_FENCE_DEFAULT=y)
+            flags+=" -DCONFIG_QTI_HW_FENCE=1 -DCONFIG_QTI_HW_FENCE_USE_SYNX=1 -DCONFIG_QTI_ENABLE_HW_FENCE_DEFAULT=1";;
         mmrm) opts=(MMRM_ROOT="$d");;
         # PDR is supplied by the external SoC stage. Select its real API in pdr.h.
         dsp) opts=(DSP_ROOT="$d"); flags+=" -DCONFIG_QCOM_PDR_HELPERS_MODULE=1";;

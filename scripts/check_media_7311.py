@@ -36,8 +36,23 @@ check({'oplus_bsp_tp_notify', 'panel_event_notifier', 'oplus_bsp_fw_update', 'op
 print(f"{touch}: {rows[touch]['imports']} imports, Synaptics SPI HBP alias present")
 gpu = objects('graphics-kernel/msm_kgsl.mod')
 display = objects('display-drivers/msm/msm_drm.mod')
+hw_fence = objects('mm-drivers/hw_fence/msm_hw_fence.mod')
 check({'adreno_gen8.o', 'adreno_gen8_gmu.o', 'adreno_gen8_hwsched.o', 'kgsl_timeline.o'} <= gpu,
       'Gen8 or timeline objects absent')
+check({'msm_hw_fence_synx_translation.o', 'hw_fence_drv_interop.o'} <= hw_fence,
+      'msm_hw_fence missing SYNX translation/interop objects')
+hw_syms = {line.split()[1] for line in (tree / 'mm-drivers/hw_fence/Module.symvers').read_text().splitlines() if line.strip()}
+req_hw_exports = {
+    'synx_hwfence_init_interops', 'synx_hwfence_init_ops', 'synx_hwfence_initialize',
+    'synx_hwfence_recover', 'synx_hwfence_enable_resources',
+}
+check(req_hw_exports <= hw_syms, f'msm_hw_fence missing exports: {req_hw_exports - hw_syms}')
+hw_nm = subprocess.check_output(['/usr/lib/llvm-22/bin/llvm-nm', stage / 'msm_hw_fence.ko'], text=True).splitlines()
+check(any(line.endswith(' D hw_fence_driver_enable') for line in hw_nm),
+      'msm_hw_fence hw_fence_driver_enable must default to true (.data D, not .bss B)')
+check('msm_hw_fence' in set(rows['synx-driver.ko']['dependencies'].split(',')),
+      'synx-driver.ko must depend on msm_hw_fence')
+print(f"msm_hw_fence.ko: {len(hw_fence)} objects, {len(req_hw_exports)} SYNX interop exports, default enabled")
 check('kgsl_reclaim.o' not in gpu, 'Unexpected GPU memory reclaim')
 cfg = (tree / 'graphics-kernel/gki_sun_gpuconf.h').read_text()
 check('CONFIG_QCOM_KGSL_USE_SHMEM' not in cfg, 'Unexpected shmem configuration')
@@ -49,8 +64,10 @@ check(len(panel) == 22 and {'oplus_adfr.o', 'oplus_display_bl.o', 'oplus_display
 for name, required in {
     touch: {'of_drm_find_panel', 'drm_panel_put'},
     'frpc-adsprpc.ko': {'pdr_handle_alloc', 'pdr_add_lookup', 'pdr_handle_release'},
+    'synx-driver.ko': req_hw_exports,
     'msm_drm.ko': {'drm_dp_dpcd_read', 'drm_client_init', 'is_project',
-                   'touchpanel_event_register_notifier', 'drm_atomic_helper_bridge_create_state'},
+                   'touchpanel_event_register_notifier', 'drm_atomic_helper_bridge_create_state',
+                   '__devm_drm_bridge_alloc', 'devm_drm_bridge_add'},
     'msm_kgsl.ko': {'dma_fence_wait_any_timeout', 'dma_fence_wait_timeout', 'synx_signal'},
 }.items():
     imports = subprocess.check_output(['modprobe', '--show-modversions', stage / name], text=True)

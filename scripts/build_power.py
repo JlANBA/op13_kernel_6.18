@@ -74,8 +74,8 @@ def main():
     rel73 = args.release
     is73 = ksu2 or rel73
     release = "7.3.11-bushi.love" if rel73 else ("7.3.11-bushi.love-test4b" if ksu2 else "6.18.70-bushi.love-exp3")
-    cv = "v2.4.2" if is73 else "v2.4.1"
-    bundle = "v1.1.0" if is73 else "v1.0.0"
+    cv = "v2.4.3" if is73 else "v2.4.1"
+    bundle = "v1.1.1" if is73 else "v1.0.0"
     out = root / "out"
     if rel73:
         out /= "power-7311-release"
@@ -85,7 +85,7 @@ def main():
         "RELEASE": release,
         "LABEL": "7.3.11" if rel73 else ("test4b" if ksu2 else "EXP3"),
         "VERSION": bundle + ("-7.3.11" if rel73 else ("-test4b" if ksu2 else "-exp3")),
-        "CODE": "10100" if is73 else "10000",
+        "CODE": "10101" if is73 else "10000",
         "CVCHG": cv[1:],
         "DEFAULT": "首次安装解容默认关闭，升级保留原配置" if is73 else "首次安装默认 A1 2800 mV",
         "NOTICE": ("首次安装解容默认关闭。降低关机电压会增加深放风险" if is73

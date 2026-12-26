@@ -24,6 +24,14 @@ PATCHES=(
     ack-7311-op13-nvmem.patch
     ack-7311-op13-ucsi.patch
     ack-7311-op13-memcomp.patch
+    ack-7311-op13-memcomp-fix.patch
+    ack-7311-op13-rust-binder.patch
+    ack-7311-op13-bore.patch
+    ack-7311-op13-f2fs-ptshare.patch
+    ack-7311-op13-bbr3.patch
+    ack-7311-op13-mm-arm64-backports.patch
+    ack-7311-op13-fs-gpio-fixes.patch
+    ack-7311-op13-modload-order.patch
 )
 if [[ ${WITH_KSU:-1} == 1 ]]; then
     PATCHES+=(ack-7311-op13-ksu.patch)

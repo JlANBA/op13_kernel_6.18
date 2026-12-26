@@ -1,0 +1,455 @@
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_drm.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_drm.c
+index 0d79525..5b6a814 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_drm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_drm.c
+@@ -682,30 +682,33 @@ int dp_drm_bridge_init(void *data, struct drm_encoder *encoder,
+ 	struct dp_display *display = data;
+ 	struct msm_drm_private *priv = NULL;
+ 
+-	bridge = kzalloc(sizeof(*bridge), GFP_KERNEL);
+-	if (!bridge) {
+-		rc = -ENOMEM;
+-		goto error;
+-	}
+-
+ 	dev = display->drm_dev;
++	bridge = devm_drm_bridge_alloc(dev->dev, struct dp_bridge, base,
++				       &dp_bridge_ops);
++	if (IS_ERR(bridge))
++		return PTR_ERR(bridge);
++
+ 	bridge->display = display;
+-	bridge->base.funcs = &dp_bridge_ops;
+ 	bridge->base.encoder = encoder;
+-	kref_init(&bridge->base.refcount);	/* k618: display 2, the driver's own reference */
+ 
+ 	priv = dev->dev_private;
+ 
++	rc = devm_drm_bridge_add(dev->dev, &bridge->base);
++	if (rc) {
++		DP_ERR("failed to add bridge, rc=%d\n", rc);
++		return rc;
++	}
++
+ 	rc = drm_bridge_attach(encoder, &bridge->base, NULL, 0);
+ 	if (rc) {
+ 		DP_ERR("failed to attach bridge, rc=%d\n", rc);
+-		goto error_free_bridge;
++		return rc;
+ 	}
+ 
+ 	rc = display->request_irq(display);
+ 	if (rc) {
+ 		DP_ERR("request_irq failed, rc=%d\n", rc);
+-		goto error_free_bridge;
++		return rc;
+ 	}
+ 
+ 	priv->bridges[priv->num_bridges++] = &bridge->base;
+@@ -714,18 +717,14 @@ int dp_drm_bridge_init(void *data, struct drm_encoder *encoder,
+ 	display->max_dsc_count = max_dsc_count;
+ 
+ 	return 0;
+-error_free_bridge:
+-	kfree(bridge);
+-error:
+-	return rc;
+ }
+ 
+ void dp_drm_bridge_deinit(void *data)
+ {
+ 	struct dp_display *display = data;
+-	struct dp_bridge *bridge = display->bridge;
+ 
+-	kfree(bridge);
++	/* Lifetime is managed by devm_drm_bridge_alloc(). */
++	display->bridge = NULL;
+ }
+ 
+ enum drm_mode_status dp_connector_mode_valid(struct drm_connector *connector,
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dp/dp_mst_drm.c b/vendor/qcom/opensource/display-drivers/msm/dp/dp_mst_drm.c
+index 44e6524..d3ebc23 100644
+--- a/vendor/qcom/opensource/display-drivers/msm/dp/dp_mst_drm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dp/dp_mst_drm.c
+@@ -174,7 +174,7 @@ struct dp_mst_private {
+ 	bool mst_initialized;
+ 	struct dp_mst_caps caps;
+ 	struct drm_dp_mst_topology_mgr mst_mgr;
+-	struct dp_mst_bridge mst_bridge[MAX_DP_MST_DRM_BRIDGES];
++	struct dp_mst_bridge *mst_bridge[MAX_DP_MST_DRM_BRIDGES];
+ 	struct dp_display *dp_display;
+ 	const struct dp_drm_mst_fw_helper_ops *mst_fw_cbs;
+ 	struct mutex mst_lock;
+@@ -563,7 +563,7 @@ static void _dp_mst_update_timeslots(struct dp_mst_private *mst,
+ 	}
+ 
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+-		dp_bridge = &mst->mst_bridge[i];
++		dp_bridge = mst->mst_bridge[i];
+ 		if (mst_bridge == dp_bridge) {
+ 			/*
+ 			 * When a payload was removed make sure to move any payloads after it
+@@ -588,7 +588,7 @@ static void _dp_mst_update_timeslots(struct dp_mst_private *mst,
+ 
+ 	// Now commit all the updated payloads
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+-		dp_bridge = &mst->mst_bridge[i];
++		dp_bridge = mst->mst_bridge[i];
+ 
+ 		//Shift payloads to the left if there was a removed payload.
+ 		if ((payload->vc_start_slot < 0) && (dp_bridge->start_slot > prev_start)) {
+@@ -608,7 +608,7 @@ static void _dp_mst_update_timeslots(struct dp_mst_private *mst,
+ 	mst->mst_fw_cbs->update_payload_part1(&mst->mst_mgr);
+ 
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+-		dp_bridge = &mst->mst_bridge[i];
++		dp_bridge = mst->mst_bridge[i];
+ 
+ 		pbn = 0;
+ 		start_slot = 0;
+@@ -1135,8 +1135,8 @@ int dp_mst_drm_bridge_init(void *data, struct drm_encoder *encoder)
+ 	int i;
+ 
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+-		if (!mst->mst_bridge[i].in_use) {
+-			bridge = &mst->mst_bridge[i];
++		if (!mst->mst_bridge[i]->in_use) {
++			bridge = mst->mst_bridge[i];
+ 			bridge->encoder = encoder;
+ 			bridge->in_use = true;
+ 			bridge->id = i;
+@@ -1152,12 +1152,16 @@ int dp_mst_drm_bridge_init(void *data, struct drm_encoder *encoder)
+ 
+ 	dev = display->drm_dev;
+ 	bridge->display = display;
+-	bridge->base.funcs = &dp_mst_bridge_ops;
+ 	bridge->base.encoder = encoder;
+-	kref_init(&bridge->base.refcount);	/* k618: display 2, the driver's own reference */
+ 
+ 	priv = dev->dev_private;
+ 
++	rc = devm_drm_bridge_add(dev->dev, &bridge->base);
++	if (rc) {
++		DP_ERR("failed to add bridge, rc=%d\n", rc);
++		goto end;
++	}
++
+ 	rc = drm_bridge_attach(encoder, &bridge->base, NULL, 0);
+ 	if (rc) {
+ 		DP_ERR("failed to attach bridge, rc=%d\n", rc);
+@@ -1374,7 +1378,7 @@ enum drm_mode_status dp_mst_connector_mode_valid(
+ 
+ 	/* dp bridge state is protected by drm_mode_config.connection_mutex */
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+-		dp_bridge_state = to_dp_mst_bridge_state(&mst->mst_bridge[i]);
++		dp_bridge_state = to_dp_mst_bridge_state(mst->mst_bridge[i]);
+ 		if (dp_bridge_state->connector &&
+ 				dp_bridge_state->connector != connector) {
+ 			active_enc_cnt++;
+@@ -1448,27 +1452,27 @@ dp_mst_atomic_best_encoder(struct drm_connector *connector,
+ 
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+ 		bridge_state = dp_mst_get_bridge_atomic_state(
+-				state->state, &mst->mst_bridge[i]);
++				state->state, mst->mst_bridge[i]);
+ 		if (IS_ERR(bridge_state))
+ 			goto end;
+ 
+ 		if (bridge_state->connector == connector) {
+-			enc = mst->mst_bridge[i].encoder;
++			enc = mst->mst_bridge[i]->encoder;
+ 			goto end;
+ 		}
+ 	}
+ 
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+-		if (mst->mst_bridge[i].fixed_connector)
++		if (mst->mst_bridge[i]->fixed_connector)
+ 			continue;
+ 
+ 		bridge_state = dp_mst_get_bridge_atomic_state(
+-				state->state, &mst->mst_bridge[i]);
++				state->state, mst->mst_bridge[i]);
+ 
+ 		if (!bridge_state->connector) {
+ 			bridge_state->connector = connector;
+ 			bridge_state->dp_panel = conn->drv_panel;
+-			enc = mst->mst_bridge[i].encoder;
++			enc = mst->mst_bridge[i]->encoder;
+ 			break;
+ 		}
+ 
+@@ -1523,7 +1527,7 @@ static int dp_mst_connector_atomic_check(struct drm_connector *connector,
+ 	crtc_state = drm_atomic_get_new_crtc_state(state, old_crtc);
+ 
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+-		bridge = &mst->mst_bridge[i];
++		bridge = mst->mst_bridge[i];
+ 		DP_MST_DEBUG("bridge id:%d, vcpi:%d, pbn:%d, slots:%d\n",
+ 				bridge->id, bridge->vcpi, bridge->pbn,
+ 				bridge->num_slots);
+@@ -1736,7 +1740,7 @@ dp_mst_add_connector(struct drm_dp_mst_topology_mgr *mgr,
+ 	drm_modeset_lock_all(dev);
+ 
+ 	connector = sde_connector_init(dev,
+-				dp_mst->mst_bridge[0].encoder,
++				dp_mst->mst_bridge[0]->encoder,
+ 				NULL,
+ 				dp_display,
+ 				&dp_mst_connector_ops,
+@@ -1766,7 +1770,7 @@ dp_mst_add_connector(struct drm_dp_mst_topology_mgr *mgr,
+ 
+ 	for (i = 1; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+ 		drm_connector_attach_encoder(connector,
+-				dp_mst->mst_bridge[i].encoder);
++				dp_mst->mst_bridge[i]->encoder);
+ 	}
+ 
+ 	drm_object_attach_property(&connector->base,
+@@ -1794,10 +1798,10 @@ dp_mst_fixed_connector_detect(struct drm_connector *connector,
+ 	int i;
+ 
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+-		if (mst->mst_bridge[i].fixed_connector != connector)
++		if (mst->mst_bridge[i]->fixed_connector != connector)
+ 			continue;
+ 
+-		if (!mst->mst_bridge[i].fixed_port_added)
++		if (!mst->mst_bridge[i]->fixed_port_added)
+ 			break;
+ 
+ 		return dp_mst_connector_detect(connector, ctx, force, display);
+@@ -1821,15 +1825,15 @@ dp_mst_fixed_atomic_best_encoder(struct drm_connector *connector,
+ 		return state->best_encoder;
+ 
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+-		if (mst->mst_bridge[i].fixed_connector == connector) {
++		if (mst->mst_bridge[i]->fixed_connector == connector) {
+ 			bridge_state = dp_mst_get_bridge_atomic_state(
+-					state->state, &mst->mst_bridge[i]);
++					state->state, mst->mst_bridge[i]);
+ 			if (IS_ERR(bridge_state))
+ 				goto end;
+ 
+ 			bridge_state->connector = connector;
+ 			bridge_state->dp_panel = conn->drv_panel;
+-			enc = mst->mst_bridge[i].encoder;
++			enc = mst->mst_bridge[i]->encoder;
+ 			break;
+ 		}
+ 	}
+@@ -1887,13 +1891,13 @@ dp_mst_find_fixed_connector(struct dp_mst_private *dp_mst,
+ 		return NULL;
+ 
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+-		if (dp_mst->mst_bridge[i].fixed_port_num == port_num) {
+-			connector = dp_mst->mst_bridge[i].fixed_connector;
++		if (dp_mst->mst_bridge[i]->fixed_port_num == port_num) {
++			connector = dp_mst->mst_bridge[i]->fixed_connector;
+ 			c_conn = to_sde_connector(connector);
+ 			c_conn->mst_port = port;
+ 			dp_display->mst_connector_update_link_info(dp_display,
+ 					connector);
+-			dp_mst->mst_bridge[i].fixed_port_added = true;
++			dp_mst->mst_bridge[i]->fixed_port_added = true;
+ 			DP_MST_DEBUG("found fixed connector %d\n",
+ 					DRMID(connector));
+ 			break;
+@@ -1910,7 +1914,7 @@ dp_mst_find_first_available_encoder_idx(struct dp_mst_private *dp_mst)
+ 	int i;
+ 
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+-		if (!dp_mst->mst_bridge[i].fixed_connector) {
++		if (!dp_mst->mst_bridge[i]->fixed_connector) {
+ 			enc_idx = i;
+ 			break;
+ 		}
+@@ -1964,7 +1968,7 @@ dp_mst_add_fixed_connector(struct drm_dp_mst_topology_mgr *mgr,
+ 	/* re-attach encoders from first available encoders */
+ 	for (i = enc_idx; i < MAX_DP_MST_DRM_BRIDGES; i++)
+ 		drm_connector_attach_encoder(connector,
+-				dp_mst->mst_bridge[i].encoder);
++				dp_mst->mst_bridge[i]->encoder);
+ 
+ 	drm_modeset_unlock_all(dev);
+ 
+@@ -1985,11 +1989,11 @@ static int dp_mst_fixed_connector_set_info_blob(
+ 	int i;
+ 
+ 	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
+-		if (mst->mst_bridge[i].base.encoder != c_conn->encoder)
++		if (mst->mst_bridge[i]->base.encoder != c_conn->encoder)
+ 			continue;
+ 
+ 		dp_display->mst_get_fixed_topology_display_type(dp_display,
+-			mst->mst_bridge[i].id, &display_type);
++			mst->mst_bridge[i]->id, &display_type);
+ 		sde_kms_info_add_keystr(info, "display type", display_type);
+ 
+ 		break;
+@@ -2230,7 +2234,7 @@ int dp_mst_init(struct dp_display *dp_display)
+ {
+ 	struct drm_device *dev;
+ 	int conn_base_id = 0;
+-	int ret;
++	int ret, i;
+ 	struct dp_mst_drm_install_info install_info;
+ 	struct dp_mst_private *dp_mst;
+ 
+@@ -2245,6 +2249,14 @@ int dp_mst_init(struct dp_display *dp_display)
+ 	if (!dp_mst)
+ 		return -ENOMEM;
+ 
++	for (i = 0; i < MAX_DP_MST_DRM_BRIDGES; i++) {
++		dp_mst->mst_bridge[i] = devm_drm_bridge_alloc(dev->dev,
++				struct dp_mst_bridge, base,
++				&dp_mst_bridge_ops);
++		if (IS_ERR(dp_mst->mst_bridge[i]))
++			return PTR_ERR(dp_mst->mst_bridge[i]);
++	}
++
+ 	/* register with DP driver */
+ 	install_info.dp_mst_prv_info = dp_mst;
+ 	install_info.cbs = &dp_mst_display_cbs;
+diff --git a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_drm.c b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_drm.c
+index 574233e..0c440d9 100755
+--- a/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_drm.c
++++ b/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_drm.c
+@@ -1509,34 +1509,33 @@ struct dsi_bridge *dsi_drm_bridge_init(struct dsi_display *display,
+ 	int rc = 0;
+ 	struct dsi_bridge *bridge;
+ 
+-	bridge = kzalloc(sizeof(*bridge), GFP_KERNEL);
+-	if (!bridge) {
+-		rc = -ENOMEM;
+-		goto error;
+-	}
++	bridge = devm_drm_bridge_alloc(dev->dev, struct dsi_bridge, base,
++				       &dsi_bridge_ops);
++	if (IS_ERR(bridge))
++		return bridge;
+ 
+ 	bridge->display = display;
+-	bridge->base.funcs = &dsi_bridge_ops;
+ 	bridge->base.encoder = encoder;
+-	kref_init(&bridge->base.refcount);	/* k618: display 2, the driver's own reference */
++
++	rc = devm_drm_bridge_add(dev->dev, &bridge->base);
++	if (rc) {
++		DSI_ERR("failed to add bridge, rc=%d\n", rc);
++		return ERR_PTR(rc);
++	}
+ 
+ 	rc = drm_bridge_attach(encoder, &bridge->base, NULL,
+ 				DRM_BRIDGE_ATTACH_NO_CONNECTOR);
+ 	if (rc) {
+ 		DSI_ERR("failed to attach bridge, rc=%d\n", rc);
+-		goto error_free_bridge;
++		return ERR_PTR(rc);
+ 	}
+ 
+ 	return bridge;
+-error_free_bridge:
+-	kfree(bridge);
+-error:
+-	return ERR_PTR(rc);
+ }
+ 
+ void dsi_drm_bridge_cleanup(struct dsi_bridge *bridge)
+ {
+-	kfree(bridge);
++	/* Lifetime is managed by devm_drm_bridge_alloc(). */
+ }
+ 
+ static bool is_valid_poms_switch(struct dsi_display_mode *mode_a,
+diff --git a/vendor/qcom/opensource/graphics-kernel/adreno_gen8_hwsched.c b/vendor/qcom/opensource/graphics-kernel/adreno_gen8_hwsched.c
+index 4365a95..420dd94 100644
+--- a/vendor/qcom/opensource/graphics-kernel/adreno_gen8_hwsched.c
++++ b/vendor/qcom/opensource/graphics-kernel/adreno_gen8_hwsched.c
+@@ -330,8 +330,9 @@ static int gen8_hwsched_gmu_first_boot(struct adreno_device *adreno_dev)
+ 	device->gmu_fault = false;
+ 
+ 	memset(hwsched->default_dcvs_tunables, 0xFF, sizeof(hwsched->default_dcvs_tunables));
+-	gen8_hwsched_hfi_get_dcvs_tuning_attrs(adreno_dev, HFI_DCVS_ATTRS_DEFAULT,
+-		hwsched->default_dcvs_tunables);
++	if (!device->host_based_dcvs)
++		gen8_hwsched_hfi_get_dcvs_tuning_attrs(adreno_dev, HFI_DCVS_ATTRS_DEFAULT,
++			hwsched->default_dcvs_tunables);
+ 
+ 	kgsl_pwrctrl_set_state(device, KGSL_STATE_AWARE);
+ 
+@@ -1782,6 +1783,9 @@ static ssize_t dcvs_tuning_store(struct kobject *kobj,
+ 	s64 val = 0;
+ 	int ret;
+ 
++	if (device->host_based_dcvs)
++		return -EOPNOTSUPP;
++
+ 	/* Since UINT_MAX and -1 can both be a valid input, parse in to s64 */
+ 	ret = kstrtos64(buf, 0, &val);
+ 	if (ret)
+diff --git a/vendor/qcom/opensource/graphics-kernel/adreno_gen8_hwsched_hfi.c b/vendor/qcom/opensource/graphics-kernel/adreno_gen8_hwsched_hfi.c
+index d722658..d9c9cf1 100644
+--- a/vendor/qcom/opensource/graphics-kernel/adreno_gen8_hwsched_hfi.c
++++ b/vendor/qcom/opensource/graphics-kernel/adreno_gen8_hwsched_hfi.c
+@@ -2128,6 +2128,9 @@ void gen8_hwsched_hfi_get_dcvs_tuning_attrs(struct adreno_device *adreno_dev,
+ 	u32 hdr_size_in_dwords = 2;
+ 	int ret;
+ 
++	if (KGSL_DEVICE(adreno_dev)->host_based_dcvs)
++		return;
++
+ 	ret = CMD_MSG_HDR(cmd, H2F_MSG_GET_VALUE);
+ 	if (ret)
+ 		return;
+diff --git a/vendor/qcom/opensource/mm-drivers/hw_fence/Kbuild b/vendor/qcom/opensource/mm-drivers/hw_fence/Kbuild
+index 84ab0f4..1bc98dc 100644
+--- a/vendor/qcom/opensource/mm-drivers/hw_fence/Kbuild
++++ b/vendor/qcom/opensource/mm-drivers/hw_fence/Kbuild
+@@ -15,6 +15,14 @@ msm_hw_fence-y := src/msm_hw_fence.o \
+ 		src/hw_fence_drv_ipc.o
+ 
+ msm_hw_fence-$(CONFIG_DEBUG_FS) += src/hw_fence_ioctl.o
++ifeq ($(CONFIG_QTI_HW_FENCE_USE_SYNX), y)
++msm_hw_fence-y += src/msm_hw_fence_synx_translation.o \
++		src/hw_fence_drv_interop.o
++ccflags-y += -DCONFIG_QTI_HW_FENCE_USE_SYNX=1
++endif
++ifeq ($(CONFIG_QTI_ENABLE_HW_FENCE_DEFAULT), y)
++ccflags-y += -DCONFIG_QTI_ENABLE_HW_FENCE_DEFAULT=1
++endif
+ 
+ CDEFINES += -DBUILD_TIMESTAMP=\"$(shell date -u +'%Y-%m-%dT%H:%M:%SZ')\"
+ endif
+diff --git a/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_interop.c b/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_interop.c
+index 364dbd2..2f8f1b3 100644
+--- a/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_interop.c
++++ b/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_interop.c
+@@ -186,11 +186,11 @@ int hw_fence_interop_create_fence_from_import(struct synx_import_indv_params *pa
+ 		return SYNX_SUCCESS;
+ 	}
+ 
+-	spin_lock_irqsave(fence->lock, flags);
++	dma_fence_lock_irqsave(fence, flags);
+ 
+ 	/* hw-fence already present, so no need to create new hw-fence */
+ 	if (test_bit(MSM_HW_FENCE_FLAG_ENABLED_BIT, &fence->flags)) {
+-		spin_unlock_irqrestore(fence->lock, flags);
++		dma_fence_unlock_irqrestore(fence, flags);
+ 		return SYNX_SUCCESS;
+ 	}
+ 	is_synx = test_bit(SYNX_NATIVE_FENCE_FLAG_ENABLED_BIT, &fence->flags);
+@@ -204,11 +204,11 @@ int hw_fence_interop_create_fence_from_import(struct synx_import_indv_params *pa
+ 		HWFNC_ERR("failed create fence client:%d ctx:%llu seq:%llu is_synx:%s ret:%d\n",
+ 			dummy_client.client_id, fence->context, fence->seqno,
+ 			is_synx ? "true" : "false", ret);
+-		spin_unlock_irqrestore(fence->lock, flags);
++		dma_fence_unlock_irqrestore(fence, flags);
+ 		return hw_fence_interop_to_synx_status(ret);
+ 	}
+ 	set_bit(MSM_HW_FENCE_FLAG_ENABLED_BIT, &fence->flags);
+-	spin_unlock_irqrestore(fence->lock, flags);
++	dma_fence_unlock_irqrestore(fence, flags);
+ 
+ 	if (is_synx)
+ 		/* exchange handles and register fence controller for wait on synx fence */

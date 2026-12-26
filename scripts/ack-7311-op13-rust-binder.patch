@@ -1,0 +1,625 @@
+From: whats_up <123578293+walunt236@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 18:25:00 +0800
+Subject: [PATCH] rust_binder: port OnePlus 13 performance optimizations to Linux 7.3.11
+
+Port the Rust Binder performance patch series from op13_kernel_6.18
+(walunt236 / JlANBA) to Linux 7.3.11 ACK:
+
+1. Anti-starvation synchronous VIP queue (0002):
+   Route synchronous non-background transactions (RT or nice <= 0) into a
+   dedicated vip_work queue on ProcessInner with a 4:1 burst cap against
+   normal work so foreground IPC avoids head-of-line blocking behind
+   oneway storms. Adapted to 7.3.11 TransactionFlags::is_oneway() and the
+   removed thread_has_deferred_work parameter in get_work_or_register().
+2. Split Process::threads lock and silence benign EAGAIN logs (0004):
+   Move threads: RBTree<i32, Arc<Thread>> out of ProcessInner into a
+   dedicated Process::threads SpinLock (lock order: inner -> threads) so
+   get_current_thread() never contends with transaction dispatch, and
+   exclude benign non-blocking Err(EAGAIN) from Thread::write_read()
+   Read failure warnings.
+3. Range allocator node cache, 32-entry binary-search array, and Oryon
+   Rust codegen flags (0008):
+   Raise TREE_THRESHOLD to 32 with binary search in ArrayRangeAllocator,
+   add a 32-slot recyclable RBTreeNodeReservation cache on
+   TreeRangeAllocator, and scope -Ctarget-cpu=oryon-1 -Copt-level=3 to
+   rust_binder_main.o, kernel.o, and pin_init.o (compatible with Rust
+   1.98.1 + LLVM 22 on aarch64-unknown-none-softfloat).
+
+Note: 0001-rust-binder-hans.patch is intentionally deferred on 7.3.11
+because ACK 7.3.11 has no C Binder vendor hooks (include/trace/hooks/binder.h,
+android_vh_binder_preset/trans/reply) or rust_binder_hooks.{c,h}, and
+oplus_sys_hans.ko is not built/shipped in the 7.3.11 vendor module set.
+
+---
+ drivers/android/binder/Makefile             |   2 +
+ drivers/android/binder/process.rs           | 117 ++++++++++++++++++----------
+ drivers/android/binder/range_alloc/array.rs |  24 +++---
+ drivers/android/binder/range_alloc/mod.rs   |   4 +-
+ drivers/android/binder/range_alloc/tree.rs  |  77 +++++++++++++++++-
+ drivers/android/binder/rust_binder_main.rs  |   5 ++
+ drivers/android/binder/thread.rs            |   2 +-
+ drivers/android/binder/transaction.rs       |   8 ++
+ rust/Makefile                               |   3 +
+ 9 files changed, 179 insertions(+), 63 deletions(-)
+
+diff --git a/drivers/android/binder/Makefile b/drivers/android/binder/Makefile
+index 7e0cd9782..6a98853b3 100644
+--- a/drivers/android/binder/Makefile
++++ b/drivers/android/binder/Makefile
+@@ -6,3 +6,5 @@ rust_binder-y := \
+ 	rust_binder_main.o	\
+ 	rust_binderfs.o		\
+ 	rust_binder_events.o
++
++RUSTFLAGS_rust_binder_main.o += -Ctarget-cpu=oryon-1 -Copt-level=3
+diff --git a/drivers/android/binder/process.rs b/drivers/android/binder/process.rs
+index 535d3c479..63ba40f08 100644
+--- a/drivers/android/binder/process.rs
++++ b/drivers/android/binder/process.rs
+@@ -117,12 +117,13 @@ pub(crate) fn is_fully_frozen(self) -> bool {
+ pub(crate) struct ProcessInner {
+     is_manager: bool,
+     pub(crate) is_dead: bool,
+-    threads: RBTree<i32, Arc<Thread>>,
+     /// INVARIANT: Threads pushed to this list must be owned by this process.
+     ready_threads: List<Thread>,
+     nodes: RBTree<u64, DArc<Node>>,
+     mapping: Option<Mapping>,
+     work: List<DTRWrap<dyn DeliverToRead>>,
++    vip_work: List<DTRWrap<dyn DeliverToRead>>,
++    vip_burst: u8,
+     delivered_deaths: List<DTRWrap<NodeDeath>, 2>,
+ 
+     /// The number of requested threads that haven't registered yet.
+@@ -154,11 +155,12 @@ fn new() -> Self {
+         Self {
+             is_manager: false,
+             is_dead: false,
+-            threads: RBTree::new(),
+             ready_threads: List::new(),
+             mapping: None,
+             nodes: RBTree::new(),
+             work: List::new(),
++            vip_work: List::new(),
++            vip_burst: 0,
+             delivered_deaths: List::new(),
+             requested_thread_count: 0,
+             max_threads: 0,
+@@ -173,6 +175,19 @@ fn new() -> Self {
+         }
+     }
+ 
++    fn has_work(&self) -> bool {
++        !self.vip_work.is_empty() || !self.work.is_empty()
++    }
++
++    fn pop_work(&mut self) -> Option<DLArc<dyn DeliverToRead>> {
++        if !self.vip_work.is_empty() && (self.work.is_empty() || self.vip_burst < 4) {
++            self.vip_burst = self.vip_burst.saturating_add(1);
++            return self.vip_work.pop_front();
++        }
++        self.vip_burst = 0;
++        self.work.pop_front().or_else(|| self.vip_work.pop_front())
++    }
++
+     /// Schedule the work item for execution on this process.
+     ///
+     /// If any threads are ready for work, then the work item is given directly to that thread and
+@@ -215,7 +230,11 @@ pub(crate) fn push_work(
+             //    they may be blocked on the waitqueue without having been
+             //    added to waiting_threads. For this case, we wake it up
+             //    directly.
+-            self.work.push_back(work);
++            if work.is_vip_work() {
++                self.vip_work.push_back(work);
++            } else {
++                self.work.push_back(work);
++            }
+ 
+             // Wake up polling threads, if any.
+             proc.notify_poll(sync);
+@@ -334,18 +353,6 @@ pub(crate) fn death_delivered(&mut self, death: DArc<NodeDeath>) {
+     pub(crate) fn add_outstanding_txn(&mut self) {
+         self.outstanding_txns += 1;
+     }
+-
+-    fn txns_pending_locked(&self) -> bool {
+-        if self.outstanding_txns > 0 {
+-            return true;
+-        }
+-        for thread in self.threads.values() {
+-            if thread.has_current_transaction() {
+-                return true;
+-            }
+-        }
+-        false
+-    }
+ }
+ 
+ /// Used to keep track of a node that this process has a handle to.
+@@ -458,6 +465,11 @@ pub(crate) struct Process {
+     #[pin]
+     pub(crate) inner: SpinLock<ProcessInner>,
+ 
++    // Thread table separated from `inner` so `get_current_thread()` never
++    // contends with transaction queueing/dispatch. Lock order: `inner` -> `threads`.
++    #[pin]
++    threads: SpinLock<RBTree<i32, Arc<Thread>>>,
++
+     #[pin]
+     pub(crate) pages: ShrinkablePageRange,
+ 
+@@ -531,6 +543,7 @@ fn new(ctx: Arc<Context>, cred: ARef<Credential>) -> Result<Arc<Self>> {
+                 ctx,
+                 cred,
+                 inner <- kernel::new_spinlock!(ProcessInner::new(), "Process::inner"),
++                threads <- kernel::new_spinlock!(RBTree::new(), "Process::threads"),
+                 pages <- ShrinkablePageRange::new(&super::BINDER_SHRINKER),
+                 node_refs <- kernel::new_spinlock!(ProcessNodeRefs::new(), "Process::node_refs"),
+                 freeze_wait <- kernel::new_condvar!("Process::freeze_wait"),
+@@ -558,8 +571,9 @@ pub(crate) fn debug_print_stats(&self, m: &SeqFile, ctx: &Context) -> Result<()>
+         seq_print!(m, "proc {}\n", self.pid_in_current_ns());
+         seq_print!(m, "context {}\n", &*ctx.name);
+ 
++        let thread_count = self.threads.lock().iter().count();
+         let inner = self.inner.lock();
+-        seq_print!(m, "  threads: {}\n", inner.threads.iter().count());
++        seq_print!(m, "  threads: {}\n", thread_count);
+         seq_print!(
+             m,
+             "  requested threads: {}+{}/{}\n",
+@@ -615,27 +629,32 @@ pub(crate) fn debug_print(
+         let mut all_threads = KVec::new();
+         let mut all_nodes = KVec::new();
+         loop {
+-            let inner = self.inner.lock();
+-            let num_threads = inner.threads.iter().count();
+-            let num_nodes = inner.nodes.iter().count();
+-
+-            if all_threads.capacity() < num_threads || all_nodes.capacity() < num_nodes {
+-                drop(inner);
++            let threads = self.threads.lock();
++            let num_threads = threads.iter().count();
++            if all_threads.capacity() < num_threads {
++                drop(threads);
+                 all_threads.reserve(num_threads, GFP_KERNEL)?;
+-                all_nodes.reserve(num_nodes, GFP_KERNEL)?;
+                 continue;
+             }
+-
+-            for thread in inner.threads.values() {
++            for thread in threads.values() {
+                 assert!(all_threads.len() < all_threads.capacity());
+                 let _ = all_threads.push(thread.clone(), GFP_ATOMIC);
+             }
++            break;
++        }
+ 
++        loop {
++            let inner = self.inner.lock();
++            let num_nodes = inner.nodes.iter().count();
++            if all_nodes.capacity() < num_nodes {
++                drop(inner);
++                all_nodes.reserve(num_nodes, GFP_KERNEL)?;
++                continue;
++            }
+             for node in inner.nodes.values() {
+                 assert!(all_nodes.len() < all_nodes.capacity());
+                 let _ = all_nodes.push(node.clone(), GFP_ATOMIC);
+             }
+-
+             break;
+         }
+ 
+@@ -670,6 +689,9 @@ pub(crate) fn debug_print(
+         }
+ 
+         let inner = self.inner.lock();
++        for work in &inner.vip_work {
++            work.debug_print(m, "  ", "  pending transaction ", hashed)?;
++        }
+         for work in &inner.work {
+             work.debug_print(m, "  ", "  pending transaction ", hashed)?;
+         }
+@@ -686,7 +708,7 @@ pub(crate) fn debug_print(
+ 
+     /// Attempts to fetch a work item from the process queue.
+     pub(crate) fn get_work(&self) -> Option<DLArc<dyn DeliverToRead>> {
+-        self.inner.lock().work.pop_front()
++        self.inner.lock().pop_work()
+     }
+ 
+     /// Attempts to fetch a work item from the process queue. If none is available, it registers the
+@@ -701,7 +723,7 @@ pub(crate) fn get_work_or_register<'a>(
+     ) -> GetWorkOrRegister<'a> {
+         let mut inner = self.inner.lock();
+         // Try to get work from the process queue.
+-        if let Some(work) = inner.work.pop_front() {
++        if let Some(work) = inner.pop_work() {
+             return GetWorkOrRegister::Work(work);
+         }
+ 
+@@ -720,8 +742,8 @@ fn get_current_thread(self: ArcBorrow<'_, Self>) -> Result<Arc<Thread>> {
+         };
+ 
+         {
+-            let inner = self.inner.lock();
+-            if let Some(thread) = inner.threads.get(&id) {
++            let threads = self.threads.lock();
++            if let Some(thread) = threads.get(&id) {
+                 return Ok(thread.clone());
+             }
+         }
+@@ -730,8 +752,8 @@ fn get_current_thread(self: ArcBorrow<'_, Self>) -> Result<Arc<Thread>> {
+         let reservation = RBTreeNodeReservation::new(GFP_KERNEL)?;
+         let ta: Arc<Thread> = Thread::new(id, self.into())?;
+ 
+-        let mut inner = self.inner.lock();
+-        match inner.threads.entry(id) {
++        let mut threads = self.threads.lock();
++        match threads.entry(id) {
+             rbtree::Entry::Vacant(entry) => {
+                 entry.insert(ta.clone(), reservation);
+                 Ok(ta)
+@@ -1196,7 +1218,7 @@ pub(crate) fn register_thread(&self) -> bool {
+     }
+ 
+     fn remove_thread(&self, thread: Arc<Thread>) {
+-        self.inner.lock().threads.remove(&thread.id);
++        self.threads.lock().remove(&thread.id);
+         thread.release();
+     }
+ 
+@@ -1411,8 +1433,8 @@ pub(crate) fn lock_with_nodes(&self) -> WithNodes<'_> {
+ 
+     fn deferred_flush(&self) {
+         binder_debug!(pid = self.task.pid(), OpenClose, "flushing process");
+-        let inner = self.inner.lock();
+-        for thread in inner.threads.values() {
++        let threads = self.threads.lock();
++        for thread in threads.values() {
+             thread.exit_looper();
+         }
+     }
+@@ -1440,10 +1462,8 @@ fn deferred_release(self: Arc<Self>) {
+ 
+         // Release threads.
+         let threads = {
+-            let mut inner = self.inner.lock();
+-            let threads = take(&mut inner.threads);
+-            let ready = take(&mut inner.ready_threads);
+-            drop(inner);
++            let threads = take(&mut *self.threads.lock());
++            let ready = take(&mut self.inner.lock().ready_threads);
+             drop(ready);
+ 
+             for thread in threads.values() {
+@@ -1544,6 +1564,19 @@ pub(crate) fn drop_outstanding_txn(&self) {
+         }
+     }
+ 
++    fn txns_pending_locked(&self, inner: &ProcessInner) -> bool {
++        if inner.outstanding_txns > 0 {
++            return true;
++        }
++        let threads = self.threads.lock();
++        for thread in threads.values() {
++            if thread.has_current_transaction() {
++                return true;
++            }
++        }
++        false
++    }
++
+     // #[export_name] is a temporary workaround so that ps output does not become unreadable from
+     // mangled symbol names.
+     #[export_name = "rust_binder_freeze"]
+@@ -1589,7 +1622,7 @@ pub(crate) fn ioctl_freeze(&self, info: &BinderFreezeInfo) -> Result {
+             }
+         }
+ 
+-        if inner.txns_pending_locked() {
++        if self.txns_pending_locked(&inner) {
+             inner.is_frozen = IsFrozen::No;
+             Err(EAGAIN)
+         } else {
+@@ -1631,7 +1664,7 @@ fn get_frozen_status(data: UserSlice) -> Result {
+             if proc.task.pid() == info.pid as Pid {
+                 found = true;
+                 let inner = proc.inner.lock();
+-                let txns_pending = inner.txns_pending_locked();
++                let txns_pending = proc.txns_pending_locked(&inner);
+                 info.async_recv |= u32::from(inner.async_recv);
+                 info.sync_recv |= u32::from(inner.sync_recv);
+                 info.sync_recv |= u32::from(txns_pending) << 1;
+@@ -1832,7 +1865,7 @@ pub(crate) fn poll(
+             table.register_wait(file, poll);
+         }
+         let (from_proc, mut mask) = thread.poll()?;
+-        if mask == 0 && from_proc && !this.inner.lock().work.is_empty() {
++        if mask == 0 && from_proc && this.inner.lock().has_work() {
+             mask |= bindings::POLLIN;
+         }
+         Ok(mask)
+diff --git a/drivers/android/binder/range_alloc/array.rs b/drivers/android/binder/range_alloc/array.rs
+index 081d19b09..2b9e9b4cc 100644
+--- a/drivers/android/binder/range_alloc/array.rs
++++ b/drivers/android/binder/range_alloc/array.rs
+@@ -181,12 +181,10 @@ fn low_oneway_space(&self, calling_pid: Pid) -> bool {
+     }
+ 
+     pub(crate) fn reservation_abort(&mut self, offset: usize) -> Result<FreedRange> {
+-        // This could use a binary search, but linear scans are usually faster for small arrays.
+         let i = self
+             .ranges
+-            .iter()
+-            .position(|range| range.offset == offset)
+-            .ok_or(EINVAL)?;
++            .binary_search_by_key(&offset, |range| range.offset)
++            .map_err(|_| EINVAL)?;
+         let range = &self.ranges[i];
+ 
+         if let DescriptorState::Allocated(_) = range.state {
+@@ -221,12 +219,11 @@ pub(crate) fn reservation_abort(&mut self, offset: usize) -> Result<FreedRange>
+     }
+ 
+     pub(crate) fn reservation_commit(&mut self, offset: usize, data: &mut Option<T>) -> Result {
+-        // This could use a binary search, but linear scans are usually faster for small arrays.
+-        let range = self
++        let i = self
+             .ranges
+-            .iter_mut()
+-            .find(|range| range.offset == offset)
+-            .ok_or(ENOENT)?;
++            .binary_search_by_key(&offset, |range| range.offset)
++            .map_err(|_| ENOENT)?;
++        let range = &mut self.ranges[i];
+ 
+         let DescriptorState::Reserved(reservation) = &range.state else {
+             return Err(ENOENT);
+@@ -237,12 +234,11 @@ pub(crate) fn reservation_commit(&mut self, offset: usize, data: &mut Option<T>)
+     }
+ 
+     pub(crate) fn reserve_existing(&mut self, offset: usize) -> Result<(usize, usize, Option<T>)> {
+-        // This could use a binary search, but linear scans are usually faster for small arrays.
+-        let range = self
++        let i = self
+             .ranges
+-            .iter_mut()
+-            .find(|range| range.offset == offset)
+-            .ok_or(ENOENT)?;
++            .binary_search_by_key(&offset, |range| range.offset)
++            .map_err(|_| ENOENT)?;
++        let range = &mut self.ranges[i];
+ 
+         let DescriptorState::Allocated(allocation) = &mut range.state else {
+             return Err(ENOENT);
+diff --git a/drivers/android/binder/range_alloc/mod.rs b/drivers/android/binder/range_alloc/mod.rs
+index 1f4734468..daae371d5 100644
+--- a/drivers/android/binder/range_alloc/mod.rs
++++ b/drivers/android/binder/range_alloc/mod.rs
+@@ -76,7 +76,7 @@ fn take(&mut self) -> Option<T> {
+ 
+ /// The array implementation must switch to the tree if it wants to go beyond this number of
+ /// ranges.
+-const TREE_THRESHOLD: usize = 8;
++const TREE_THRESHOLD: usize = 32;
+ 
+ /// Represents a range of pages that have just become completely free.
+ #[derive(Copy, Clone)]
+@@ -199,7 +199,7 @@ pub(crate) fn reserve_new(&mut self, mut args: ReserveNewArgs<T>) -> Result<Rese
+                 }))
+             }
+             Impl::Tree(tree) => {
+-                let alloc = match args.tree_alloc {
++                let alloc = match args.tree_alloc.take().or_else(|| tree.pop_cached_alloc()) {
+                     Some(alloc) => alloc,
+                     None => {
+                         return Ok(ReserveNew::NeedAlloc(ReserveNewNeedAlloc {
+diff --git a/drivers/android/binder/range_alloc/tree.rs b/drivers/android/binder/range_alloc/tree.rs
+index 855235e4e..3b0de2b1d 100644
+--- a/drivers/android/binder/range_alloc/tree.rs
++++ b/drivers/android/binder/range_alloc/tree.rs
+@@ -18,6 +18,52 @@
+ /// Each process has an mmap where the data for incoming transactions will be placed. This struct
+ /// keeps track of allocations made in the mmap. For each allocation, we store a descriptor that
+ /// has metadata related to the allocation. We also keep track of available free space.
++const NODE_CACHE_CAP: usize = 32;
++
++struct NodeCache<T> {
++    tree: [Option<RBTreeNodeReservation<usize, Descriptor<T>>>; NODE_CACHE_CAP],
++    tree_len: usize,
++    free: [Option<FreeNodeRes>; NODE_CACHE_CAP],
++    free_len: usize,
++}
++
++impl<T> NodeCache<T> {
++    fn new() -> Self {
++        Self {
++            tree: [const { None }; NODE_CACHE_CAP],
++            tree_len: 0,
++            free: [const { None }; NODE_CACHE_CAP],
++            free_len: 0,
++        }
++    }
++
++    fn push_tree(&mut self, res: RBTreeNodeReservation<usize, Descriptor<T>>) {
++        if self.tree_len < NODE_CACHE_CAP {
++            self.tree[self.tree_len] = Some(res);
++            self.tree_len += 1;
++        }
++    }
++
++    fn push_free(&mut self, res: FreeNodeRes) {
++        if self.free_len < NODE_CACHE_CAP {
++            self.free[self.free_len] = Some(res);
++            self.free_len += 1;
++        }
++    }
++
++    fn pop_alloc(&mut self) -> Option<ReserveNewTreeAlloc<T>> {
++        if self.tree_len == 0 || self.free_len == 0 {
++            return None;
++        }
++        self.tree_len -= 1;
++        self.free_len -= 1;
++        Some(ReserveNewTreeAlloc {
++            tree_node_res: self.tree[self.tree_len].take()?,
++            free_tree_node_res: self.free[self.free_len].take()?,
++        })
++    }
++}
++
+ pub(super) struct TreeRangeAllocator<T> {
+     /// This collection contains descriptors for *both* ranges containing an allocation, *and* free
+     /// ranges between allocations. The free ranges get merged, so there are never two free ranges
+@@ -26,6 +72,7 @@ pub(super) struct TreeRangeAllocator<T> {
+     /// Contains an entry for every free range in `self.tree`. This tree sorts the ranges by size,
+     /// letting us look up the smallest range whose size is at least some lower bound.
+     free_tree: RBTree<FreeKey, ()>,
++    cache: NodeCache<T>,
+     size: usize,
+     free_oneway_space: usize,
+ }
+@@ -39,6 +86,7 @@ pub(crate) fn from_array(
+         let mut tree = TreeRangeAllocator {
+             tree: RBTree::new(),
+             free_tree: RBTree::new(),
++            cache: NodeCache::new(),
+             size,
+             free_oneway_space: size / 2,
+         };
+@@ -79,6 +127,13 @@ pub(crate) fn from_array(
+                 .insert(tree_node.into_node(free_offset, Descriptor::new(free_offset, free_size)));
+         }
+ 
++        while let Some(res) = alloc.tree.pop() {
++            tree.cache.push_tree(res);
++        }
++        while let Some(res) = alloc.free_tree.pop() {
++            tree.cache.push_free(res);
++        }
++
+         tree
+     }
+ 
+@@ -96,6 +151,10 @@ pub(crate) fn is_empty(&self) -> bool {
+         first_value.state.is_none()
+     }
+ 
++    pub(crate) fn pop_cached_alloc(&mut self) -> Option<ReserveNewTreeAlloc<T>> {
++        self.cache.pop_alloc()
++    }
++
+     pub(crate) fn total_size(&self) -> usize {
+         self.size
+     }
+@@ -188,6 +247,9 @@ pub(crate) fn reserve_new(
+             let (tree_node, free_tree_node) = alloc.initialize(remainder);
+             self.tree.insert(tree_node);
+             self.free_tree.insert(free_tree_node);
++        } else {
++            self.cache.push_tree(alloc.tree_node_res);
++            self.cache.push_free(alloc.free_tree_node_res);
+         }
+ 
+         // Start detecting spammers once we have less than 20%
+@@ -267,7 +329,9 @@ pub(crate) fn reservation_abort(&mut self, offset: usize) -> Result<FreedRange>
+                 if next.size >= add_next_page_needed {
+                     freed_range.end_page_idx += 1;
+                 }
+-                self.free_tree.remove(&(next.size, next.offset));
++                if let Some(node) = self.free_tree.remove_node(&(next.size, next.offset)) {
++                    self.cache.push_free(node.into_reservation());
++                }
+                 size += next.size;
+                 true
+             }
+@@ -277,7 +341,9 @@ pub(crate) fn reservation_abort(&mut self, offset: usize) -> Result<FreedRange>
+         if remove_next {
+             let (_, desc) = cursor.current_mut();
+             desc.size = size;
+-            cursor.remove_next();
++            if let Some(node) = cursor.remove_next() {
++                self.cache.push_tree(node.into_reservation());
++            }
+         }
+ 
+         // Merge current into prev if prev is free
+@@ -287,11 +353,14 @@ pub(crate) fn reservation_abort(&mut self, offset: usize) -> Result<FreedRange>
+                     freed_range.start_page_idx -= 1;
+                 }
+                 // merge previous with current, remove current
+-                self.free_tree.remove(&(prev.size, prev.offset));
++                if let Some(node) = self.free_tree.remove_node(&(prev.size, prev.offset)) {
++                    self.cache.push_free(node.into_reservation());
++                }
+                 offset = prev.offset;
+                 size += prev.size;
+                 prev.size = size;
+-                cursor.remove_current();
++                let (_, node) = cursor.remove_current();
++                self.cache.push_tree(node.into_reservation());
+             }
+             _ => {}
+         };
+diff --git a/drivers/android/binder/rust_binder_main.rs b/drivers/android/binder/rust_binder_main.rs
+index e1f0ec6f4..141a79a6b 100644
+--- a/drivers/android/binder/rust_binder_main.rs
++++ b/drivers/android/binder/rust_binder_main.rs
+@@ -163,6 +163,11 @@ fn do_work(
+     /// thread that is processing it.
+     fn on_thread_selected(&self, _thread: &Thread) {}
+ 
++    /// Returns whether this work item should be placed in the synchronous VIP queue.
++    fn is_vip_work(&self) -> bool {
++        false
++    }
++
+     /// Prints this work item for the binder_logs files, hashing userspace pointers like `%p` when
+     /// `hashed` is set.
+     fn debug_print(&self, m: &SeqFile, prefix: &str, tprefix: &str, hashed: bool) -> Result;
+diff --git a/drivers/android/binder/thread.rs b/drivers/android/binder/thread.rs
+index 655ac5560..1cffa1746 100644
+--- a/drivers/android/binder/thread.rs
++++ b/drivers/android/binder/thread.rs
+@@ -1767,7 +1767,7 @@ pub(crate) fn write_read(self: &Arc<Self>, data: UserSlice, wait: bool) -> Resul
+         if req.read_size > 0 {
+             ret = self.read(&mut req, wait);
+             crate::trace::trace_read_done(ret);
+-            if ret.is_err() && ret != Err(EINTR) {
++            if ret.is_err() && ret != Err(EINTR) && ret != Err(EAGAIN) {
+                 pr_warn!(
+                     "Read failure {:?} in pid:{}",
+                     ret,
+diff --git a/drivers/android/binder/transaction.rs b/drivers/android/binder/transaction.rs
+index a2c0d86e6..9690bff27 100644
+--- a/drivers/android/binder/transaction.rs
++++ b/drivers/android/binder/transaction.rs
+@@ -660,6 +660,14 @@ fn should_sync_wakeup(&self) -> bool {
+         !self.flags.is_oneway()
+     }
+ 
++    fn is_vip_work(&self) -> bool {
++        if self.flags.is_oneway() {
++            return false;
++        }
++        prio::is_rt_policy(self.priority.sched_policy)
++            || self.priority.prio <= prio::DEFAULT_PRIO
++    }
++
+     fn debug_print(&self, m: &SeqFile, _prefix: &str, tprefix: &str, _hashed: bool) -> Result {
+         self.debug_print_inner(m, tprefix);
+         Ok(())
+diff --git a/rust/Makefile b/rust/Makefile
+index 0d055a335..5af98b0df 100644
+--- a/rust/Makefile
++++ b/rust/Makefile
+@@ -819,4 +819,7 @@ $(obj)/kernel.o: private link_helper = 1
+ $(obj)/kernel.o: $(obj)/helpers/helpers.bc
+ endif
+ 
++RUSTFLAGS_kernel.o += -Ctarget-cpu=oryon-1 -Copt-level=3
++RUSTFLAGS_pin_init.o += -Ctarget-cpu=oryon-1 -Copt-level=3
++
+ endif # CONFIG_RUST

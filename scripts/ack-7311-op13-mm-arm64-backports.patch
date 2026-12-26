@@ -1,0 +1,851 @@
+diff --git a/arch/arm64/include/asm/page.h b/arch/arm64/include/asm/page.h
+index 58200de8a..786709d13 100644
+--- a/arch/arm64/include/asm/page.h
++++ b/arch/arm64/include/asm/page.h
+@@ -36,6 +36,9 @@ struct folio *vma_alloc_zeroed_movable_folio(struct vm_area_struct *vma,
+ bool tag_clear_highpages(struct page *to, int numpages, bool clear_pages);
+ #define __HAVE_ARCH_TAG_CLEAR_HIGHPAGES
+ 
++extern void clear_pages(void *addr, unsigned int npages);
++#define clear_pages clear_pages
++
+ #define copy_user_page(to, from, vaddr, pg)	copy_page(to, from)
+ 
+ typedef struct page *pgtable_t;
+diff --git a/arch/arm64/include/asm/pgtable.h b/arch/arm64/include/asm/pgtable.h
+index 6c81a3d22..bbb89ae3e 100644
+--- a/arch/arm64/include/asm/pgtable.h
++++ b/arch/arm64/include/asm/pgtable.h
+@@ -1981,6 +1981,12 @@ static inline void clear_young_dirty_ptes(struct vm_area_struct *vma,
+ 
+ #endif /* CONFIG_ARM64_CONTPTE */
+ 
++#define __HAVE_ARCH_VMAP_PTE_SET_HUGE
++void vmap_pte_set_huge(pte_t *ptep, unsigned long addr, phys_addr_t phys,
++		       pgprot_t prot, unsigned long size);
++#define __HAVE_ARCH_VMAP_PTE_CLEAR_HUGE
++pte_t vmap_pte_clear_huge(pte_t *ptep, unsigned long addr, unsigned long size);
++
+ #endif /* !__ASSEMBLER__ */
+ 
+ #endif /* __ASM_PGTABLE_H */
+diff --git a/arch/arm64/include/asm/vmalloc.h b/arch/arm64/include/asm/vmalloc.h
+index 4ec1acd3c..c29704a19 100644
+--- a/arch/arm64/include/asm/vmalloc.h
++++ b/arch/arm64/include/asm/vmalloc.h
+@@ -23,10 +23,12 @@ static inline unsigned long arch_vmap_pte_range_map_size(unsigned long addr,
+ 						unsigned long end, u64 pfn,
+ 						unsigned int max_page_shift)
+ {
++	unsigned long size;
++
+ 	/*
+-	 * If the block is at least CONT_PTE_SIZE in size, and is naturally
+-	 * aligned in both virtual and physical space, then we can pte-map the
+-	 * block using the PTE_CONT bit for more efficient use of the TLB.
++	 * If the range is at least CONT_PTE_SIZE and naturally aligned in both
++	 * virtual and physical space, return the largest CONT_PTE-aligned size
++	 * that fits, for more efficient use of the TLB.
+ 	 */
+ 	if (max_page_shift < CONT_PTE_SHIFT)
+ 		return PAGE_SIZE;
+@@ -40,7 +42,9 @@ static inline unsigned long arch_vmap_pte_range_map_size(unsigned long addr,
+ 	if (!IS_ALIGNED(PFN_PHYS(pfn), CONT_PTE_SIZE))
+ 		return PAGE_SIZE;
+ 
+-	return CONT_PTE_SIZE;
++	size = min(end - addr, 1UL << max_page_shift);
++	size = round_down(size, CONT_PTE_SIZE);
++	return size;
+ }
+ 
+ #define arch_vmap_pte_range_unmap_size arch_vmap_pte_range_unmap_size
+diff --git a/arch/arm64/lib/clear_page.S b/arch/arm64/lib/clear_page.S
+index bd6f7d5eb..8235e60d9 100644
+--- a/arch/arm64/lib/clear_page.S
++++ b/arch/arm64/lib/clear_page.S
+@@ -51,3 +51,52 @@ alternative_else_nop_endif
+ SYM_FUNC_END(__pi_clear_page)
+ SYM_FUNC_ALIAS(clear_page, __pi_clear_page)
+ EXPORT_SYMBOL(clear_page)
++
++/*
++ * Clear @npages contiguous pages starting at @addr
++ *
++ * Parameters:
++ *	x0 - addr
++ *	w1 - npages
++ */
++SYM_FUNC_START(clear_pages)
++	uxtw	x1, w1
++	cbz	x1, .Lclear_pages_done
++#ifdef CONFIG_AS_HAS_MOPS
++	.arch_extension mops
++alternative_if_not ARM64_HAS_MOPS
++	b	.Lclear_pages_no_mops
++alternative_else_nop_endif
++
++	lsl	x1, x1, #PAGE_SHIFT
++	setpn	[x0]!, x1!, xzr
++	setmn	[x0]!, x1!, xzr
++	seten	[x0]!, x1!, xzr
++	ret
++.Lclear_pages_no_mops:
++#endif
++	lsl	x2, x1, #PAGE_SHIFT
++	add	x2, x0, x2		/* x2 = end address */
++
++	mrs	x1, dczid_el0
++	tbnz	x1, #4, 2f	/* Branch if DC ZVA is prohibited */
++	and	w1, w1, #0xf
++	mov	x3, #4
++	lsl	x1, x3, x1
++
++1:	dc	zva, x0
++	add	x0, x0, x1
++	cmp	x0, x2
++	b.lo	1b
++	ret
++
++2:	stnp	xzr, xzr, [x0]
++	stnp	xzr, xzr, [x0, #16]
++	stnp	xzr, xzr, [x0, #32]
++	stnp	xzr, xzr, [x0, #48]
++	add	x0, x0, #64
++	cmp	x0, x2
++	b.lo	2b
++.Lclear_pages_done:
++	ret
++SYM_FUNC_END(clear_pages)
+diff --git a/arch/arm64/mm/mmu.c b/arch/arm64/mm/mmu.c
+index 7c876a627..050ec1b53 100644
+--- a/arch/arm64/mm/mmu.c
++++ b/arch/arm64/mm/mmu.c
+@@ -1911,6 +1911,33 @@ int pmd_clear_huge(pmd_t *pmdp)
+ 	return 1;
+ }
+ 
++void vmap_pte_set_huge(pte_t *ptep, unsigned long addr, phys_addr_t phys,
++		       pgprot_t prot, unsigned long size)
++{
++	unsigned long pfn = __phys_to_pfn(phys);
++	pte_t pte = pte_mkcont(pfn_pte(pfn, prot));
++	unsigned int nr = size >> PAGE_SHIFT;
++
++	VM_WARN_ON(!IS_ALIGNED(size, CONT_PTE_SIZE));
++	VM_WARN_ON(!IS_ALIGNED(addr, CONT_PTE_SIZE));
++	VM_WARN_ON(!IS_ALIGNED(pfn, CONT_PTES));
++
++	/* For vmap, there is no valid -> valid transition */
++	VM_WARN_ON(pte_valid(__ptep_get(ptep)));
++
++	__set_ptes(&init_mm, addr, ptep, pte, nr);
++}
++
++pte_t vmap_pte_clear_huge(pte_t *ptep, unsigned long addr, unsigned long size)
++{
++	/* Kernel mappings only */
++	VM_WARN_ON(!IS_ALIGNED(size, CONT_PTE_SIZE));
++	VM_WARN_ON(!IS_ALIGNED(addr, CONT_PTE_SIZE));
++
++	return __get_and_clear_full_ptes(&init_mm, addr, ptep,
++					 size >> PAGE_SHIFT, 0);
++}
++
+ int pmd_free_pte_page(pmd_t *pmdp, unsigned long addr)
+ {
+ 	pte_t *table;
+diff --git a/include/linux/pgtable.h b/include/linux/pgtable.h
+index 8c988f5f9..4fd161a56 100644
+--- a/include/linux/pgtable.h
++++ b/include/linux/pgtable.h
+@@ -2228,6 +2228,35 @@ static inline int pmd_free_pte_page(pmd_t *pmd, unsigned long addr)
+ }
+ #endif	/* CONFIG_HAVE_ARCH_HUGE_VMAP */
+ 
++/*
++ * PTE-level block mappings for vmap.
++ *
++ * vmap_pte_set_huge() only has to be implemented by architectures whose
++ * arch_vmap_pte_range_map_size() can return a size other than PAGE_SIZE.
++ */
++#ifndef __HAVE_ARCH_VMAP_PTE_SET_HUGE
++static inline void vmap_pte_set_huge(pte_t *ptep, unsigned long addr,
++				     phys_addr_t phys, pgprot_t prot,
++				     unsigned long size)
++{
++	BUILD_BUG();
++}
++#endif
++
++/*
++ * Likewise, vmap_pte_clear_huge() only has to be implemented by architectures
++ * whose arch_vmap_pte_range_unmap_size() can return a size other than
++ * PAGE_SIZE.
++ */
++#ifndef __HAVE_ARCH_VMAP_PTE_CLEAR_HUGE
++static inline pte_t vmap_pte_clear_huge(pte_t *ptep, unsigned long addr,
++					unsigned long size)
++{
++	BUILD_BUG();
++	return __pte(0);
++}
++#endif
++
+ #ifndef __HAVE_ARCH_FLUSH_PMD_TLB_RANGE
+ #ifdef CONFIG_TRANSPARENT_HUGEPAGE
+ /*
+diff --git a/mm/madvise.c b/mm/madvise.c
+index 738957d8e..0e801707e 100644
+--- a/mm/madvise.c
++++ b/mm/madvise.c
+@@ -85,6 +85,20 @@ struct madvise_behavior {
+ 	bool lock_dropped;
+ };
+ 
++static inline enum page_walk_lock get_walk_lock(enum madvise_lock_mode mode)
++{
++	switch (mode) {
++	case MADVISE_VMA_READ_LOCK:
++		return PGWALK_VMA_RDLOCK_VERIFY;
++	case MADVISE_MMAP_READ_LOCK:
++		return PGWALK_RDLOCK;
++	default:
++		/* Other modes don't require fixing up the walk_lock */
++		WARN_ON_ONCE(1);
++		return PGWALK_RDLOCK;
++	}
++}
++
+ #ifdef CONFIG_ANON_VMA_NAME
+ static int madvise_walk_vmas(struct madvise_behavior *madv_behavior);
+ 
+@@ -240,11 +254,6 @@ static int swapin_walk_pmd_entry(pmd_t *pmd, unsigned long start,
+ 	return 0;
+ }
+ 
+-static const struct mm_walk_ops swapin_walk_ops = {
+-	.pmd_entry		= swapin_walk_pmd_entry,
+-	.walk_lock		= PGWALK_RDLOCK,
+-};
+-
+ static void shmem_swapin_range(struct vm_area_struct *vma,
+ 		unsigned long start, unsigned long end,
+ 		struct address_space *mapping)
+@@ -303,7 +312,12 @@ static long madvise_willneed(struct madvise_behavior *madv_behavior)
+ 
+ #ifdef CONFIG_SWAP
+ 	if (!file) {
+-		walk_page_range_vma(vma, start, end, &swapin_walk_ops, vma);
++		struct mm_walk_ops walk_ops = {
++			.pmd_entry = swapin_walk_pmd_entry,
++			.walk_lock = get_walk_lock(madv_behavior->lock_mode),
++		};
++
++		walk_page_range_vma(vma, start, end, &walk_ops, vma);
+ 		lru_add_drain(); /* Push any new pages onto the LRU now */
+ 		return 0;
+ 	}
+@@ -329,10 +343,17 @@ static long madvise_willneed(struct madvise_behavior *madv_behavior)
+ 	 * vma's reference to the file) can go away as soon as we drop
+ 	 * mmap_lock.
+ 	 */
+-	mark_mmap_lock_dropped(madv_behavior);
+ 	get_file(file);
+ 	offset = (loff_t)(start - vma->vm_start)
+ 			+ ((loff_t)vma_start_pgoff(vma) << PAGE_SHIFT);
++	if (madv_behavior->lock_mode == MADVISE_VMA_READ_LOCK) {
++		madv_behavior->lock_dropped = true;
++		vma_end_read(vma);
++		vfs_fadvise(file, offset, end - start, POSIX_FADV_WILLNEED);
++		fput(file);
++		return 0;
++	}
++	mark_mmap_lock_dropped(madv_behavior);
+ 	mmap_read_unlock(mm);
+ 	vfs_fadvise(file, offset, end - start, POSIX_FADV_WILLNEED);
+ 	fput(file);
+@@ -581,11 +602,6 @@ static int madvise_cold_or_pageout_pte_range(pmd_t *pmd,
+ 	return 0;
+ }
+ 
+-static const struct mm_walk_ops cold_walk_ops = {
+-	.pmd_entry = madvise_cold_or_pageout_pte_range,
+-	.walk_lock = PGWALK_RDLOCK,
+-};
+-
+ static void madvise_cold_page_range(struct mmu_gather *tlb,
+ 		struct madvise_behavior *madv_behavior)
+ 
+@@ -596,9 +612,13 @@ static void madvise_cold_page_range(struct mmu_gather *tlb,
+ 		.pageout = false,
+ 		.tlb = tlb,
+ 	};
++	struct mm_walk_ops walk_ops = {
++		.pmd_entry = madvise_cold_or_pageout_pte_range,
++		.walk_lock = get_walk_lock(madv_behavior->lock_mode),
++	};
+ 
+ 	tlb_start_vma(tlb, vma);
+-	walk_page_range_vma(vma, range->start, range->end, &cold_walk_ops,
++	walk_page_range_vma(vma, range->start, range->end, &walk_ops,
+ 			&walk_private);
+ 	tlb_end_vma(tlb, vma);
+ }
+@@ -625,16 +645,21 @@ static long madvise_cold(struct madvise_behavior *madv_behavior)
+ }
+ 
+ static void madvise_pageout_page_range(struct mmu_gather *tlb,
+-		struct vm_area_struct *vma,
+-		struct madvise_behavior_range *range)
++		struct madvise_behavior *madv_behavior)
+ {
++	struct vm_area_struct *vma = madv_behavior->vma;
++	struct madvise_behavior_range *range = &madv_behavior->range;
+ 	struct madvise_walk_private walk_private = {
+ 		.pageout = true,
+ 		.tlb = tlb,
+ 	};
++	struct mm_walk_ops walk_ops = {
++		.pmd_entry = madvise_cold_or_pageout_pte_range,
++		.walk_lock = get_walk_lock(madv_behavior->lock_mode),
++	};
+ 
+ 	tlb_start_vma(tlb, vma);
+-	walk_page_range_vma(vma, range->start, range->end, &cold_walk_ops,
++	walk_page_range_vma(vma, range->start, range->end, &walk_ops,
+ 			    &walk_private);
+ 	tlb_end_vma(tlb, vma);
+ }
+@@ -659,7 +684,7 @@ static long madvise_pageout(struct madvise_behavior *madv_behavior)
+ 
+ 	lru_add_drain();
+ 	tlb_gather_mmu(&tlb, madv_behavior->mm);
+-	madvise_pageout_page_range(&tlb, vma, &madv_behavior->range);
++	madvise_pageout_page_range(&tlb, madv_behavior);
+ 	tlb_finish_mmu(&tlb);
+ 
+ 	return 0;
+@@ -816,20 +841,6 @@ static int madvise_free_pte_range(pmd_t *pmd, unsigned long addr,
+ 	return 0;
+ }
+ 
+-static inline enum page_walk_lock get_walk_lock(enum madvise_lock_mode mode)
+-{
+-	switch (mode) {
+-	case MADVISE_VMA_READ_LOCK:
+-		return PGWALK_VMA_RDLOCK_VERIFY;
+-	case MADVISE_MMAP_READ_LOCK:
+-		return PGWALK_RDLOCK;
+-	default:
+-		/* Other modes don't require fixing up the walk_lock */
+-		WARN_ON_ONCE(1);
+-		return PGWALK_RDLOCK;
+-	}
+-}
+-
+ static int madvise_free_single_vma(struct madvise_behavior *madv_behavior)
+ {
+ 	struct mm_struct *mm = madv_behavior->mm;
+@@ -1627,8 +1638,8 @@ static bool is_vma_lock_sufficient(struct vm_area_struct *vma,
+ 	/* Must span only a single VMA.*/
+ 	if (madv_behavior->range.end > vma->vm_end)
+ 		return false;
+-	/* Remote processes unsupported. */
+-	if (current->mm != vma->vm_mm)
++	/* Remote processes require mm-independent address untagging (arm64 TBI). */
++	if (!IS_ENABLED(CONFIG_ARM64) && current->mm != vma->vm_mm)
+ 		return false;
+ 	/* Userfaultfd unsupported. */
+ 	if (userfaultfd_armed(vma))
+@@ -1710,7 +1721,10 @@ int madvise_walk_vmas(struct madvise_behavior *madv_behavior)
+ 	if (madv_behavior->lock_mode == MADVISE_VMA_READ_LOCK &&
+ 	    try_vma_read_lock(madv_behavior)) {
+ 		error = madvise_vma_behavior(madv_behavior);
+-		vma_end_read(madv_behavior->vma);
++		if (!madv_behavior->lock_dropped)
++			vma_end_read(madv_behavior->vma);
++		else
++			madv_behavior->lock_dropped = false;
+ 		return error;
+ 	}
+ 
+@@ -1780,13 +1794,13 @@ static enum madvise_lock_mode get_lock_mode(struct madvise_behavior *madv_behavi
+ 
+ 	switch (madv_behavior->behavior) {
+ 	case MADV_REMOVE:
+-	case MADV_WILLNEED:
+-	case MADV_COLD:
+-	case MADV_PAGEOUT:
+ 	case MADV_POPULATE_READ:
+ 	case MADV_POPULATE_WRITE:
+ 	case MADV_COLLAPSE:
+ 		return MADVISE_MMAP_READ_LOCK;
++	case MADV_WILLNEED:
++	case MADV_COLD:
++	case MADV_PAGEOUT:
+ 	case MADV_GUARD_INSTALL:
+ 	case MADV_GUARD_REMOVE:
+ 	case MADV_DONTNEED:
+@@ -1914,8 +1928,9 @@ static bool is_madvise_populate(struct madvise_behavior *madv_behavior)
+ static inline unsigned long get_untagged_addr(struct mm_struct *mm,
+ 		unsigned long start)
+ {
+-	return current->mm == mm ? untagged_addr(start) :
+-				   untagged_addr_remote(mm, start);
++	if (IS_ENABLED(CONFIG_ARM64) || current->mm == mm)
++		return untagged_addr(start);
++	return untagged_addr_remote(mm, start);
+ }
+ 
+ static int madvise_do_behavior(unsigned long start, size_t len_in,
+diff --git a/mm/vmalloc.c b/mm/vmalloc.c
+index 4dfdb9873..deec26776 100644
+--- a/mm/vmalloc.c
++++ b/mm/vmalloc.c
+@@ -38,7 +38,6 @@
+ #include <linux/rbtree_augmented.h>
+ #include <linux/overflow.h>
+ #include <linux/pgtable.h>
+-#include <linux/hugetlb.h>
+ #include <linux/sched/mm.h>
+ #include <asm/tlbflush.h>
+ #include <asm/shmparam.h>
+@@ -93,6 +92,29 @@ struct vfree_deferred {
+ static DEFINE_PER_CPU(struct vfree_deferred, vfree_deferred);
+ 
+ /*** Page table manipulation functions ***/
++
++/*
++ * Try contiguous mappings at the PTE level for arches which support them, and if
++ * requested by the caller. Fall back to PAGE_SIZE mappings otherwise.
++ *
++ * Return: mapping size.
++ */
++static __always_inline unsigned long vmap_set_ptes(pte_t *ptep,
++		unsigned long addr, unsigned long end, u64 pfn,
++		pgprot_t prot, unsigned int max_page_shift)
++{
++	unsigned long size;
++
++	size = arch_vmap_pte_range_map_size(addr, end, pfn, max_page_shift);
++	if (size != PAGE_SIZE) {
++		vmap_pte_set_huge(ptep, addr, PFN_PHYS(pfn), prot, size);
++		return size;
++	}
++
++	set_pte_at(&init_mm, addr, ptep, pfn_pte(pfn, prot));
++	return PAGE_SIZE;
++}
++
+ static int vmap_pte_range(pmd_t *pmd, unsigned long addr, unsigned long end,
+ 			phys_addr_t phys_addr, pgprot_t prot,
+ 			unsigned int max_page_shift, pgtbl_mod_mask *mask)
+@@ -100,7 +122,8 @@ static int vmap_pte_range(pmd_t *pmd, unsigned long addr, unsigned long end,
+ 	pte_t *pte;
+ 	u64 pfn;
+ 	struct page *page;
+-	unsigned long size = PAGE_SIZE;
++	unsigned long size;
++	unsigned int nr_pages;
+ 
+ 	if (WARN_ON_ONCE(!PAGE_ALIGNED(end - addr)))
+ 		return -EINVAL;
+@@ -121,20 +144,9 @@ static int vmap_pte_range(pmd_t *pmd, unsigned long addr, unsigned long end,
+ 			BUG();
+ 		}
+ 
+-#ifdef CONFIG_HUGETLB_PAGE
+-		size = arch_vmap_pte_range_map_size(addr, end, pfn, max_page_shift);
+-		if (size != PAGE_SIZE) {
+-			pte_t entry = pfn_pte(pfn, prot);
+-
+-			entry = arch_make_huge_pte(entry, ilog2(size), 0);
+-			set_huge_pte_at(&init_mm, addr, pte, entry, size);
+-			pfn += PFN_DOWN(size);
+-			continue;
+-		}
+-#endif
+-		set_pte_at(&init_mm, addr, pte, pfn_pte(pfn, prot));
+-		pfn++;
+-	} while (pte += PFN_DOWN(size), addr += size, addr != end);
++		size = vmap_set_ptes(pte, addr, end, pfn, prot, max_page_shift);
++		nr_pages = PFN_DOWN(size);
++	} while (pte += nr_pages, pfn += nr_pages, addr += size, addr != end);
+ 
+ 	lazy_mmu_mode_disable();
+ 	*mask |= PGTBL_PTE_MODIFIED;
+@@ -391,25 +403,24 @@ static void vunmap_pte_range(pmd_t *pmd, unsigned long addr, unsigned long end,
+ {
+ 	pte_t *pte;
+ 	pte_t ptent;
+-	unsigned long size = PAGE_SIZE;
++	unsigned long size;
+ 
+ 	pte = pte_offset_kernel(pmd, addr);
+ 	lazy_mmu_mode_enable();
+ 
+ 	do {
+-#ifdef CONFIG_HUGETLB_PAGE
+ 		size = arch_vmap_pte_range_unmap_size(addr, pte);
+ 		if (size != PAGE_SIZE) {
+ 			if (WARN_ON(!IS_ALIGNED(addr, size))) {
+ 				addr = ALIGN_DOWN(addr, size);
+ 				pte = PTR_ALIGN_DOWN(pte, sizeof(*pte) * (size >> PAGE_SHIFT));
+ 			}
+-			ptent = huge_ptep_get_and_clear(&init_mm, addr, pte, size);
++			ptent = vmap_pte_clear_huge(pte, addr, size);
+ 			if (WARN_ON(end - addr < size))
+ 				size = end - addr;
+-		} else
+-#endif
++		} else {
+ 			ptent = ptep_get_and_clear(&init_mm, addr, pte);
++		}
+ 		WARN_ON(!pte_none(ptent) && !pte_present(ptent));
+ 	} while (pte += (size >> PAGE_SHIFT), addr += size, addr != end);
+ 
+@@ -547,8 +558,11 @@ void vunmap_range(unsigned long addr, unsigned long end)
+ 
+ static int vmap_pages_pte_range(pmd_t *pmd, unsigned long addr,
+ 		unsigned long end, pgprot_t prot, struct page **pages, int *nr,
+-		pgtbl_mod_mask *mask)
++		pgtbl_mod_mask *mask, unsigned int shift)
+ {
++	const unsigned long chunk_pages = 1UL << (shift - PAGE_SHIFT);
++	unsigned long pfn, size, chunk_end;
++	unsigned int nr_pages;
+ 	int err = 0;
+ 	pte_t *pte;
+ 
+@@ -579,9 +593,13 @@ static int vmap_pages_pte_range(pmd_t *pmd, unsigned long addr,
+ 			break;
+ 		}
+ 
+-		set_pte_at(&init_mm, addr, pte, mk_pte(page, prot));
+-		(*nr)++;
+-	} while (pte++, addr += PAGE_SIZE, addr != end);
++		pfn = page_to_pfn(page);
++
++		/* A PMD boundary may split a chunk; never map past its end. */
++		chunk_end = addr + ((ALIGN(pfn + 1, chunk_pages) - pfn) << PAGE_SHIFT);
++		size = vmap_set_ptes(pte, addr, min(end, chunk_end), pfn, prot, shift);
++		nr_pages = PFN_DOWN(size);
++	} while (pte += nr_pages, *nr += nr_pages, addr += size, addr != end);
+ 
+ 	lazy_mmu_mode_disable();
+ 	*mask |= PGTBL_PTE_MODIFIED;
+@@ -591,60 +609,88 @@ static int vmap_pages_pte_range(pmd_t *pmd, unsigned long addr,
+ 
+ static int vmap_pages_pmd_range(pud_t *pud, unsigned long addr,
+ 		unsigned long end, pgprot_t prot, struct page **pages, int *nr,
+-		pgtbl_mod_mask *mask)
++		pgtbl_mod_mask *mask, unsigned int shift)
+ {
+ 	pmd_t *pmd;
+ 	unsigned long next;
++	int err;
+ 
+ 	pmd = pmd_alloc_track(&init_mm, pud, addr, mask);
+ 	if (!pmd)
+ 		return -ENOMEM;
+ 	do {
+ 		next = pmd_addr_end(addr, end);
+-		if (vmap_pages_pte_range(pmd, addr, next, prot, pages, nr, mask))
+-			return -ENOMEM;
++
++		if (shift >= PMD_SHIFT) {
++			struct page *page = pages[*nr];
++			phys_addr_t phys_addr;
++
++			if (WARN_ON(!page))
++				return -ENOMEM;
++			if (WARN_ON(!pfn_valid(page_to_pfn(page))))
++				return -EINVAL;
++
++			phys_addr = page_to_phys(page);
++
++			if (vmap_try_huge_pmd(pmd, addr, next, phys_addr, prot, shift)) {
++				*mask |= PGTBL_PMD_MODIFIED;
++				*nr += 1U << (PMD_SHIFT - PAGE_SHIFT);
++				continue;
++			}
++		}
++		err = vmap_pages_pte_range(pmd, addr, next, prot, pages, nr, mask, shift);
++		if (err)
++			return err;
+ 	} while (pmd++, addr = next, addr != end);
+ 	return 0;
+ }
+ 
+ static int vmap_pages_pud_range(p4d_t *p4d, unsigned long addr,
+ 		unsigned long end, pgprot_t prot, struct page **pages, int *nr,
+-		pgtbl_mod_mask *mask)
++		pgtbl_mod_mask *mask, unsigned int shift)
+ {
+ 	pud_t *pud;
+ 	unsigned long next;
++	int err;
+ 
+ 	pud = pud_alloc_track(&init_mm, p4d, addr, mask);
+ 	if (!pud)
+ 		return -ENOMEM;
+ 	do {
+ 		next = pud_addr_end(addr, end);
+-		if (vmap_pages_pmd_range(pud, addr, next, prot, pages, nr, mask))
+-			return -ENOMEM;
++		err = vmap_pages_pmd_range(pud, addr, next, prot, pages, nr, mask, shift);
++		if (err)
++			return err;
+ 	} while (pud++, addr = next, addr != end);
+ 	return 0;
+ }
+ 
+ static int vmap_pages_p4d_range(pgd_t *pgd, unsigned long addr,
+ 		unsigned long end, pgprot_t prot, struct page **pages, int *nr,
+-		pgtbl_mod_mask *mask)
++		pgtbl_mod_mask *mask, unsigned int shift)
+ {
+ 	p4d_t *p4d;
+ 	unsigned long next;
++	int err;
+ 
+ 	p4d = p4d_alloc_track(&init_mm, pgd, addr, mask);
+ 	if (!p4d)
+ 		return -ENOMEM;
+ 	do {
+ 		next = p4d_addr_end(addr, end);
+-		if (vmap_pages_pud_range(p4d, addr, next, prot, pages, nr, mask))
+-			return -ENOMEM;
++		err = vmap_pages_pud_range(p4d, addr, next, prot, pages, nr, mask, shift);
++		if (err)
++			return err;
+ 	} while (p4d++, addr = next, addr != end);
+ 	return 0;
+ }
+ 
+-static int vmap_small_pages_range_noflush(unsigned long addr, unsigned long end,
+-		pgprot_t prot, struct page **pages)
++/*
++ * It can take an array of pages which are not all contiguous, but it
++ * may have contiguous chunks, as hinted by @shift.
++ */
++static int vmap_pages_range_noflush_walk(unsigned long addr, unsigned long end,
++		pgprot_t prot, struct page **pages, unsigned int shift)
+ {
+ 	unsigned long start = addr;
+ 	pgd_t *pgd;
+@@ -659,7 +705,7 @@ static int vmap_small_pages_range_noflush(unsigned long addr, unsigned long end,
+ 		next = pgd_addr_end(addr, end);
+ 		if (pgd_bad(*pgd))
+ 			mask |= PGTBL_PGD_MODIFIED;
+-		err = vmap_pages_p4d_range(pgd, addr, next, prot, pages, &nr, &mask);
++		err = vmap_pages_p4d_range(pgd, addr, next, prot, pages, &nr, &mask, shift);
+ 		if (err)
+ 			break;
+ 	} while (pgd++, addr = next, addr != end);
+@@ -682,27 +728,13 @@ static int vmap_small_pages_range_noflush(unsigned long addr, unsigned long end,
+ int __vmap_pages_range_noflush(unsigned long addr, unsigned long end,
+ 		pgprot_t prot, struct page **pages, unsigned int page_shift)
+ {
+-	unsigned int i, nr = (end - addr) >> PAGE_SHIFT;
+-
+-	WARN_ON(page_shift < PAGE_SHIFT);
+-
+-	if (!IS_ENABLED(CONFIG_HAVE_ARCH_HUGE_VMALLOC) ||
+-			page_shift == PAGE_SHIFT)
+-		return vmap_small_pages_range_noflush(addr, end, prot, pages);
+-
+-	for (i = 0; i < nr; i += 1U << (page_shift - PAGE_SHIFT)) {
+-		int err;
+-
+-		err = vmap_range_noflush(addr, addr + (1UL << page_shift),
+-					page_to_phys(pages[i]), prot,
+-					page_shift);
+-		if (err)
+-			return err;
++	if (WARN_ON(page_shift < PAGE_SHIFT))
++		return -EINVAL;
+ 
+-		addr += 1UL << page_shift;
+-	}
++	if (!IS_ENABLED(CONFIG_HAVE_ARCH_HUGE_VMALLOC))
++		page_shift = PAGE_SHIFT;
+ 
+-	return 0;
++	return vmap_pages_range_noflush_walk(addr, end, prot, pages, page_shift);
+ }
+ 
+ int vmap_pages_range_noflush(unsigned long addr, unsigned long end,
+@@ -3309,6 +3341,14 @@ struct vm_struct *get_vm_area_caller(unsigned long size, unsigned long flags,
+ 				  NUMA_NO_NODE, GFP_KERNEL, caller);
+ }
+ 
++static struct vm_struct *__get_vm_area_node_aligned_caller(unsigned long size,
++		unsigned long align, unsigned long flags, const void *caller)
++{
++	return __get_vm_area_node(size, align, PAGE_SHIFT, flags,
++				  VMALLOC_START, VMALLOC_END,
++				  NUMA_NO_NODE, GFP_KERNEL, caller);
++}
++
+ /**
+  * find_vm_area - find a continuous kernel virtual area
+  * @addr:	  base address
+@@ -3549,6 +3589,116 @@ void vunmap(const void *addr)
+ }
+ EXPORT_SYMBOL(vunmap);
+ 
++static inline unsigned int vm_shift(pgprot_t prot, unsigned long size)
++{
++	if (arch_vmap_pmd_supported(prot) && size >= PMD_SIZE)
++		return PMD_SHIFT;
++
++	return arch_vmap_pte_supported_shift(size);
++}
++
++static inline int get_vmap_mapping_order(struct page **pages,
++		pgprot_t prot, unsigned int nr_pages)
++{
++	unsigned long pfn;
++	unsigned int nr_contig;
++	int order;
++
++	if (!IS_ENABLED(CONFIG_HAVE_ARCH_HUGE_VMAP))
++		return 0;
++
++	/* Limit nr_pages by pfn alignment */
++	pfn = page_to_pfn(*pages);
++	if (pfn > 0)
++		nr_pages = min_t(size_t, nr_pages, 1UL << __ffs(pfn));
++
++	nr_contig = num_pages_contiguous(pages, nr_pages);
++	if (nr_contig < 2)
++		return 0;
++
++	order = ilog2(nr_contig);
++
++	if (vm_shift(prot, PAGE_SIZE << order) == PAGE_SHIFT)
++		return 0;
++
++	return order;
++}
++
++static int vmap_pages_range_batched(unsigned long addr, unsigned long end,
++		pgprot_t prot, struct page **pages)
++{
++	const unsigned int nr_pages = (end - addr) >> PAGE_SHIFT;
++	unsigned int prev_shift = 0, batch_idx = 0;
++	unsigned long batch_start = addr, batch_end = addr;
++	int err;
++
++	err = kmsan_vmap_pages_range_noflush(addr, end, prot, pages,
++					     PAGE_SHIFT, GFP_KERNEL);
++	if (err)
++		goto out;
++
++	for (unsigned int i = 0; i < nr_pages; ) {
++		unsigned int shift = PAGE_SHIFT +
++			get_vmap_mapping_order(pages + i, prot, nr_pages - i);
++
++		if (!i)
++			prev_shift = shift;
++
++		if (shift != prev_shift) {
++			err = vmap_pages_range_noflush_walk(batch_start, batch_end,
++					prot, pages + batch_idx, prev_shift);
++			if (err)
++				goto out;
++			prev_shift = shift;
++			batch_start = batch_end;
++			batch_idx = i;
++		}
++
++		/*
++		 * Once we fail to batch pages, we expect to fail batching
++		 * for all remaining pages, so just give up.
++		 */
++		if (shift == PAGE_SHIFT)
++			break;
++
++		batch_end += 1UL << shift;
++		i += 1U << (shift - PAGE_SHIFT);
++	}
++
++	/* Remaining */
++	if (batch_start < end)
++		err = vmap_pages_range_noflush_walk(batch_start, end, prot,
++				pages + batch_idx, prev_shift);
++
++out:
++	flush_cache_vmap(addr, end);
++	return err;
++}
++
++static struct vm_struct *vmap_get_aligned_vm_area(unsigned long size,
++		unsigned long flags, pgprot_t prot, const void *caller)
++{
++	struct vm_struct *vm_area;
++	unsigned int shift;
++
++	if (arch_vmap_pmd_supported(prot) && size >= PMD_SIZE) {
++		vm_area = __get_vm_area_node_aligned_caller(size, PMD_SIZE,
++				flags, caller);
++		if (vm_area)
++			return vm_area;
++	}
++
++	shift = arch_vmap_pte_supported_shift(size);
++	if (shift > PAGE_SHIFT) {
++		vm_area = __get_vm_area_node_aligned_caller(size, 1UL << shift,
++				flags, caller);
++		if (vm_area)
++			return vm_area;
++	}
++
++	return __get_vm_area_node_aligned_caller(size, PAGE_SIZE, flags, caller);
++}
++
+ /**
+  * vmap - map an array of pages into virtually contiguous space
+  * @pages: array of page pointers
+@@ -3587,13 +3737,13 @@ void *vmap(struct page **pages, unsigned int count,
+ 		return NULL;
+ 
+ 	size = (unsigned long)count << PAGE_SHIFT;
+-	area = get_vm_area_caller(size, flags, __builtin_return_address(0));
++	area = vmap_get_aligned_vm_area(size, flags | VM_UNINITIALIZED, prot,
++					__builtin_return_address(0));
+ 	if (!area)
+ 		return NULL;
+ 
+ 	addr = (unsigned long)area->addr;
+-	if (vmap_pages_range(addr, addr + size, pgprot_nx(prot),
+-				pages, PAGE_SHIFT) < 0) {
++	if (vmap_pages_range_batched(addr, addr + size, pgprot_nx(prot), pages) < 0) {
+ 		vunmap(area->addr);
+ 		return NULL;
+ 	}
+@@ -3602,6 +3752,9 @@ void *vmap(struct page **pages, unsigned int count,
+ 		area->pages = pages;
+ 		area->nr_pages = count;
+ 	}
++
++	clear_vm_uninitialized_flag(area);
++
+ 	return area->addr;
+ }
+ EXPORT_SYMBOL(vmap);
+@@ -4070,11 +4223,7 @@ void *__vmalloc_node_range_noprof(unsigned long size, unsigned long align,
+ 		 * supporting them.
+ 		 */
+ 
+-		if (arch_vmap_pmd_supported(prot) && size >= PMD_SIZE)
+-			shift = PMD_SHIFT;
+-		else
+-			shift = arch_vmap_pte_supported_shift(size);
+-
++		shift = vm_shift(prot, size);
+ 		align = max(original_align, 1UL << shift);
+ 	}
+ 

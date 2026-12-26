@@ -3,7 +3,7 @@
 # Produces:
 #   - out/boot-release/boot-full.img (96 MiB header v4 + AVB hash footer)
 #   - out/boot-release/AnyKernel3-OP13-7.3.11-bushi.love.zip (verified with test_ak3.sh)
-#   - out/power-7311-release/power/bushi_power-v1.1.0-7.3.11-bushi.love.zip (+ optional cvchg/uvctl)
+#   - out/power-7311-release/power/bushi_power-v1.1.1-7.3.11-bushi.love.zip (+ optional cvchg/uvctl)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -30,6 +30,8 @@ test -d "$C" && test -f "$O/.config" || {
 # 1. Build 7.3.11-bushi.love GKI Image + signed modules
 GKI_STAGE=$ROOT/out/modules-7311-release
 GKI_CMDLINE=$(sed -n 's/^CONFIG_CMDLINE="\(.*\)"$/\1/p' "$C/arch/arm64/configs/gki_defconfig")
+# Disable SLUB_DEBUG (never enabled at runtime) and MEM_ALLOC_PROFILING (off by default)
+# to remove slab debug and allocation-profiling overhead from hot paths (palazik a4e2a43e2976 / walunt236).
 "$C/scripts/config" --file "$O/.config" \
     --set-str LOCALVERSION "-bushi.love" \
     -d LOCALVERSION_AUTO \
@@ -37,6 +39,8 @@ GKI_CMDLINE=$(sed -n 's/^CONFIG_CMDLINE="\(.*\)"$/\1/p' "$C/arch/arm64/configs/g
     -e MEMCOMP --set-str MEMCOMP_DEFAULT_COMPRESSOR zstd -d MEMCOMP_DEBUG_STATS \
     -e ZSMALLOC --set-val ZSMALLOC_CHAIN_SIZE 16 -d ZSMALLOC_STAT \
     -e CRYPTO_LZ4 -e CRYPTO_LZ4HC -e CRYPTO_ZSTD \
+    -e SCHED_BORE \
+    -d SLUB_DEBUG -d MEM_ALLOC_PROFILING \
     --set-str INITRAMFS_SOURCE "" \
     --set-str CMDLINE "$GKI_CMDLINE"
 "${KMAKE[@]}" olddefconfig > /dev/null
@@ -146,6 +150,20 @@ EOF
 mkdir -p "$B/full"
 python3 -I "$ROOT/scripts/mklists.py" "$T/rd/lib/modules" "$ST" "$B/full" "$B/late-extras.list"
 python3 -I "$ROOT/scripts/hold_trace_7311.py" "$T/rd/lib/modules" "$B/full"
+python3 -I - "$T/rd/lib/modules" <<'PY'
+from pathlib import Path
+import sys
+rd = Path(sys.argv[1])
+order = [l.strip() for l in (rd / "modules.load").read_text().splitlines() if l.strip()]
+order += [l.strip() for l in (rd / "k618_batch.load").read_text().splitlines() if l.strip()]
+pos = {name: idx for idx, name in enumerate(order)}
+for need in ("msm_hw_fence.ko", "synx-driver.ko", "msm_drm.ko", "msm_kgsl.ko"):
+    if need not in pos:
+        raise SystemExit(f"boot load order check failed: missing {need}")
+if not (pos["msm_hw_fence.ko"] < pos["synx-driver.ko"] < pos["msm_drm.ko"] and pos["synx-driver.ko"] < pos["msm_kgsl.ko"]):
+    raise SystemExit(f"boot load order mismatch: { {k: pos[k] for k in ('msm_hw_fence.ko','synx-driver.ko','msm_drm.ko','msm_kgsl.ko')} }")
+print(f"boot load order OK: msm_hw_fence({pos['msm_hw_fence.ko']}) < synx-driver({pos['synx-driver.ko']}) < msm_drm({pos['msm_drm.ko']}), msm_kgsl({pos['msm_kgsl.ko']})")
+PY
 python3 -I "$ROOT/scripts/k618_stage_crc.py" "$O/Module.symvers" "$T/rd/lib/modules" | tee "$B/crc.txt"
 
 # 4. Pack initramfs + relink Image with KernelSU + NoMount + EMBED_CMDLINE
@@ -175,10 +193,11 @@ cp "$O/arch/arm64/boot/Image" "$B/Image.full"
 restore_cfg
 trap - EXIT
 
-# 5. Pack 96 MiB boot-full.img with AVB hash footer
+# 5. Pack temporary boot-fasttest.img (unpadded v4) + 96 MiB boot-full.img with AVB hash footer
 BOOT_PART=$((96 * 1024 * 1024))
 python3 "$ROOT/tools/mkbootimg/mkbootimg.py" --header_version 4 --kernel "$B/Image.full" \
     --cmdline "$PROD_CMDLINE" -o "$B/boot-full.img"
+cp "$B/boot-full.img" "$B/boot-fasttest.img"
 AVB=$ROOT/tools/avb
 avb_prop() { sed -n "s/^$1=//p" "$ST/avb-boot.txt"; }
 python3 -I "$AVB/avbtool.py" add_hash_footer --image "$B/boot-full.img" --partition_size "$BOOT_PART" \
@@ -192,7 +211,7 @@ python3 -I "$AVB/avbtool.py" info_image --image "$B/boot-full.img" > "$B/boot-fu
 VARIANT=release bash "$ROOT/scripts/build_ak3_7311.sh"
 bash "$ROOT/scripts/test_ak3.sh" "$B/AnyKernel3-OP13-$REL.zip"
 
-# 7. Optional: build & verify bushi_power (cvchg v2.4.2 + uvctl v13.0.0)
+# 7. Optional: build & verify bushi_power (cvchg v2.4.3 + uvctl v13.0.0)
 if [[ ${BUILD_POWER:-1} == 1 ]]; then
     export OP13_POWER_TARGET=release USE_CCACHE=0
     bash "$ROOT/scripts/build_cvchg.sh"

@@ -13,7 +13,7 @@ TARGET = os.environ.get("OP13_POWER_TARGET", "ksu2")
 REL = "7.3.11-bushi.love" if TARGET == "release" else "7.3.11-bushi.love-test4b"
 LABEL = "7.3.11" if TARGET == "release" else "test4b"
 OUT = ROOT / ("out/power-7311-release" if TARGET == "release" else "out/power-7311")
-ZIP = OUT / "power" / f"bushi_power-v1.1.0-{REL}.zip"
+ZIP = OUT / "power" / f"bushi_power-v1.1.1-{REL}.zip"
 CERT = ROOT / ("out/gki-7311-release/certs/signing_key.x509" if TARGET == "release" else "out/gki-7311-test4b/certs/signing_key.x509")
 CHARGER = ROOT / ("out/boot-release/stage/rd/lib/modules/oplus_chg_v2.ko" if TARGET == "release" else "out/boot-test4b/stage/rd-ksu2/lib/modules/oplus_chg_v2.ko")
 
@@ -117,7 +117,7 @@ with TemporaryDirectory() as folder, ZipFile(ZIP) as z:
         assert f"/data/adb/modules/bushi_power/{part}".encode() in js
         assert f"/data/adb/modules/{part}".encode() not in js
     verify(CHARGER.read_bytes(), tmp)
-    assert "versionCode=10100" in z.read("module.prop").decode()
+    assert "versionCode=10101" in z.read("module.prop").decode()
     for name in ("module.prop", "customize.sh", "power.sh"):
         assert REL.encode() in z.read(name) and b"6.18.70" not in z.read(name)
     z.extractall(tmp / "pkg")

@@ -1,0 +1,22 @@
+diff --git a/kernel/module/main.c b/kernel/module/main.c
+index e073e6f72..26f129d86 100644
+--- a/kernel/module/main.c
++++ b/kernel/module/main.c
+@@ -3456,6 +3456,17 @@ static int early_mod_check(struct load_info *info, int flags)
+ 		return -EPERM;
+ 	}
+ 
++	/*
++	 * Return -EEXIST before checking modversions when a module with the
++	 * same name is already loaded (e.g. second-stage modprobe walking
++	 * stock 6.6 vendor/system DLKMs after first-stage 7.3 preload).
++	 */
++	mutex_lock(&module_mutex);
++	err = module_patient_check_exists(info->name, FAIL_DUP_MOD_BECOMING);
++	mutex_unlock(&module_mutex);
++	if (err)
++		return err;
++
+ 	err = rewrite_section_headers(info, flags);
+ 	if (err)
+ 		return err;

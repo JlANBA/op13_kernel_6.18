@@ -7,10 +7,10 @@ set -eo pipefail
 
 # Pin the upstream controller and its matching kernel source. No GKI CRC overrides.
 if [[ ${OP13_POWER_TARGET:-exp3} == ksu2 || ${OP13_POWER_TARGET:-exp3} == release ]]; then
-    tag=v2.4.2
-    rev=52838e627748ccc56dcde0d173e56cb3b21dcae9
-    zip_sha=7eccfc87fc6f8f8dee5c2033254f46c2d71c3c91fefdeba8a2e25dc3dc4b62a1
-    src_sha=efc5347df93b1a0748eb5dc47b2cdafbceb9bc76a10d8de49e29ad681fdbcc68
+    tag=v2.4.3
+    rev=34627d24079d2e8466cb7b657e7aed72b7443d56
+    zip_sha=584f0dfecac7fafd7e3a2c11f060d8c85a0a194b511a6903b85492da85f75fcd
+    src_sha=5b8443e2ff1f0dd265348422513c5d7d1870d0b5fa09a82ba75412c09724098b
 else
     tag=v2.4.1
     rev=6edaf07cb7540ab004e1fe5aec2642fb018c25ee

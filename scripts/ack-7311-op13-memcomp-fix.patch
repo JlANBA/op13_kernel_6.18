@@ -1,0 +1,108 @@
+diff --git a/mm/memcomp/dedup.h b/mm/memcomp/dedup.h
+index ac7dd70d0..34f99b3d2 100644
+--- a/mm/memcomp/dedup.h
++++ b/mm/memcomp/dedup.h
+@@ -110,10 +110,8 @@ mc16_dedup_insert(struct mc16_dedup_entry *entry, u64 hash,
+ 		entry->compr_len = compr_len;
+ 		entry->compr_flags = compr_flags;
+ 		refcount_set(&entry->refcnt, 1);
+-		hash_add(mc16_dedup_content_ht, &entry->hash_node,
+-			 hash_64(hash, MC16_DEDUP_HASH_BITS));
+-		hash_add(mc16_dedup_handle_ht, &entry->handle_node,
+-			 hash_long(handle, MC16_DEDUP_HASH_BITS));
++		hash_add(mc16_dedup_content_ht, &entry->hash_node, hash);
++		hash_add(mc16_dedup_handle_ht, &entry->handle_node, handle);
+ 		mc16_dedup_entries++;
+ 		inserted = true;
+ 	}
+@@ -140,8 +138,7 @@ static noinline bool mc16_dedup_put(u8 pool_idx, unsigned long handle)
+ 	struct mc16_dedup_entry *entry;
+ 
+ 	spin_lock(&mc16_dedup_lock);
+-	hash_for_each_possible(mc16_dedup_handle_ht, entry, handle_node,
+-			       hash_long(handle, MC16_DEDUP_HASH_BITS)) {
++	hash_for_each_possible(mc16_dedup_handle_ht, entry, handle_node, handle) {
+ 		if (entry->handle != handle)
+ 			continue;
+ 		if (!refcount_dec_and_test(&entry->refcnt)) {
+diff --git a/mm/memcomp/recomp.h b/mm/memcomp/recomp.h
+index 508ba5cca..92690889d 100644
+--- a/mm/memcomp/recomp.h
++++ b/mm/memcomp/recomp.h
+@@ -67,7 +67,7 @@ static struct memcomp_recomp memcomp_recomp = {
+ static inline bool memcomp_recomp_active(void)
+ {
+ 	return READ_ONCE(memcomp_recomp.ready) &&
+-	       READ_ONCE(memcomp_recomp.enabled) &&
++	       (READ_ONCE(memcomp_recomp.enabled) || mc16_dedup_active()) &&
+ 	       static_branch_likely(&memcomp_direct_lz4);
+ }
+ 
+@@ -158,7 +158,7 @@ memcomp_recomp_dedup(struct memcomp_ref *ref, struct memcomp_recomp *rc,
+ 		cand_flags = entry->compr_flags;
+ 		tried[nr_tried++] = cand_handle;
+ 		if (cand_handle == old_handle || !cand_len ||
+-		    cand_len > PAGE_SIZE) {
++		    cand_len > PAGE_SIZE || cand_len > old_bytes) {
+ 			mc16_dedup_put(0, cand_handle);
+ 			continue;
+ 		}
+@@ -204,6 +204,7 @@ memcomp_recomp_dedup(struct memcomp_ref *ref, struct memcomp_recomp *rc,
+ 		if (freed) {
+ 			memcomp_compressed_bytes_sub(old_bytes);
+ 			atomic64_add(old_bytes, &rc->saved_bytes);
++			atomic64_add(old_bytes, &mc16_dedup_saved_bytes);
+ 		}
+ 		atomic64_inc(&mc16_dedup_hits);
+ 		*outcome = MC16_RECOMP_DONE;
+@@ -275,6 +276,29 @@ static enum mc16_recomp_outcome memcomp_recomp_slot(struct memcomp_ref *ref)
+ 		if (memcomp_recomp_dedup(ref, rc, old_handle, old_bytes, hash,
+ 					 &outcome))
+ 			return outcome;
++		/* Dedup-only mode when recomp_enable=0: index existing block and skip LZ4HC. */
++		if (!READ_ONCE(rc->enabled)) {
++			entry = mc16_dedup_alloc();
++			if (entry) {
++				mutex_lock(lock);
++				if (mc16_view_locked(ref, &view) &&
++				    mc16_flags_valid(*view.flags) &&
++				    mc16_flags_state(*view.flags) == MC16_STORED &&
++				    *view.word == old_handle &&
++				    (u32)*view.length + 1 == old_bytes &&
++				    !(*view.flags & (MC16_F_REFRESH_PENDING | MC16_F_DEDUP))) {
++					u16 fl = (*view.flags & MC16_F_DICT) ? MC16_F_DICT : 0;
++
++					if (mc16_dedup_insert(entry, hash, old_handle, old_bytes, fl)) {
++						*view.flags |= MC16_F_DEDUP | MC16_F_RECOMPRESSED;
++						entry = NULL;
++					}
++				}
++				mutex_unlock(lock);
++				mc16_dedup_free(entry);
++			}
++			goto skip;
++		}
+ 	}
+ 
+ 	level = READ_ONCE(rc->level);
+@@ -405,8 +429,8 @@ static void memcomp_recomp_workfn(struct work_struct *work)
+ 			mc16_ref_put(&refs[i]);
+ 	}
+ out:
+-	schedule_delayed_work(&rc->work, idle ? MC16_RECOMP_IDLE_PERIOD :
+-						 MC16_RECOMP_PERIOD);
++	queue_delayed_work(system_power_efficient_wq, &rc->work,
++			   idle ? MC16_RECOMP_IDLE_PERIOD : MC16_RECOMP_PERIOD);
+ }
+ 
+ static void memcomp_recomp_start(void)
+@@ -435,7 +459,8 @@ static void memcomp_recomp_start(void)
+ 	INIT_DELAYED_WORK(&rc->work, memcomp_recomp_workfn);
+ 	/* Pairs with the workfn's active() check before it touches any of it. */
+ 	smp_store_release(&rc->ready, true);
+-	schedule_delayed_work(&rc->work, MC16_RECOMP_PERIOD);
++	queue_delayed_work(system_power_efficient_wq, &rc->work,
++			   MC16_RECOMP_PERIOD);
+ 	return;
+ 
+ fail:
