@@ -1,0 +1,35 @@
+diff --git a/drivers/scsi/sd.c b/drivers/scsi/sd.c
+index 01c432a42..2a9e32dc7 100644
+--- a/drivers/scsi/sd.c
++++ b/drivers/scsi/sd.c
+@@ -4034,6 +4034,10 @@ static int sd_probe(struct device *dev)
+ 	if (sdp->rpm_autosuspend) {
+ 		pm_runtime_set_autosuspend_delay(dev,
+ 			sdp->host->rpm_autosuspend_delay);
++	} else {
++		/* op13: native UFS SCSI LUN runtime autosuspend (2s for LUN0, 1s for others) */
++		pm_runtime_set_autosuspend_delay(dev, sdp->lun == 0 ? 2000 : 1000);
++		pm_runtime_allow(dev);
+ 	}
+ 
+ 	error = device_add_disk(dev, gd, NULL);
+diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
+index 1bd5a573f..14414b0fe 100644
+--- a/drivers/ufs/core/ufshcd.c
++++ b/drivers/ufs/core/ufshcd.c
+@@ -8514,9 +8514,14 @@ static inline void ufshcd_blk_pm_runtime_init(struct scsi_device *sdev)
+ 
+ 	scsi_autopm_get_device(sdev);
+ 	blk_pm_runtime_init(sdev->request_queue, &sdev->sdev_gendev);
+-	if (sdev->rpm_autosuspend)
++	if (sdev->rpm_autosuspend) {
+ 		pm_runtime_set_autosuspend_delay(&sdev->sdev_gendev,
+ 						 shost->rpm_autosuspend_delay);
++	} else {
++		/* op13: native UFS WLUN runtime autosuspend */
++		pm_runtime_set_autosuspend_delay(&sdev->sdev_gendev, 1000);
++		pm_runtime_allow(&sdev->sdev_gendev);
++	}
+ 	scsi_autopm_put_device(sdev);
+ }
+ 
