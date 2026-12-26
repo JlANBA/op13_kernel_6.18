@@ -1,0 +1,680 @@
+diff --git a/arch/arm64/include/asm/processor.h b/arch/arm64/include/asm/processor.h
+--- a/arch/arm64/include/asm/processor.h
++++ b/arch/arm64/include/asm/processor.h
+@@ -447,6 +447,7 @@
+ #define GET_TSC_CTL(adr)        get_tsc_mode((adr))
+ #define SET_TSC_CTL(val)        set_tsc_mode((val))
+ 
++#define OP13_TASK_VENDOR_BYTES 512
+ void *android_task_vendor_data(struct task_struct *p);
+ 
+ #endif /* __ASSEMBLER__ */
+diff --git a/arch/arm64/kernel/cpufeature.c b/arch/arm64/kernel/cpufeature.c
+--- a/arch/arm64/kernel/cpufeature.c
++++ b/arch/arm64/kernel/cpufeature.c
+@@ -141,6 +141,7 @@
+  * seen at least one CPU capable of 32-bit EL0.
+  */
+ DEFINE_STATIC_KEY_FALSE(arm64_mismatched_32bit_el0);
++EXPORT_SYMBOL_GPL(arm64_mismatched_32bit_el0);
+ 
+ /*
+  * Mask of CPUs supporting 32-bit EL0.
+diff --git a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
+--- a/arch/arm64/kernel/setup.c
++++ b/arch/arm64/kernel/setup.c
+@@ -279,7 +279,7 @@
+ }
+ EXPORT_SYMBOL_GPL(cpu_logical_map);
+ 
+-#define ANDROID_TASK_STRUCT_VENDOR_SIZE_MAX 512
++#define ANDROID_TASK_STRUCT_VENDOR_SIZE_MAX OP13_TASK_VENDOR_BYTES
+ 
+ static u8 android_init_task_vendor_data_pad[ANDROID_TASK_STRUCT_VENDOR_SIZE_MAX]
+ 	__aligned(L1_CACHE_BYTES);
+@@ -307,6 +307,11 @@
+ 		return -EINVAL;
+ 	}
+ 
++	if (size < OP13_TASK_VENDOR_BYTES) {
++		pr_warn("OP13: keeping %u bytes of task vendor data\n",
++			OP13_TASK_VENDOR_BYTES);
++		return -EINVAL;
++	}
+ 	arch_task_struct_size = sizeof(struct task_struct) + size;
+ 
+ 	return 0;
+@@ -331,7 +336,8 @@
+ 	 * cpufeature code and early parameters.
+ 	 */
+ 	jump_label_init();
+-	arch_task_struct_size = sizeof(struct task_struct);
++	/* WALT also reads tasks created before modules are loaded. */
++	arch_task_struct_size = sizeof(struct task_struct) + OP13_TASK_VENDOR_BYTES;
+ 	parse_early_param();
+ 
+ 	dynamic_scs_init();
+diff --git a/drivers/android/binder/rust_binder_events.c b/drivers/android/binder/rust_binder_events.c
+--- a/drivers/android/binder/rust_binder_events.c
++++ b/drivers/android/binder/rust_binder_events.c
+@@ -59,6 +59,25 @@
+ 	"BR_CLEAR_FREEZE_NOTIFICATION_DONE",
+ };
+ 
++#include <linux/sched.h>
++#include <trace/hooks/sched.h>
++
++int op13_binder_receive(struct task_struct *from);
++void op13_binder_restore(int saved);
++
++int op13_binder_receive(struct task_struct *from)
++{
++	int saved = INT_MIN;
++
++	trace_android_vh_op13_binder_receive(from, &saved);
++	return saved;
++}
++
++void op13_binder_restore(int saved)
++{
++	trace_android_vh_op13_binder_restore(saved);
++}
++
+ #define CREATE_TRACE_POINTS
+ #define CREATE_RUST_TRACE_POINTS
+ #include "rust_binder_events.h"
+diff --git a/drivers/android/binder/thread.rs b/drivers/android/binder/thread.rs
+--- a/drivers/android/binder/thread.rs
++++ b/drivers/android/binder/thread.rs
+@@ -1558,6 +1558,7 @@
+             prio_state.next = orig.saved_priority();
+         }
+         self.restore_priority(&orig.saved_priority());
++        orig.restore_sched_boost();
+         Ok(())
+     }
+ 
+@@ -1681,6 +1682,9 @@
+         };
+ 
+         crate::trace::trace_wait_for_work(use_proc_queue, has_transaction, thread_todo);
++        if use_proc_queue && !has_transaction {
++            crate::trace::restore_sched_boost(i32::MIN);
++        }
+ 
+         let getter = if use_proc_queue {
+             Self::get_work
+diff --git a/drivers/android/binder/trace.rs b/drivers/android/binder/trace.rs
+--- a/drivers/android/binder/trace.rs
++++ b/drivers/android/binder/trace.rs
+@@ -105,3 +105,18 @@
+     // SAFETY: This function is always safe to call.
+     unsafe { binder_return(ret) }
+ }
++
++unsafe extern "C" {
++    fn op13_binder_receive(from: *mut core::ffi::c_void) -> c_int;
++    fn op13_binder_restore(saved: c_int);
++}
++
++pub(crate) fn receive_sync(from: &Task) -> i32 {
++    // SAFETY: The sender is held by this transaction throughout the callback.
++    unsafe { op13_binder_receive(from.as_ptr().cast()) }
++}
++
++pub(crate) fn restore_sched_boost(saved: i32) {
++    // SAFETY: Only a value is passed. The receiver is current.
++    unsafe { op13_binder_restore(saved) }
++}
+diff --git a/drivers/android/binder/transaction.rs b/drivers/android/binder/transaction.rs
+--- a/drivers/android/binder/transaction.rs
++++ b/drivers/android/binder/transaction.rs
+@@ -152,6 +152,7 @@
+     start_time: Instant<Monotonic>,
+     set_priority_called: AtomicFlag,
+     priority: BinderPriority,
++    sched_boost: Atomic<i32>,
+     #[pin]
+     saved_priority: SpinLock<BinderPriority>,
+ }
+@@ -226,6 +227,7 @@
+             txn_security_ctx_off,
+             start_time: Instant::now(),
+             priority,
++            sched_boost: Atomic::new(i32::MIN),
+             saved_priority <- kernel::new_spinlock!(
+                 BinderPriority::default(),
+                 "Transaction::saved_priority"
+@@ -268,6 +270,7 @@
+             txn_security_ctx_off: None,
+             start_time: Instant::now(),
+             priority: BinderPriority::default(),
++            sched_boost: Atomic::new(i32::MIN),
+             saved_priority <- kernel::new_spinlock!(
+                 BinderPriority::default(),
+                 "Transaction::saved_priority"
+@@ -294,6 +297,10 @@
+             seq_print!(m, " node {}", target_node.debug_id);
+         }
+         seq_print!(m, " size {}:{}\n", self.data_size, self.offsets_size);
++    }
++
++    pub(crate) fn restore_sched_boost(&self) {
++        crate::trace::restore_sched_boost(self.sched_boost.load(Relaxed));
+     }
+ 
+     pub(crate) fn saved_priority(&self) -> BinderPriority {
+@@ -580,6 +587,8 @@
+         // When this is not a reply and not a oneway transaction, update `current_transaction`. If
+         // it's a reply, `current_transaction` has already been updated appropriately.
+         if self.target_node.is_some() && tr_sec.transaction_data.flags & TF_ONE_WAY == 0 {
++            let saved = crate::trace::receive_sync(&self.from.task);
++            self.sched_boost.store(saved, Relaxed);
+             thread.set_current_transaction(self);
+         }
+ 
+diff --git a/include/linux/arch_topology.h b/include/linux/arch_topology.h
+--- a/include/linux/arch_topology.h
++++ b/include/linux/arch_topology.h
+@@ -72,6 +72,7 @@
+ 
+ #ifdef CONFIG_GENERIC_ARCH_TOPOLOGY
+ extern struct cpu_topology cpu_topology[NR_CPUS];
++extern bool topology_update_done;
+ 
+ #define topology_physical_package_id(cpu)	(cpu_topology[cpu].package_id)
+ #define topology_cluster_id(cpu)	(cpu_topology[cpu].cluster_id)
+diff --git a/include/trace/hooks/sched.h b/include/trace/hooks/sched.h
+--- a/include/trace/hooks/sched.h
++++ b/include/trace/hooks/sched.h
+@@ -430,6 +430,66 @@
+ 	TP_PROTO(struct task_struct *tsk, bool exec),
+ 	TP_ARGS(tsk, exec), 1);
+ 
++/* OP13 scheduler and synchronous Rust Binder transactions. */
++struct sched_class;
++DECLARE_RESTRICTED_HOOK(android_rvh_find_new_ilb,
++	TP_PROTO(struct cpumask *nohz_idle_cpus_mask, int *new_ilb),
++	TP_ARGS(nohz_idle_cpus_mask, new_ilb), 1);
++DECLARE_RESTRICTED_HOOK(android_rvh_replace_next_task_fair,
++	TP_PROTO(struct rq *rq, struct task_struct **p, struct task_struct *prev),
++	TP_ARGS(rq, p, prev), 1);
++DECLARE_RESTRICTED_HOOK(android_rvh_update_deadline,
++	TP_PROTO(struct cfs_rq *cfs_rq, struct sched_entity *se, bool *skip_preempt),
++	TP_ARGS(cfs_rq, se, skip_preempt), 1);
++DECLARE_HOOK(android_vh_sca_migrate_same,
++	TP_PROTO(struct task_struct *p, struct affinity_context *ctx),
++	TP_ARGS(p, ctx));
++DECLARE_HOOK(android_vh_scx_enabled,
++	TP_PROTO(int enabled),
++	TP_ARGS(enabled));
++DECLARE_HOOK(android_vh_scx_fix_prev_slice,
++	TP_PROTO(struct task_struct *p),
++	TP_ARGS(p));
++DECLARE_HOOK(android_vh_scx_ops_consider_migration,
++	TP_PROTO(bool *consider_migration),
++	TP_ARGS(consider_migration));
++DECLARE_HOOK(android_vh_scx_ops_enable_state,
++	TP_PROTO(int state),
++	TP_ARGS(state));
++DECLARE_HOOK(android_vh_scx_restore_flags,
++	TP_PROTO(const struct sched_class *prev_class,
++		 const struct sched_class *next_class,
++		 int *flags),
++	TP_ARGS(prev_class, next_class, flags));
++DECLARE_HOOK(android_vh_scx_set_cpus_allowed,
++	TP_PROTO(struct task_struct *p, struct affinity_context *ac, int *done),
++	TP_ARGS(p, ac, done));
++DECLARE_HOOK(android_vh_scx_task_can_run_on,
++	TP_PROTO(bool *disallow, struct task_struct *p, struct rq *rq),
++	TP_ARGS(disallow, p, rq));
++DECLARE_HOOK(android_vh_scx_task_switch_finish,
++	TP_PROTO(struct task_struct *p, int enable),
++	TP_ARGS(p, enable));
++DECLARE_HOOK(android_vh_setscheduler_class,
++	TP_PROTO(const struct sched_class **class, int *should_scx,
++		 struct task_struct *p, int policy, int prio),
++	TP_ARGS(class, should_scx, p, policy, prio));
++DECLARE_HOOK(android_vh_switching_to_scx,
++	TP_PROTO(struct rq *rq, struct task_struct *p),
++	TP_ARGS(rq, p));
++DECLARE_HOOK(android_vh_tick_nohz_idle_stop_tick,
++	TP_PROTO(void *unused),
++	TP_ARGS(unused));
++DECLARE_HOOK(android_vh_exit_signal,
++	TP_PROTO(struct task_struct *task),
++	TP_ARGS(task));
++DECLARE_HOOK(android_vh_op13_binder_receive,
++	TP_PROTO(struct task_struct *from, int *saved_boost),
++	TP_ARGS(from, saved_boost));
++DECLARE_HOOK(android_vh_op13_binder_restore,
++	TP_PROTO(int saved_boost),
++	TP_ARGS(saved_boost));
++
+ /* macro versions of hooks are no longer required */
+ 
+ #endif /* _TRACE_HOOK_SCHED_H */
+diff --git a/kernel/cgroup/cgroup.c b/kernel/cgroup/cgroup.c
+--- a/kernel/cgroup/cgroup.c
++++ b/kernel/cgroup/cgroup.c
+@@ -4839,6 +4839,7 @@
+ 		cft->flags |= __CFTYPE_NOT_ON_DFL;
+ 	return cgroup_add_cftypes(ss, cfts);
+ }
++EXPORT_SYMBOL_GPL(cgroup_add_legacy_cftypes);
+ 
+ /**
+  * cgroup_file_notify - generate a file modified event for a cgroup_file
+diff --git a/kernel/sched/core.c b/kernel/sched/core.c
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -128,6 +128,10 @@
+ EXPORT_TRACEPOINT_SYMBOL_GPL(sched_update_nr_running_tp);
+ EXPORT_TRACEPOINT_SYMBOL_GPL(sched_compute_energy_tp);
+ EXPORT_TRACEPOINT_SYMBOL_GPL(sched_switch);
++/* HMBird uses typed class comparisons instead of runtime symbol lookups. */
++EXPORT_SYMBOL_GPL(stop_sched_class);
++EXPORT_SYMBOL_GPL(dl_sched_class);
++EXPORT_SYMBOL_GPL(rt_sched_class);
+ EXPORT_TRACEPOINT_SYMBOL_GPL(sched_entry_tp);
+ EXPORT_TRACEPOINT_SYMBOL_GPL(sched_exit_tp);
+ EXPORT_TRACEPOINT_SYMBOL_GPL(sched_set_need_resched_tp);
+@@ -3437,6 +3441,7 @@
+ 
+ 	if (!(ctx->flags & SCA_MIGRATE_ENABLE)) {
+ 		if (cpumask_equal(&p->cpus_mask, ctx->new_mask)) {
++			trace_android_vh_sca_migrate_same(p, ctx);
+ 			if (ctx->flags & SCA_USER)
+ 				swap(p->user_cpus_ptr, ctx->user_mask);
+ 			goto out;
+@@ -5513,6 +5518,14 @@
+ 		return -EAGAIN;
+ 
+ 	scx_pre_fork(p);
++#ifdef CONFIG_SCHED_CLASS_EXT
++	if (rt_prio(p->prio) && task_should_scx(SCHED_EXT)) {
++		int should_scx = 0;
++
++		trace_android_vh_setscheduler_class(NULL, &should_scx, p, p->policy, p->prio);
++		p->sched_class = should_scx ? &ext_sched_class : &rt_sched_class;
++	} else
++#endif
+ 
+ 	if (rt_prio(p->prio)) {
+ 		p->sched_class = &rt_sched_class;
+@@ -8627,6 +8640,11 @@
+ 
+ 	prev_class = p->sched_class;
+ 	next_class = __setscheduler_class(p->policy, prio);
++#ifdef CONFIG_SCHED_CLASS_EXT
++	if (!dl_prio(prio) && task_should_scx(SCHED_EXT))
++		trace_android_vh_setscheduler_class(&next_class, NULL, p, p->policy, prio);
++	trace_android_vh_scx_restore_flags(prev_class, next_class, &queue_flag);
++#endif
+ 
+ 	if (prev_class != next_class)
+ 		queue_flag |= DEQUEUE_CLASS;
+diff --git a/kernel/sched/ext/ext.c b/kernel/sched/ext/ext.c
+index 72b03ce..519caf1 100644
+--- a/kernel/sched/ext/ext.c
++++ b/kernel/sched/ext/ext.c
+@@ -21,6 +21,8 @@
+ #include "idle.h"
+ #include "sub.h"
+ #include "inlines.h"
++#include <trace/hooks/sched.h>
++#undef TRACE_INCLUDE_PATH
+ 
+ DEFINE_RAW_SPINLOCK(scx_sched_lock);
+ 
+@@ -321,12 +323,27 @@ static struct scx_dispatch_q *find_user_dsq(struct scx_sched *sch, u64 dsq_id)
+ 	return rhashtable_lookup(&sch->dsq_hash, &dsq_id, dsq_hash_params);
+ }
+ 
++/* HMBird only needs a lookup under RCU. Keep scx_root and the hash private. */
++struct scx_dispatch_q *op13_scx_find_user_dsq(u64 dsq_id)
++{
++	struct scx_sched *sch = rcu_dereference(scx_root);
++
++	return sch ? find_user_dsq(sch, dsq_id) : NULL;
++}
++EXPORT_SYMBOL_GPL(op13_scx_find_user_dsq);
++
+ static const struct sched_class *scx_setscheduler_class(struct task_struct *p)
+ {
++	const struct sched_class *class;
++
+ 	if (p->sched_class == &stop_sched_class)
+ 		return &stop_sched_class;
+ 
+-	return __setscheduler_class(p->policy, p->prio);
++	class = __setscheduler_class(p->policy, p->prio);
++
++	if (!dl_prio(p->prio) && task_should_scx(SCHED_EXT))
++		trace_android_vh_setscheduler_class(&class, NULL, p, p->policy, p->prio);
++	return class;
+ }
+ 
+ static struct scx_dispatch_q *bypass_enq_target_dsq(struct scx_sched *sch, s32 cpu)
+@@ -954,7 +971,10 @@ static enum scx_enable_state scx_enable_state(void)
+ 
+ static enum scx_enable_state scx_set_enable_state(enum scx_enable_state to)
+ {
+-	return atomic_xchg(&scx_enable_state_var, to);
++	enum scx_enable_state old = atomic_xchg(&scx_enable_state_var, to);
++
++	trace_android_vh_scx_ops_enable_state(to);
++	return old;
+ }
+ 
+ static bool scx_tryset_enable_state(enum scx_enable_state to,
+@@ -962,7 +982,10 @@ static bool scx_tryset_enable_state(enum scx_enable_state to,
+ {
+ 	int from_v = from;
+ 
+-	return atomic_try_cmpxchg(&scx_enable_state_var, &from_v, to);
++	if (!atomic_try_cmpxchg(&scx_enable_state_var, &from_v, to))
++		return false;
++	trace_android_vh_scx_ops_enable_state(to);
++	return true;
+ }
+ 
+ /**
+@@ -2239,8 +2262,13 @@ static void enqueue_task_scx(struct rq *rq, struct task_struct *p, int core_enq_
+ 	rq->scx.nr_running++;
+ 	add_nr_running(rq, 1);
+ 
+-	if (SCX_HAS_OP(sch, runnable) && !task_on_rq_migrating(p))
+-		SCX_CALL_OP_TASK(sch, runnable, rq, p, enq_flags);
++	if (SCX_HAS_OP(sch, runnable)) {
++		bool migration = false;
++
++		trace_android_vh_scx_ops_consider_migration(&migration);
++		if (migration || !task_on_rq_migrating(p))
++			SCX_CALL_OP_TASK(sch, runnable, rq, p, enq_flags);
++	}
+ 
+ 	/* Start dl_server if this is the first task being enqueued */
+ 	if (rq->scx.nr_running == 1)
+@@ -2358,8 +2386,13 @@ static bool dequeue_task_scx(struct rq *rq, struct task_struct *p, int core_deq_
+ 		p->scx.flags &= ~SCX_TASK_RUN_TRACKED;
+ 	}
+ 
+-	if (SCX_HAS_OP(sch, quiescent) && !task_on_rq_migrating(p))
+-		SCX_CALL_OP_TASK(sch, quiescent, rq, p, deq_flags);
++	if (SCX_HAS_OP(sch, quiescent)) {
++		bool migration = false;
++
++		trace_android_vh_scx_ops_consider_migration(&migration);
++		if (migration || !task_on_rq_migrating(p))
++			SCX_CALL_OP_TASK(sch, quiescent, rq, p, deq_flags);
++	}
+ 
+ 	if (deq_flags & SCX_DEQ_SLEEP)
+ 		p->scx.flags |= SCX_TASK_DEQD_FOR_SLEEP;
+@@ -2531,6 +2564,14 @@ static bool task_can_run_on_remote_rq(struct scx_sched *sch,
+ 	if (enforce)
+ 		lockdep_assert_rq_held(task_rq(p));
+ 
++	if (!scx_bypassing(sch, cpu)) {
++		bool disallow = false;
++
++		trace_android_vh_scx_task_can_run_on(&disallow, p, rq);
++		if (disallow)
++			return false;
++	}
++
+ 	WARN_ON_ONCE(task_cpu(p) == cpu);
+ 
+ 	/*
+@@ -3599,6 +3640,7 @@ do_pick_task_scx(struct rq *rq, struct rq_flags *rf, bool force_scx)
+ 			/* the slice is consumed, protection ends */
+ 			scx_task_slice_ended(rq, p);
+ 			refill_task_slice_dfl(scx_task_sched(p), p);
++			trace_android_vh_scx_fix_prev_slice(p);
+ 		}
+ 	} else {
+ 		p = first_local_task(rq);
+@@ -3841,8 +3883,11 @@ static void set_cpus_allowed_scx(struct task_struct *p,
+ 				 struct affinity_context *ac)
+ {
+ 	struct scx_sched *sch = scx_task_sched(p);
++	int done = 0;
+ 
+-	set_cpus_allowed_common(p, ac);
++	trace_android_vh_scx_set_cpus_allowed(p, ac, &done);
++	if (!done)
++		set_cpus_allowed_common(p, ac);
+ 
+ 	if (task_dead_and_done(p))
+ 		return;
+@@ -4588,6 +4633,7 @@ static void switching_to_scx(struct rq *rq, struct task_struct *p)
+ 	 * through %INIT without dropping the rq lock, so no other task can be
+ 	 * %INIT here.
+ 	 */
++	trace_android_vh_switching_to_scx(rq, p);
+ 	if (scx_get_task_state(p) != SCX_TASK_INIT)
+ 		scx_enable_task(sch, p);
+ 
+@@ -4626,6 +4672,7 @@ static void switched_from_scx(struct rq *rq, struct task_struct *p)
+ 	 * matching ops.enable(). scx_post_fork() will find @p off the ext class
+ 	 * and leave it %READY.
+ 	 */
++	trace_android_vh_scx_task_switch_finish(p, 0);
+ 	state = scx_get_task_state(p);
+ 	if (state != SCX_TASK_NONE && state != SCX_TASK_INIT)
+ 		scx_disable_task(scx_task_sched(p), p);
+@@ -7097,6 +7144,7 @@ static void scx_root_disable(struct scx_sched *sch)
+ 
+ 	/* no task is on scx, turn off all the switches and flush in-progress calls */
+ 	static_branch_disable(&__scx_enabled);
++	trace_android_vh_scx_enabled(0);
+ 	static_branch_disable(&__scx_is_cid_type);
+ 	if (sch->ops.flags & SCX_OPS_TID_TO_TASK)
+ 		static_branch_disable(&__scx_tid_to_task_enabled);
+@@ -8404,6 +8452,7 @@ static void scx_root_enable_workfn(struct kthread_work *work)
+ 	 */
+ 	WARN_ON_ONCE(scx_task_switch_enabled);
+ 	static_branch_enable(&__scx_enabled);
++	trace_android_vh_scx_enabled(1);
+ 	WRITE_ONCE(scx_switching_all, !(ops->flags & SCX_OPS_SWITCH_PARTIAL));
+ 	/* pairs with smp_load_acquire() in task_should_scx() */
+ 	smp_store_release(&scx_task_switch_enabled, true);
+@@ -8430,6 +8479,7 @@ static void scx_root_enable_workfn(struct kthread_work *work)
+ 			scx_set_task_slice(p, READ_ONCE(sch->slice_dfl));
+ 			p->sched_class = new_class;
+ 		}
++		trace_android_vh_scx_task_switch_finish(p, 1);
+ 	}
+ 	scx_task_iter_stop(&sti);
+ 	percpu_up_write(&scx_fork_rwsem);
+diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -1366,6 +1366,12 @@
+  */
+ static bool update_deadline(struct cfs_rq *cfs_rq, struct sched_entity *se)
+ {
++	bool skip_preempt = false;
++
++	trace_android_rvh_update_deadline(cfs_rq, se, &skip_preempt);
++	if (skip_preempt)
++		return false;
++
+ 	if (vruntime_cmp(se->vruntime, "<", se->deadline))
+ 		return false;
+ 
+@@ -10578,6 +10584,14 @@
+ 		goto again;
+ 
+ 	p = task_of(se);
++	trace_android_rvh_replace_next_task_fair(rq, &p, rq->donor);
++	/* Vendor UX candidates may have left CFS during an SCX switch.
++	 * Preserve the original EEVDF/BORE winner on an invalid replacement.
++	 */
++	if (unlikely(!p || p->sched_class != &fair_sched_class ||
++		     task_rq(p) != rq || !p->se.on_rq || p->se.sched_delayed ||
++		     throttled_hierarchy(task_cfs_rq(p))))
++		p = task_of(se);
+ 	return p;
+ 
+ idle:
+@@ -14681,6 +14695,10 @@
+ 	ilb_cpus = this_cpu_cpumask_var_ptr(select_rq_mask);
+ 	cpumask_and(ilb_cpus, nohz.idle_cpus_mask,
+ 		    housekeeping_cpumask(HK_TYPE_KERNEL_NOISE));
++	ilb_cpu = nr_cpu_ids;
++	trace_android_rvh_find_new_ilb(ilb_cpus, &ilb_cpu);
++	if (ilb_cpu < 0 || (ilb_cpu < nr_cpu_ids && cpumask_test_cpu(ilb_cpu, ilb_cpus)))
++		return ilb_cpu;
+ 
+ 	for_each_cpu(ilb_cpu, ilb_cpus) {
+ 		if (!idle_cpu(ilb_cpu)) {
+@@ -15212,8 +15230,15 @@
+ 	int done = 0;
+ 
+ 	trace_android_rvh_sched_newidle_balance(this_rq, rf, &pulled_task, &done);
+-	if (done)
++	if (done) {
++#ifdef CONFIG_SCHED_CLASS_EXT
++		/* A queued lower-priority SCX task must not force RETRY_TASK. */
++		if (pulled_task < 0 && this_rq->scx.nr_running &&
++		    this_rq->nr_running == this_rq->cfs.h_nr_queued + this_rq->scx.nr_running)
++			return 0;
++#endif
+ 		return pulled_task;
++	}
+ 
+ 	update_misfit_status(NULL, this_rq);
+ 
+diff --git a/kernel/sched/sched.h b/kernel/sched/sched.h
+--- a/kernel/sched/sched.h
++++ b/kernel/sched/sched.h
+@@ -825,6 +825,8 @@
+ 	u64			kill_at;		/* last ejection, init before any */
+ };
+ 
++struct scx_dispatch_q *op13_scx_find_user_dsq(u64 dsq_id);
++
+ struct scx_rq {
+ 	struct scx_dispatch_q	local_dsq;
+ #ifdef CONFIG_EXT_SUB_SCHED
+diff --git a/kernel/sched/syscalls.c b/kernel/sched/syscalls.c
+--- a/kernel/sched/syscalls.c
++++ b/kernel/sched/syscalls.c
+@@ -698,6 +698,11 @@
+ 
+ 	prev_class = p->sched_class;
+ 	next_class = __setscheduler_class(policy, newprio);
++#ifdef CONFIG_SCHED_CLASS_EXT
++	if (!dl_prio(newprio) && task_should_scx(SCHED_EXT))
++		trace_android_vh_setscheduler_class(&next_class, NULL, p, policy, newprio);
++	trace_android_vh_scx_restore_flags(prev_class, next_class, &queue_flags);
++#endif
+ 
+ 	if (prev_class != next_class)
+ 		queue_flags |= DEQUEUE_CLASS;
+diff --git a/kernel/sched/vendor_hooks.c b/kernel/sched/vendor_hooks.c
+--- a/kernel/sched/vendor_hooks.c
++++ b/kernel/sched/vendor_hooks.c
+@@ -12,6 +12,25 @@
+ #include <trace/hooks/vendor_hooks.h>
+ #include <linux/tracepoint.h>
+ #include <trace/hooks/sched.h>
++
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_rvh_find_new_ilb);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_rvh_replace_next_task_fair);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_rvh_update_deadline);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_sca_migrate_same);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_scx_enabled);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_scx_fix_prev_slice);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_scx_ops_consider_migration);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_scx_ops_enable_state);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_scx_restore_flags);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_scx_set_cpus_allowed);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_scx_task_can_run_on);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_scx_task_switch_finish);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_setscheduler_class);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_switching_to_scx);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_tick_nohz_idle_stop_tick);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_exit_signal);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_op13_binder_receive);
++EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_op13_binder_restore);
+ 
+ /* keep-sorted start */
+ EXPORT_TRACEPOINT_SYMBOL_GPL(android_rvh_account_irq);
+diff --git a/kernel/signal.c b/kernel/signal.c
+--- a/kernel/signal.c
++++ b/kernel/signal.c
+@@ -64,6 +64,7 @@
+ 
+ #undef CREATE_TRACE_POINTS
+ #include <trace/hooks/signal.h>
++#include <trace/hooks/sched.h>
+ /*
+  * SLAB caches for signal bits.
+  */
+@@ -1029,6 +1030,7 @@
+ 			__for_each_thread(signal, t) {
+ 				task_clear_jobctl_pending(t, JOBCTL_PENDING_MASK);
+ 				sigaddset(&t->pending.signal, SIGKILL);
++				trace_android_vh_exit_signal(t);
+ 				signal_wake_up(t, 1);
+ 			}
+ 			return;
+diff --git a/kernel/time/tick-sched.c b/kernel/time/tick-sched.c
+--- a/kernel/time/tick-sched.c
++++ b/kernel/time/tick-sched.c
+@@ -1162,6 +1162,8 @@
+ 	int cpu = smp_processor_id();
+ 	ktime_t expires;
+ 
++	trace_android_vh_tick_nohz_idle_stop_tick(NULL);
++
+ 	/*
+ 	 * If tick_nohz_get_sleep_length() ran tick_nohz_next_event(), the
+ 	 * tick timer expiration time is known already.
+diff --git b/include/linux/op13_stop.h b/include/linux/op13_stop.h
+new file mode 100644
+index 0000000..a5ae0d3
+--- /dev/null
++++ b/include/linux/op13_stop.h
+@@ -0,0 +1,10 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef _LINUX_OP13_STOP_H
++#define _LINUX_OP13_STOP_H
++
++#include <linux/stop_machine.h>
++
++bool op13_stop_one_cpu_nowait(unsigned int cpu, cpu_stop_fn_t fn, void *arg,
++			      struct cpu_stop_work *work);
++
++#endif
+diff --git a/kernel/stop_machine.c b/kernel/stop_machine.c
+index e7a4b26..549d3c6 100644
+--- a/kernel/stop_machine.c
++++ b/kernel/stop_machine.c
+@@ -17,6 +17,7 @@
+ #include <linux/percpu.h>
+ #include <linux/sched.h>
+ #include <linux/stop_machine.h>
++#include <linux/op13_stop.h>
+ #include <linux/interrupt.h>
+ #include <linux/kallsyms.h>
+ #include <linux/smpboot.h>
+@@ -389,6 +390,15 @@ void stop_one_cpu_nowait(unsigned int cpu, cpu_stop_fn_t fn, void *arg,
+ }
+ EXPORT_SYMBOL_GPL(stop_one_cpu_nowait);
+ 
++/* WALT must release its migration reservation if a CPU goes offline. */
++bool op13_stop_one_cpu_nowait(unsigned int cpu, cpu_stop_fn_t fn, void *arg,
++			      struct cpu_stop_work *work)
++{
++	*work = (struct cpu_stop_work){ .fn = fn, .arg = arg, .caller = _RET_IP_ };
++	return cpu_stop_queue_work(cpu, work);
++}
++EXPORT_SYMBOL_GPL(op13_stop_one_cpu_nowait);
++
+ static bool queue_stop_cpus_work(const struct cpumask *cpumask,
+ 				 cpu_stop_fn_t fn, void *arg,
+ 				 struct cpu_stop_done *done)

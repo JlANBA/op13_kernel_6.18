@@ -1,0 +1,3723 @@
+diff --git a/cpu/close_loop/Kbuild b/cpu/close_loop/Kbuild
+new file mode 100644
+--- /dev/null
++++ b/cpu/close_loop/Kbuild
+@@ -0,0 +1,4 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-m += oplus_bsp_close_loop.o
++oplus_bsp_close_loop-y := close_loop.o
++ccflags-y += -I$(src) -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 -DCONFIG_SCHED_WALT_MODULE=1 -DCONFIG_OPLUS_ADD_CORE_CTRL_MASK -DCONFIG_OPLUS_FEATURE_SCHED_ASSIST -DCONFIG_OPLUS_SCHED_HALT_MASK_PRT -DCONFIG_OPLUS_FEATURE_FRAME_BOOST -DCONFIG_OPLUS_FEATURE_SCHED_EXT -DCONFIG_OPLUS_FEATURE_GEAS -DCONFIG_OPLUS_FEATURE_CPU_CLOSE_LOOP
+diff --git a/cpu/close_loop/close_loop.c b/cpu/close_loop/close_loop.c
+index e2e20e3..50ee4d0 100755
+--- a/cpu/close_loop/close_loop.c
++++ b/cpu/close_loop/close_loop.c
+@@ -5,9 +5,12 @@
+ 
+ #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
+ #include <linux/kprobes.h>
+-#include <../../../kernel/sched/walt/walt.h>
++#include "walt.h"	/* op13: WALT (scripts/build_walt.sh) */
+ #include <linux/sched/walt.h>
+ 
++/* Decimal pid/limit buffer, formerly from private fs/proc/internal.h. */
++#define PROC_NUMBUF 13
++
+ #include <linux/kernel.h>
+ #include <linux/pm_qos.h>
+ #include <linux/cpumask.h>
+diff --git a/cpu/cpufreq_bouncing/Kbuild b/cpu/cpufreq_bouncing/Kbuild
+new file mode 100644
+--- /dev/null
++++ b/cpu/cpufreq_bouncing/Kbuild
+@@ -0,0 +1,3 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-m += cpufreq_bouncing.o
++ccflags-y += -I$(src) -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 -DCONFIG_SCHED_WALT_MODULE=1 -DCONFIG_OPLUS_FEATURE_GKI_CPUFREQ_BOUNCING_MODULE=1
+diff --git a/cpu/cpufreq_bouncing/cpufreq_bouncing.c b/cpu/cpufreq_bouncing/cpufreq_bouncing.c
+--- a/cpu/cpufreq_bouncing/cpufreq_bouncing.c
++++ b/cpu/cpufreq_bouncing/cpufreq_bouncing.c
+@@ -877,6 +877,7 @@
+ 		init_complete = true;
+ 	}
+ }
++EXPORT_SYMBOL_GPL(cb_stuff_init);	/* op13: for WALT (scripts/oplus_fix.py) */
+ 
+ 
+ static int cpufreq_bouncing_register_callback(struct notifier_block *nb,
+diff --git a/cpu/cpufreq_bouncing/cpufreq_bouncing_mtk.c b/cpu/cpufreq_bouncing/cpufreq_bouncing_mtk.c
+--- a/cpu/cpufreq_bouncing/cpufreq_bouncing_mtk.c
++++ b/cpu/cpufreq_bouncing/cpufreq_bouncing_mtk.c
+@@ -852,7 +852,7 @@
+ 		if (!cb->ctl_inited) {
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
+ 			if (!cb_qos_kw) {
+-				cb_qos_kw = kthread_create_worker(0, "%s", "cb_qos_kw");
++				cb_qos_kw = kthread_run_worker(0, "%s", "cb_qos_kw");
+ 				if (!cb_qos_kw)
+ 					return -EFAULT;
+ 			}
+diff --git a/cpu/oplus_overload/Kbuild b/cpu/oplus_overload/Kbuild
+new file mode 100644
+--- /dev/null
++++ b/cpu/oplus_overload/Kbuild
+@@ -0,0 +1,4 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-m += oplus_bsp_task_overload.o
++oplus_bsp_task_overload-y := task_overload.o
++ccflags-y += -I$(src) -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 -DCONFIG_SCHED_WALT_MODULE=1 -DCONFIG_OPLUS_FEATURE_ABNORMAL_FLAG_MODULE=1
+diff --git a/cpu/oplus_overload/task_overload.c b/cpu/oplus_overload/task_overload.c
+index 7ad9914..55458a6 100755
+--- a/cpu/oplus_overload/task_overload.c
++++ b/cpu/oplus_overload/task_overload.c
+@@ -30,20 +30,22 @@
+ #include <linux/reciprocal_div.h>
+ #ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
+ #include <linux/sched/walt.h>
++
++/* Decimal pid/limit buffer, formerly from private fs/proc/internal.h. */
++#define PROC_NUMBUF 13
+ #endif
+-#include <../../fs/proc/internal.h>
+ 
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_FRAME_BOOST)
+-#include <../kernel/oplus_cpu/sched/frame_boost/frame_group.h>
++#include <frame_boost/frame_group.h>
+ #endif
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_SCHED_ASSIST)
+-#include <../kernel/oplus_cpu/sched/sched_assist/sa_common.h>
++#include <sched_assist/sa_common.h>
+ #endif
+-#include <../kernel/oplus_cpu/sched/sched_assist/sa_group.h>
++#include <sched_assist/sa_group.h>
+ 
+ 
+ #include <linux/sched/cputime.h>
+-#include "../../../kernel/sched/sched.h"
++#include <kernel/sched/sched.h>
+ #include <linux/cred.h>
+ #include "task_overload.h"
+ 
+@@ -128,7 +130,7 @@ static inline bool is_min_cluster_cpu(int cpu)
+ static inline unsigned long limited_capacity(int cpu)
+ {
+ #ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
+-	return capacity_orig_of(cpu);
++	return arch_scale_cpu_capacity(cpu);
+ #else
+ 	return cpu_rq(cpu)->cpu_capacity;
+ #endif
+@@ -137,7 +139,7 @@ static inline unsigned long limited_capacity(int cpu)
+ static inline unsigned long task_util(struct task_struct *p)
+ {
+ #if IS_ENABLED(CONFIG_SCHED_WALT)
+-	struct walt_task_struct *wts = (struct walt_task_struct *) p->android_vendor_data1;
++	struct walt_task_struct *wts = (struct walt_task_struct *)android_task_vendor_data(p);
+ 
+ 	return wts->demand_scaled;
+ #else
+@@ -162,10 +164,7 @@ static inline unsigned long cpu_util(int cpu)
+ 	return min_t(unsigned long, util, limited_capacity(cpu));
+ }
+ 
+-unsigned int uclamp_bucket_id(unsigned int clamp_value)
+-{
+-	return min_t(unsigned int, clamp_value / UCLAMP_BUCKET_DELTA, UCLAMP_BUCKETS - 1);
+-}
++/* uclamp_bucket_id(): kernel/sched/sched.h has it in 6.18 (vendor_fix618.py) */
+ 
+ void set_uclamp_max(struct task_struct *task)
+ {
+diff --git a/cpu/sched/frame_boost/Kbuild b/cpu/sched/frame_boost/Kbuild
+new file mode 100644
+--- /dev/null
++++ b/cpu/sched/frame_boost/Kbuild
+@@ -0,0 +1,4 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-m += oplus_bsp_frame_boost.o
++oplus_bsp_frame_boost-y := frame_boost.o frame_sysctl.o frame_info.o frame_group.o cluster_boost.o frame_debug.o frame_timer.o cfbt_boost.o cfbt_rescue.o cfbt_trace.o cfbt_config.o cfbt_cx_opt.o
++ccflags-y += -I$(src) -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 -DCONFIG_SCHED_WALT_MODULE=1 -DCONFIG_OPLUS_FEATURE_FRAME_BOOST_MODULE=1 -DCONFIG_OPLUS_FEATURE_GEAS_FDRIVE_MODULE=1 -DCONFIG_OPLUS_FEATURE_SCHED_CFBT_MODULE=1
+diff --git a/cpu/sched/frame_boost/cfbt_boost.c b/cpu/sched/frame_boost/cfbt_boost.c
+--- a/cpu/sched/frame_boost/cfbt_boost.c
++++ b/cpu/sched/frame_boost/cfbt_boost.c
+@@ -15,7 +15,7 @@
+ #include <linux/sched/task.h>
+ #include <linux/kernel.h>
+ #include <linux/printk.h>
+-#include <../kernel/oplus_cpu/sched/sched_assist/sa_common.h>
++#include <sched_assist/sa_common.h>
+ #include "cfbt_trace.h"
+ #include "cfbt_config.h"
+ #define DEFAULT_FRAME_RATE (60)
+diff --git a/cpu/sched/frame_boost/cfbt_boost.h b/cpu/sched/frame_boost/cfbt_boost.h
+--- a/cpu/sched/frame_boost/cfbt_boost.h
++++ b/cpu/sched/frame_boost/cfbt_boost.h
+@@ -7,7 +7,7 @@
+ #define _CFBT_BOOST_H
+ #include "cfbt_boost_struct.h"
+ #include "cfbt_config.h"
+-#include <../kernel/oplus_cpu/sched/sched_assist/sa_common.h>
++#include <sched_assist/sa_common.h>
+ 
+ int __cfbt_set_scene_start(struct cfbt_struct *data);
+ int __cfbt_set_scene_end(struct cfbt_struct *data);
+diff --git a/cpu/sched/frame_boost/cfbt_rescue.c b/cpu/sched/frame_boost/cfbt_rescue.c
+--- a/cpu/sched/frame_boost/cfbt_rescue.c
++++ b/cpu/sched/frame_boost/cfbt_rescue.c
+@@ -218,7 +218,7 @@
+ 
+ void __process_cfbt_timeout(struct timer_list *t)
+ {
+-	struct timer_data *timer_data = from_timer(timer_data, t, timer);
++	struct timer_data *timer_data = timer_container_of(timer_data, t, timer);
+ 	struct cfbt_frame_group *group = timer_data->grp;
+ 	const int last_stage = get_max_stage_count(get_cfbt_current_scene());
+ 	u64 frame_running_time = 0;
+diff --git a/cpu/sched/frame_boost/cluster_boost.c b/cpu/sched/frame_boost/cluster_boost.c
+--- a/cpu/sched/frame_boost/cluster_boost.c
++++ b/cpu/sched/frame_boost/cluster_boost.c
+@@ -1,7 +1,7 @@
+ #include <linux/sched.h>
+ #include <linux/sched/task.h>
+ #include <linux/uaccess.h>
+-#include <../kernel/oplus_cpu/sched/sched_assist/sa_common.h>
++#include <sched_assist/sa_common.h>
+ #include "frame_group.h"
+ #include "cluster_boost.h"
+ 
+diff --git a/cpu/sched/frame_boost/frame_boost.c b/cpu/sched/frame_boost/frame_boost.c
+--- a/cpu/sched/frame_boost/frame_boost.c
++++ b/cpu/sched/frame_boost/frame_boost.c
+@@ -18,7 +18,7 @@
+ #endif /* CONFIG_OPLUS_FEATURE_SCHED_CFBT */
+ 
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_SCHED_ASSIST)
+-#include <../kernel/oplus_cpu/sched/sched_assist/sa_common.h>
++#include <sched_assist/sa_common.h>
+ #endif
+ 
+ struct fbg_vendor_hook fbg_hook;
+@@ -74,8 +74,6 @@
+ {
+ 	int ret = 0;
+ 
+-	fbg_sysctl_init();
+-
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_SCHED_CFBT)
+ 	ret = cfbt_frame_group_init();
+ 	if (ret != 0)
+@@ -101,7 +99,9 @@
+ 		goto out;
+ 	ofb_debug("frame_timer init succeed!!\n");
+ 
+-	/* please register your hooks at the end of init. */
++	/* Publish controls only after the groups and timers are ready. */
++	fbg_dbg_init();
++	fbg_sysctl_init();
+ 	register_frame_group_vendor_hooks();
+ 
+ 	fbg_migrate_task_callback = fbg_skip_migration;
+@@ -109,11 +109,11 @@
+ 
+ 	kp.post_handler = rb_simple_write_handler_post;
+ 	ret = register_kprobe(&kp);
++	/* The trace reset probe is optional. Permanent hooks are now live. */
+ 	if (ret < 0) {
+-		pr_err("register_kprobe failed, returned %d\n", ret);
+-		goto out;
++		pr_warn("frame_boost: trace reset probe unavailable (%d)\n", ret);
++		ret = 0;
+ 	}
+-	fbg_dbg_init();
+ 
+ 	ofb_debug("oplus_bsp_frame_boost.ko init succeed!!\n");
+ 
+diff --git a/cpu/sched/frame_boost/frame_boost_trace.h b/cpu/sched/frame_boost/frame_boost_trace.h
+--- a/cpu/sched/frame_boost/frame_boost_trace.h
++++ b/cpu/sched/frame_boost/frame_boost_trace.h
+@@ -46,7 +46,7 @@
+ #ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
+ #define TRACE_INCLUDE_PATH .
+ #else
+-#define TRACE_INCLUDE_PATH ../../kernel/oplus_cpu/sched/frame_boost
++#define TRACE_INCLUDE_PATH .
+ #endif
+ 
+ #undef TRACE_INCLUDE_FILE
+diff --git a/cpu/sched/frame_boost/frame_debug.c b/cpu/sched/frame_boost/frame_debug.c
+--- a/cpu/sched/frame_boost/frame_debug.c
++++ b/cpu/sched/frame_boost/frame_debug.c
+@@ -176,7 +176,7 @@
+ 	for (i = 1; i < MAX_NUM_FBG_ID; i++) {
+ 		for (j = 0; j < max_msg_id; j++) {
+ 			verbose_msgs[i][j].val = -1;
+-			strncpy(verbose_msgs[i][j].msg, verbose_msgs[0][j].msg, MSG_COMM_LEN);
++			strscpy_pad(verbose_msgs[i][j].msg, verbose_msgs[0][j].msg, MSG_COMM_LEN);
+ 		}
+ 	}
+ 
+diff --git a/cpu/sched/frame_boost/frame_group.c b/cpu/sched/frame_boost/frame_group.c
+--- a/cpu/sched/frame_boost/frame_group.c
++++ b/cpu/sched/frame_boost/frame_group.c
+@@ -7,18 +7,16 @@
+ #include <linux/seq_file.h>
+ #include <linux/sched/cpufreq.h>
+ #include <linux/syscore_ops.h>
+-#include <drivers/android/binder_internal.h>
+ #include <linux/sched/cputime.h>
+ #include <kernel/sched/sched.h>
+ #include <linux/reciprocal_div.h>
+ 
+-#include <trace/hooks/binder.h>
+ #include <trace/hooks/sched.h>
+ #include <trace/events/sched.h>
+ #include <trace/events/task.h>
+ #include <trace/events/power.h>
+ 
+-#include <../kernel/oplus_cpu/sched/sched_assist/sa_common.h>
++#include <sched_assist/sa_common.h>
+ #include "frame_boost.h"
+ #include "cluster_boost.h"
+ #include "frame_debug.h"
+@@ -343,12 +341,12 @@
+ }
+ EXPORT_SYMBOL_GPL(fbg_ktime_get_ns);
+ 
+-static void fbg_resume(void)
++static void fbg_resume(void *data)
+ {
+ 	fbg_ktime_suspended = false;
+ }
+ 
+-static int fbg_suspend(void)
++static int fbg_suspend(void *data)
+ {
+ 	ktime_last = ktime_get();
+ 	fbg_ktime_suspended = true;
+@@ -359,6 +357,7 @@
+ 	.resume		= fbg_resume,
+ 	.suspend	= fbg_suspend
+ };
++static struct syscore fbg_syscore = { .ops = &fbg_syscore_ops };
+ 
+ /***************************************************
+  * add/remove static frame task to/from frame group
+@@ -1043,16 +1042,10 @@
+ 		add_binder_to_frame_group(binder_th_task, current);
+ }
+ #endif
+-/*
+- * fbg_binder_restore_priority_hook - check if the binder thread should be remove from
+- *             frame group after finishing their work
+- * @task: binder thread that finished binder request and restore to saved priority.
+- * @t: binder transaction that to be finished
+- *       the other paramenter is unused
+- */
+-static void fbg_binder_restore_priority_hook(void *unused, struct binder_transaction *t,
+-	struct task_struct *task)
+-{
++/* Rust Binder callbacks run in the receiving thread. */
++static void fbg_binder_restore_priority_hook(void *unused, int saved_boost)
++{
++	struct task_struct *task = current;
+ 	struct task_struct *task_removed = NULL;
+ 	struct oplus_task_struct *ots = get_oplus_task_struct(task);
+ 	unsigned long flags;
+@@ -1075,44 +1068,10 @@
+ 	}
+ }
+ 
+-/*
+- * fbg_binder_wait_for_work_hook - check if the binder thread should be remove from
+- *             frame group before insert to idle binder list
+- * @task: binder thread
+- * @do_proc_work: whether the binder thread is waiting for new request
+- *       the other paramenter is unused
+- */
+-static void fbg_binder_wait_for_work_hook(void *unused, bool do_proc_work,
+-	struct binder_thread *tsk, struct binder_proc *proc)
+-{
+-	struct task_struct *task_removed = NULL;
+-	struct oplus_task_struct *ots = get_oplus_task_struct(tsk->task);
+-	unsigned long flags;
+-	raw_spinlock_t *lock = NULL;
+-
+-	if (IS_ERR_OR_NULL(ots))
+-		return;
+-
+-	if (do_proc_work) {
+-		lock = task_get_frame_group_lock(ots);
+-		if (lock == NULL)
+-			return;
+-
+-		raw_spin_lock_irqsave(lock, flags);
+-		task_removed = remove_binder_from_frame_group(tsk->task);
+-		raw_spin_unlock_irqrestore(lock, flags);
+-	}
+-
+-	if (task_removed) {
+-		put_task_struct(task_removed);
+-	}
+-}
+-
+-static void fbg_sync_txn_recvd_hook(void *unused, struct task_struct *tsk, struct task_struct *from)
+-{
+-	add_binder_to_frame_group(tsk, from);
+-}
+-
++static void fbg_sync_txn_recvd_hook(void *unused, struct task_struct *from, int *saved_boost)
++{
++	add_binder_to_frame_group(current, from);
++}
+ 
+ /*********************************
+  * load tracking for frame group
+@@ -1355,11 +1314,11 @@
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_VT_CAP)
+ 		cap = real_cpu_cap[cpu];
+ #else
+-		cap = capacity_orig_of(cpu);
++		cap = arch_scale_cpu_capacity(cpu);
+ #endif
+ 		/* We sort cluster list by using arch_scale_cpu_capacity() when
+ 		 * build_clusters(). But here we consider freqlimit case and use
+-		 * capacity_orig_of() to find the max cluster
++		 * arch_scale_cpu_capacity() to find the max cluster
+ 		 */
+ 		if (cap > max_cap) {
+ 			max_cap = cap;
+@@ -2100,7 +2059,7 @@
+ }
+ 
+ static void fbg_update_task_util_hook(void *unused, struct task_struct *tsk,
+-	u64 runtime, u64 vruntime)
++	u64 runtime)
+ {
+ 	fbg_update_task_util(tsk, runtime, true);
+ }
+@@ -2377,7 +2336,7 @@
+ 	if (sched_feat(UTIL_EST))
+ 		util = max(util, READ_ONCE(cfs_rq->avg.util_est));
+ 
+-	return min_t(unsigned long, util, capacity_orig_of(cpu));
++	return min_t(unsigned long, util, arch_scale_cpu_capacity(cpu));
+ }
+ 
+ static inline unsigned long task_util(struct task_struct *p)
+@@ -2465,7 +2424,7 @@
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_VT_CAP)
+ 	return min_t(unsigned long, util, real_cpu_cap[cpu]);
+ #else
+-	return min_t(unsigned long, util, capacity_orig_of(cpu));
++	return min_t(unsigned long, util, arch_scale_cpu_capacity(cpu));
+ #endif
+ }
+ 
+@@ -2695,7 +2654,7 @@
+  */
+ bool fbg_need_up_migration(struct task_struct *p, struct rq *rq)
+ {
+-	unsigned long cpu_capacity = capacity_orig_of(cpu_of(rq));
++	unsigned long cpu_capacity = arch_scale_cpu_capacity(cpu_of(rq));
+ 	struct frame_group *grp = NULL;
+ 	struct oplus_sched_cluster *cluster = NULL;
+ 	struct oplus_task_struct *ots = NULL;
+@@ -2722,7 +2681,7 @@
+ 			(cpu_capacity < real_cpu_cap[cpumask_first(&cluster->cpus)]);
+ #else
+ 	return group_task_fits_cluster_cpus(p, cluster) &&
+-		(cpu_capacity < capacity_orig_of(cpumask_first(&cluster->cpus)));
++		(cpu_capacity < arch_scale_cpu_capacity(cpumask_first(&cluster->cpus)));
+ #endif
+ }
+ EXPORT_SYMBOL_GPL(fbg_need_up_migration);
+@@ -2766,7 +2725,7 @@
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_VT_CAP)
+ 	return real_cpu_cap[dst_cpu] < real_cpu_cap[cpumask_first(&cluster->cpus)];
+ #else
+-	return capacity_orig_of(dst_cpu) < capacity_orig_of(cpumask_first(&cluster->cpus));
++	return arch_scale_cpu_capacity(dst_cpu) < arch_scale_cpu_capacity(cpumask_first(&cluster->cpus));
+ #endif
+ }
+ EXPORT_SYMBOL_GPL(fbg_skip_migration);
+@@ -2807,7 +2766,7 @@
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_VT_CAP)
+ 	fits = real_cpu_cap[cpu] >= grp_util;
+ #else
+-	fits = capacity_orig_of(cpu) >= grp_util;
++	fits = arch_scale_cpu_capacity(cpu) >= grp_util;
+ #endif
+ 
+ 	if (unlikely(sysctl_frame_boost_debug & DEBUG_FTRACE))
+@@ -2816,7 +2775,7 @@
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_VT_CAP)
+ 			real_cpu_cap[cpu], fits);
+ #else
+-			capacity_orig_of(cpu), fits);
++			arch_scale_cpu_capacity(cpu), fits);
+ #endif
+ 
+ 	return fits;
+@@ -2941,7 +2900,7 @@
+ 	if (!__frame_boost_enabled())
+ 		return;
+ 
+-	if (!rq->cfs.h_nr_running)
++	if (!rq->cfs.h_nr_queued)
+ 		return;
+ 
+ 	grp = frame_boost_groups[GAME_FRAME_GROUP_ID];
+@@ -3101,23 +3060,17 @@
+ 
+ 	if (!strncmp(action, "timekeeping_freeze", 18)) {
+ 		if (start)
+-			fbg_suspend();
++			fbg_suspend(NULL);
+ 		else
+-			fbg_resume();
++			fbg_resume(NULL);
+ 	}
+ }
+ 
+ void register_frame_group_vendor_hooks(void)
+ {
+-	/* Register vender hook in driver/android/binder.c */
+-#ifdef TODO_DELME
+-	register_android_vh_binder_proc_transaction_finish(fbg_binder_wakeup_hook, NULL);
+-#endif
+-	register_trace_android_vh_binder_restore_priority(fbg_binder_restore_priority_hook, NULL);
+-	register_trace_android_vh_binder_wait_for_work(fbg_binder_wait_for_work_hook, NULL);
+-	register_trace_android_vh_sync_txn_recvd(fbg_sync_txn_recvd_hook, NULL);
+-
+-	/* Register vendor hook in fs/exec.c */
++	register_trace_android_vh_op13_binder_restore(fbg_binder_restore_priority_hook, NULL);
++	register_trace_android_vh_op13_binder_receive(fbg_sync_txn_recvd_hook, NULL);
++
+ 	register_trace_task_rename(task_rename_hook, NULL);
+ 
+ 	/* Register vender hook in kernel/sched/fair.c{rt.c|deadline.c} */
+@@ -3260,7 +3213,7 @@
+ 			arch_scale_cpu_capacity(cpumask_first(&cluster->cpus)),
+ 			num_possible_cpus());
+ 
+-	register_syscore_ops(&fbg_syscore_ops);
++	register_syscore(&fbg_syscore);
+ 
+ 	init_irq_work(&game_ed_irq_work, fbg_game_ed_irq_work);
+ 
+diff --git a/cpu/sched/frame_boost/frame_sysctl.c b/cpu/sched/frame_boost/frame_sysctl.c
+--- a/cpu/sched/frame_boost/frame_sysctl.c
++++ b/cpu/sched/frame_boost/frame_sysctl.c
+@@ -54,7 +54,7 @@
+ 	return HRTIMER_NORESTART;
+ }
+ 
+-static int input_boost_ctrl_handler(struct ctl_table *table, int write, void __user *buffer,
++static int input_boost_ctrl_handler(const struct ctl_table *table, int write, void __user *buffer,
+ 	size_t *lenp, loff_t *ppos)
+ {
+ 	int result;
+@@ -70,7 +70,7 @@
+ 	return result;
+ }
+ 
+-static int slide_boost_ctrl_handler(struct ctl_table *table, int write, void __user *buffer,
++static int slide_boost_ctrl_handler(const struct ctl_table *table, int write, void __user *buffer,
+ 	size_t *lenp, loff_t *ppos)
+ {
+ 	int result;
+@@ -143,7 +143,7 @@
+ 	return -1;
+ }
+ 
+-static int fps_data_ctrl_handler(struct ctl_table *table, int write, void __user *buffer,
++static int fps_data_ctrl_handler(const struct ctl_table *table, int write, void __user *buffer,
+ 	size_t *lenp, loff_t *ppos)
+ {
+ 	int ret, cnt = 0;
+@@ -175,7 +175,7 @@
+ 		}
+ 
+ 		buf[MAX_FPS_DATA_SIZE - 1] = '\0';
+-		strncpy((char *)table->data, buf, MAX_FPS_DATA_SIZE);
++		strscpy_pad((char *)table->data, buf, MAX_FPS_DATA_SIZE);
+ 		ret = proc_dostring(table, write, buffer, lenp, ppos);
+ 	}
+ 
+@@ -226,7 +226,6 @@
+ 		.mode		= 0666,
+ 		.proc_handler	= fps_data_ctrl_handler,
+ 	},
+-	{ }
+ };
+ 
+ void fbg_sysctl_init(void)
+@@ -241,8 +240,7 @@
+ 
+ 	ib_last_time = ktime_get();
+ 	intput_boost_duration = INPUT_BOOST_DURATION;
+-	hrtimer_init(&ibtimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+-	ibtimer.function = &input_boost_timeout;
++	hrtimer_setup(&ibtimer, &input_boost_timeout, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 
+ 	hdr = register_sysctl("fbg", frame_boost_table);
+ 	kmemleak_not_leak(hdr);
+diff --git a/cpu/sched/frame_boost/frame_timer.c b/cpu/sched/frame_boost/frame_timer.c
+--- a/cpu/sched/frame_boost/frame_timer.c
++++ b/cpu/sched/frame_boost/frame_timer.c
+@@ -180,13 +180,11 @@
+ 			return -1;
+ 
+ 		raw_spin_lock_init(&ft->step_lock);
+-		hrtimer_init(&ft->frame_step_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+-		ft->frame_step_timer.function = frame_step_timeout;
++		hrtimer_setup(&ft->frame_step_timer, frame_step_timeout, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 		ft->step_state = FRAME_STEP_DEFAULT;
+ 
+ 		raw_spin_lock_init(&ft->half_vsync_lock);
+-		hrtimer_init(&ft->frame_half_vsync_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+-		ft->frame_half_vsync_timer.function = frame_half_vsync_timeout;
++		hrtimer_setup(&ft->frame_half_vsync_timer, frame_half_vsync_timeout, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 		ft->half_vsync_state = FRAME_STEP_DEFAULT;
+ 
+ 		ft->info = info;
+diff --git a/cpu/sched/sched_assist/Kbuild b/cpu/sched/sched_assist/Kbuild
+new file mode 100644
+--- /dev/null
++++ b/cpu/sched/sched_assist/Kbuild
+@@ -0,0 +1,4 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-m += oplus_bsp_sched_assist.o
++oplus_bsp_sched_assist-y := sched_assist.o sa_common.o sa_sysfs.o sa_exec.o sa_fair.o sa_jankinfo.o sa_oemdata.o sa_priority.o sa_ddl.o sa_group.o sa_audio.o sa_balance.o sa_pipeline.o sa_blockio.o
++ccflags-y += -I$(src) -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 -DCONFIG_SCHED_WALT_MODULE=1 -DCONFIG_OPLUS_FEATURE_SCHED_ASSIST_MODULE=1 -DCONFIG_OPLUS_FEATURE_PIPELINE_MODULE=1 -DCONFIG_OPLUS_FEATURE_LOADBALANCE_MODULE=1 -DCONFIG_OPLUS_FEATURE_SCHED_DDL_MODULE=1 -DCONFIG_OPLUS_SCHED_GROUP_OPT_MODULE=1 -DCONFIG_OPLUS_CPU_AUDIO_PERF_MODULE=1 -DCONFIG_BLOCKIO_UX_OPT_MODULE=1
+diff --git a/cpu/sched/sched_assist/cputime.h b/cpu/sched/sched_assist/cputime.h
+--- a/cpu/sched/sched_assist/cputime.h
++++ b/cpu/sched/sched_assist/cputime.h
+@@ -6,16 +6,15 @@
+ #define TRACE_SYSTEM cputime
+ 
+ #undef TRACE_INCLUDE_PATH
+-#define TRACE_INCLUDE_PATH ../../kernel/oplus_cpu/sched/sched_assist
++#define TRACE_INCLUDE_PATH .
+ 
+ #if !defined(_TRACE_HOOK_CPUTIME_H) || defined(TRACE_HEADER_MULTI_READ)
+ #define _TRACE_HOOK_CPUTIME_H
+ 
+ #include <trace/hooks/vendor_hooks.h>
+ 
+-DECLARE_HOOK(android_vh_account_task_time,
+-	TP_PROTO(struct task_struct *p, struct rq *rq, int user_tick, int ticks),
+-	TP_ARGS(p, rq, user_tick, ticks));
++/* op13: the kernel's own since 6.12: 3 arguments, one tick a call (scripts/oplus_fix.py) */
++#include <trace/hooks/sched.h>
+ 
+ 
+ #endif /* _TRACE_HOOK_CPUTIME_H */
+diff --git a/cpu/sched/sched_assist/hmbird_common.h b/cpu/sched/sched_assist/hmbird_common.h
+--- a/cpu/sched/sched_assist/hmbird_common.h
++++ b/cpu/sched/sched_assist/hmbird_common.h
+@@ -5,7 +5,6 @@
+ #ifndef _HMBIRD_COMMON_H_
+ #define _HMBIRD_COMMON_H_
+ 
+-#include <linux/sa_common.h>
+ #include <linux/cpumask.h>
+ 
+ struct scx_entity {
+diff --git a/cpu/sched/sched_assist/sa_balance.c b/cpu/sched/sched_assist/sa_balance.c
+index 5245b4e..a4000f3 100755
+--- a/cpu/sched/sched_assist/sa_balance.c
++++ b/cpu/sched/sched_assist/sa_balance.c
+@@ -8,6 +8,7 @@
+ #include <linux/cpuidle.h>
+ #include <trace/hooks/sched.h>
+ #include <kernel/sched/sched.h>
++#include <linux/op13_stop.h>
+ 
+ #include "sa_common.h"
+ #include "sa_fair.h"
+@@ -497,7 +498,9 @@ static inline int migrate_degrades_locality(struct task_struct *p,
+ }
+ #endif
+ 
+-const_debug unsigned int sysctl_sched_migration_cost	= 500000UL;
++/* op13: its own copy; sched.h declares the kernel's (scripts/oplus_fix.py) */
++static unsigned int k618_sched_migration_cost = 500000UL;
++#define sysctl_sched_migration_cost k618_sched_migration_cost
+ 
+ /*
+  * Is this task likely cache-hot:
+@@ -529,8 +532,8 @@ static int task_hot(struct task_struct *p, struct lb_env *env)
+ 	/*
+ 	 * Buddy candidates are cache hot:
+ 	 */
+ 	if (sched_feat(CACHE_HOT_BUDDY) && env->dst_rq->nr_running &&
+-			&p->se == cfs_rq_of(&p->se)->next)
++			&p->se == env->src_rq->cfs.next)
+ 		return 1;
+ 
+ 	if (sysctl_sched_migration_cost == -1)
+@@ -615,6 +618,9 @@ int can_migrate_task(struct task_struct *p, struct lb_env *env)
+ 
+ 	lockdep_assert_rq_held(env->src_rq);
+ 
++	if (p->se.sched_delayed)	/* op13: 6.12+ (OnePlus' 6.12 port) */
++		return 0;
++
+ 	/*
+ 	 * del by oplus.
+ 	 * trace_android_rvh_can_migrate_task(p, env->dst_cpu, &can_migrate);
+@@ -758,20 +764,20 @@ __maybe_unused static struct task_struct *detach_one_task(struct lb_env *env)
+ /*
+  * attach_task() -- attach the task detached by detach_task() to its new rq.
+  */
+-static void attach_task(struct rq *rq, struct task_struct *p)
++static void __maybe_unused k618_fair_attach_task(struct rq *rq, struct task_struct *p)
+ {
+ 	lockdep_assert_rq_held(rq);
+ 
+ 	WARN_ON(task_rq(p) != rq);
+ 	activate_task(rq, p, ENQUEUE_NOCLOCK);
+-	check_preempt_curr(rq, p, 0);
++	wakeup_preempt(rq, p, 0);
+ }
+ 
+ /*
+  * attach_one_task() -- attaches the task returned from detach_one_task() to
+  * its new rq.
+  */
+-static void attach_one_task(struct rq *rq, struct task_struct *p)
++static void __maybe_unused k618_fair_attach_one_task(struct rq *rq, struct task_struct *p)
+ {
+ 	struct rq_flags rf;
+ 
+@@ -916,6 +922,12 @@ bool task_is_runnable_on_runqueue(struct task_struct *tsk)
+ 	if (READ_ONCE((tsk)->__state) != TASK_RUNNING)
+ 		return false;
+ 
++	if (tsk->se.sched_delayed)	/* op13: 6.12+ (OnePlus' 6.12 port) */
++		return false;
++
++	if (test_task_is_fair(tsk) && !tsk->se.on_rq)	/* op13: 7.3 throttled limbo */
++		return false;
++
+ 	return ((tsk->on_rq == TASK_ON_RQ_QUEUED) && !smp_load_acquire(&tsk->on_cpu));
+ }
+ 
+@@ -1891,7 +1900,7 @@ static noinline bool oplus_migrate_running_ux(void *data, struct rq *rq)
+ 	/*
+ 	 * Wake up the migration/X to migrate the running task.
+ 	 */
+-	ret = stop_one_cpu_nowait(prev_cpu,
++	ret = op13_stop_one_cpu_nowait(prev_cpu,
+ 		oplus_active_load_balance_cpu_stop, rq,
+ 		&rq->active_balance_work);
+ 	if (ret)
+@@ -1971,7 +1980,7 @@ static struct task_struct *oplus_pick_runnable_ux(
+ 			continue;
+ 
+ 		/* pick a task in runnable state. */
+-		if (!task_is_runnable(task))
++		if (!oplus_task_is_runnable(task))
+ 			continue;
+ 
+ 		/* Determine whether the runnable time has exceeded the threshold. */
+@@ -2039,7 +2048,7 @@ static noinline bool oplus_migrate_runnable_ux(void *data, struct rq *rq)
+ 	/*
+ 	 * Wake up the migration/X to migrate the runnable task.
+ 	 */
+-	ret = stop_one_cpu_nowait(this_cpu,
++	ret = op13_stop_one_cpu_nowait(this_cpu,
+ 		oplus_active_load_balance_cpu_stop, rq,
+ 		&rq->active_balance_work);
+ 
+@@ -2312,7 +2321,7 @@ static noinline bool oplus_migrate_running_rt(void *data,
+ 	/*
+ 	 * Wake up the migration/X to migrate the running task.
+ 	 */
+-	ret = stop_one_cpu_nowait(prev_cpu,
++	ret = op13_stop_one_cpu_nowait(prev_cpu,
+ 		oplus_active_load_balance_cpu_stop_for_rt, rq,
+ 		&rq->active_balance_work);
+ 
+@@ -2620,7 +2629,7 @@ static noinline bool oplus_tickpull_running_ux(void *data, struct rq *rq)
+ 			/*
+ 			 * Wake up the migration/X to migrate the running task.
+ 			 */
+-			ret = stop_one_cpu_nowait(iter_cpu,
++			ret = op13_stop_one_cpu_nowait(iter_cpu,
+ 				oplus_active_load_balance_cpu_stop, iter_rq,
+ 				&iter_rq->active_balance_work);
+ 			if (!ret)
+@@ -2892,7 +2901,7 @@ inline unsigned long cpu_util(int cpu)
+ 		util = max(util, util_est);
+ 	}
+ 
+-	return min_t(unsigned long, util, capacity_orig_of(cpu));
++	return min_t(unsigned long, util, arch_scale_cpu_capacity(cpu));
+ }
+ 
+ #define fits_capacity(util, max)	((util) * 1280 < (max) * 1024)
+@@ -2947,7 +2956,7 @@ static struct task_struct *oplus_pick_runnable_rt_boost(
+ 		 * It is possible that tasks in the rt_boost group are not
+ 		 * on the runqueue and have entered a blocked state.
+ 		 */
+-		if (!task_is_runnable(task))
++		if (!oplus_task_is_runnable(task))
+ 			continue;
+ 
+ 		/*
+@@ -3497,7 +3506,7 @@ static bool oplus_newidle_balance_pull_runnable_for_pipeline(
+ 	struct task_struct *p;
+ 	struct task_struct *pull_me = NULL;
+ 
+-	if (prime_rq->cfs.h_nr_running <= 1)
++	if (prime_rq->cfs.h_nr_queued <= 1)
+ 		return false;
+ 
+ 	if (ux_cputopo.cls_nr <= 2)
+@@ -3530,6 +3539,9 @@ static bool oplus_newidle_balance_pull_runnable_for_pipeline(
+ 		if (p == prime_pipeline_task)
+ 			continue;
+ 
++		if (p->se.sched_delayed)	/* op13: 6.12+ (OnePlus' 6.12 port) */
++			continue;
++
+ 		pull_me = p;
+ 		break;
+ 	}
+@@ -3655,13 +3667,13 @@ out:
+ 	 * the runnable state and will not get a chance to run for a
+ 	 * long time.
+ 	 */
+-	if (this_rq->cfs.h_nr_running && !*pulled_task)
++	if (this_rq->cfs.h_nr_queued && !*pulled_task)
+ 		*pulled_task = 1;
+ 
+ 	/*
+ 	 * Is there a task of a high priority class?
+ 	 */
+-	if (this_rq->nr_running != this_rq->cfs.h_nr_running)
++	if (this_rq->nr_running != this_rq->cfs.h_nr_queued)
+ 		*pulled_task = -1;
+ 
+ 	if (*pulled_task)
+@@ -3717,9 +3729,9 @@ out:
+ 
+ #ifdef DEBUG_LB_NEWIDLE_HIT
+ 	trace_printk("DEBUG_LB_NEWIDLE_HIT[%d]: cpu=%d, pulled_task=%d, "
+-		"done=%d, nr_running=%d, h_nr_running=%d\n",
++		"done=%d, nr_running=%d, h_nr_queued=%d\n",
+ 		__LINE__, this_cpu, *pulled_task, *done,
+-		this_rq->nr_running, this_rq->cfs.h_nr_running);
++		this_rq->nr_running, this_rq->cfs.h_nr_queued);
+ #endif
+ 
+ 	return ret;
+@@ -3746,7 +3758,7 @@ static int oplus_get_cluster_util(int cpu)
+ 			continue;
+ #endif
+ 		total_util += cpu_util(cpu);
+-		total_capacity += capacity_orig_of(cpu);
++		total_capacity += arch_scale_cpu_capacity(cpu);
+ 	}
+ 
+ 	/* in percent format. */
+@@ -3849,7 +3861,7 @@ bool __oplus_newidle_balance(void *data, struct rq *this_rq,
+ 	/*
+ 	 * no tasks to be pulled.
+ 	 */
+-	if (!READ_ONCE(rd->overload))
++	if (!READ_ONCE(rd->overloaded))
+ 		return false;
+ 
+ 	enough_idle = (this_rq->avg_idle > NEWIDLE_BALANCE_IDLE_THRESHOLD);
+@@ -3863,11 +3875,11 @@ bool __oplus_newidle_balance(void *data, struct rq *this_rq,
+ 	is_migration = !strncmp(this_rq->curr->comm, "migration/", 10);
+ 
+ 	trace_printk("DEBUG_LB_NEWIDLE_HIT[%d]: cpu=%d, current=%s$%d, "
+-			"nr_running=%d, h_nr_running=%d, high_prio=%d "
++			"nr_running=%d, h_nr_queued=%d, high_prio=%d "
+ 			"is_migration=%d\n",
+ 		__LINE__, this_cpu, this_rq->curr->comm, this_rq->curr->pid,
+-		this_rq->nr_running, this_rq->cfs.h_nr_running,
+-		this_rq->nr_running != this_rq->cfs.h_nr_running,
++		this_rq->nr_running, this_rq->cfs.h_nr_queued,
++		this_rq->nr_running != this_rq->cfs.h_nr_queued,
+ 		is_migration);
+ 
+ 	oplus_loadbalance_systrace_print(OPLUS_LB_SYSTRACE_PID,
+@@ -3981,7 +3993,7 @@ void show_trackme_stats(void)
+ 			"running=%llu, runnable=%llu, thres=%d-%d, "
+ 			"max_running_time=%llu, max_runnable_time=%llu, "
+ 			"curr=%s$%d, is_idle=%d, preempt=%d, tif=%d, "
+-			"nr_running=%d, h_nr_running=%d\n",
++			"nr_running=%d, h_nr_queued=%d\n",
+ 			i, tsk->comm, tsk->pid,
+ 			tsk->__state, tsk->on_cpu, tsk->on_rq,
+ 			running_time, runnable_time,
+@@ -3991,7 +4003,7 @@ void show_trackme_stats(void)
+ 			tk_array[i].max_runnable_time,
+ 			curr->comm, curr->pid, is_idle, preempt,
+ 			test_ti_thread_flag(task_thread_info(curr), TIF_NEED_RESCHED),
+-			rq->nr_running, rq->cfs.h_nr_running);
++			rq->nr_running, rq->cfs.h_nr_queued);
+ 
+ 		/*
+ 		 * No log if the task is in the running/runnable state
+@@ -4596,12 +4608,12 @@ static void ut_dump_cpu_state(void)
+ 
+ 		trace_printk("DEBUG_LB_TEST[%d]: cpu=%d, name=%s, desc=%s,"
+ 				" exit_latency=%dus, online=%d, active=%d, idle=%d,"
+-				" available_idle=%d, nr_running=%d, h_nr_running=%d\n",
++				" available_idle=%d, nr_running=%d, h_nr_queued=%d\n",
+ 			__LINE__, i,
+ 			idle?idle->name:"NULL", idle?idle->desc:"NULL",
+ 			idle?idle->exit_latency:0, cpu_online(i), cpu_active(i),
+ 			oplus_idle_cpu(i), available_idle_cpu(i),
+-			cpu_rq(i)->nr_running, cpu_rq(i)->cfs.h_nr_running);
++			cpu_rq(i)->nr_running, cpu_rq(i)->cfs.h_nr_queued);
+ 
+ 		cpuidle_exit_latency_systrace(i, idle?idle->exit_latency:0);
+ 	}
+diff --git a/cpu/sched/sched_assist/sa_blockio.c b/cpu/sched/sched_assist/sa_blockio.c
+--- a/cpu/sched/sched_assist/sa_blockio.c
++++ b/cpu/sched/sched_assist/sa_blockio.c
+@@ -21,7 +21,7 @@
+ #include <linux/jiffies.h>
+ #include <linux/futex.h>
+ #include <linux/sched/cputime.h>
+-#include <../kernel/sched/sched.h>
++#include <kernel/sched/sched.h>
+ #include <trace/hooks/vendor_hooks.h>
+ #include <trace/hooks/sched.h>
+ #include <trace/hooks/mm.h>
+@@ -56,15 +56,12 @@
+ {
+ 	int ret = 0;
+ 
+-	ret = register_trace_android_vh_dm_bufio_shrink_scan_bypass(
+-			dm_bufio_shrink_scan_bypass_handler, NULL);
++	(void)dm_bufio_shrink_scan_bypass_handler;	/* op13: no such hook in 6.18 (scripts/oplus_fix.py) */
+ 	return ret;
+ }
+ 
+ static void unregister_blockio_vendor_hooks(void)
+ {
+-	unregister_trace_android_vh_dm_bufio_shrink_scan_bypass(
+-			dm_bufio_shrink_scan_bypass_handler, NULL);
+ }
+ 
+ int sa_blockio_init(void)
+diff --git a/cpu/sched/sched_assist/sa_common.c b/cpu/sched/sched_assist/sa_common.c
+index b88c1c7..afef871 100755
+--- a/cpu/sched/sched_assist/sa_common.c
++++ b/cpu/sched/sched_assist/sa_common.c
+@@ -17,7 +17,6 @@
+ #include <linux/string.h>
+ #include <linux/sched/cputime.h>
+ #include <kernel/sched/sched.h>
+-#include <fs/proc/internal.h>
+ #include <linux/signal.h>
+ #include <linux/cpufeature.h>
+ #include <linux/sched/clock.h>
+@@ -39,7 +38,7 @@
+ #endif
+ 
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_FRAME_BOOST)
+-#include <../kernel/oplus_cpu/sched/frame_boost/frame_group.h>
++#include <frame_boost/frame_group.h>
+ #endif
+ 
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_SCHED_DDL)
+@@ -47,7 +46,7 @@
+ #endif
+ 
+ #if IS_ENABLED(CONFIG_OPLUS_SCHED_TUNE)
+-#include <../kernel/oplus_cpu/sched/sched_tune/tune.h>
++#include <sched_tune/tune.h>
+ #endif
+ 
+ #if IS_ENABLED(CONFIG_OPLUS_SCHED_GROUP_OPT)
+@@ -68,9 +67,7 @@
+ #endif
+ #include "sa_exec.h"
+ 
+-#define CREATE_TRACE_POINTS
+-#include "cputime.h"
+-#undef CREATE_TRACE_POINTS
++#include "cputime.h"	/* op13: the kernel's hook, not created here (scripts/oplus_fix.py) */
+ 
+ #define CREATE_TRACE_POINTS
+ #include "trace_sched_assist.h"
+@@ -164,6 +161,13 @@ void register_sched_assist_locking_ops(struct sched_assist_locking_ops *ops)
+ 		pr_warn("sched_assist_locking_ops has already been registered!\n");
+ }
+ EXPORT_SYMBOL_GPL(register_sched_assist_locking_ops);
++
++/* HMBird can query the registered lock provider without a hard dependency. */
++bool sa_has_lock_provider(void)
++{
++	return READ_ONCE(locking_ops) != NULL;
++}
++EXPORT_SYMBOL_GPL(sa_has_lock_provider);
+ #endif
+ 
+ #define TOPAPP 4
+@@ -396,13 +400,16 @@ void update_ux_sched_cputopo(void)
+ }
+ EXPORT_SYMBOL(update_ux_sched_cputopo);
+ 
+-bool task_is_runnable(struct task_struct *task)
++bool oplus_task_is_runnable(struct task_struct *task)	/* op13: the kernel has task_is_runnable() */
+ {
+ 	if (!task)
+ 		return false;
+ 
+ 	if (READ_ONCE((task)->__state) != TASK_RUNNING)
+ 		return false;
+ 
++	if (test_task_is_fair(task) && (!task->se.on_rq || task->se.sched_delayed))
++		return false;
++
+ 	return (task->on_rq && !task->on_cpu);
+ }
+@@ -461,6 +465,20 @@ extern bool oplus_pipeline_task_skip_ux_change(struct oplus_task_struct *ots, in
+  *    RELEASE(ux_list->lock)
+ 
+ */
++static int (*op13_scx_ux_update)(struct task_struct *, int);
++
++void hmbird_update_ux_state_cb_init(int (*func)(struct task_struct *, int))
++{
++	WRITE_ONCE(op13_scx_ux_update, func);
++}
++EXPORT_SYMBOL_GPL(hmbird_update_ux_state_cb_init);
++
++void locking_state_systrace_c(unsigned int cpu, struct task_struct *p)
++{
++	LOCKING_CALL_OP(state_systrace_c, cpu, p);
++}
++EXPORT_SYMBOL_GPL(locking_state_systrace_c);
++
+ void oplus_set_ux_state_lock(struct task_struct *t, int ux_state, int inherit_type, bool need_lock_rq)
+ {
+ 	struct rq *rq;
+@@ -537,6 +555,16 @@ void oplus_set_ux_state_lock(struct task_struct *t, int ux_state, int inherit_ty
+ 
+ 	if (ux_state == ots->ux_state)
+ 		goto out;
++	if (task_on_scx(t)) {
++		int (*update)(struct task_struct *, int) = READ_ONCE(op13_scx_ux_update);
++
++		ots->ux_state = ux_state;
++		ots->ux_priority = ux_state_to_priority(ux_state);
++		ots->ux_nice = ux_type_to_nice(ux_state);
++		if (update)
++			update(t, ux_state);
++		goto out;
++	}
+ 	/* just save ux state, if it is rt */
+ 	if (unlikely(!test_task_is_fair(t))) {
+ 		/* rt task set ux_state as well */
+@@ -617,7 +645,7 @@ set:
+ 		}
+ 		ots->ux_priority = -1;
+ 		ots->ux_nice = -1;
+-	} else if (task_on_rq_queued(t)) {
++	} else if (task_on_rq_queued(t) && t->se.on_rq && !t->se.sched_delayed) {	/* op13: 6.12+/7.3 */
+ 		int prio, nice;
+ 		bool unlinked, is_fair;
+ 		struct task_struct *curr;
+@@ -673,7 +701,7 @@ out:
+ 	if (need_lock_rq && need_lock_pi) {
+ 		task_rq_unlock(rq, t, &flags);
+ 	} else if (need_lock_rq && !need_lock_pi) {
+-		__task_rq_unlock(rq, &flags);
++		__task_rq_unlock(rq, t, &flags);
+ 	}
+ 	set_ux_task_dsq_id(t);
+ }
+@@ -709,6 +737,8 @@ void ux_state_systrace_c(unsigned int cpu, struct task_struct *p)
+ 	}
+ }
+ 
++EXPORT_SYMBOL_GPL(ux_state_systrace_c);
++
+ void ux_priority_systrace_c(unsigned int cpu, struct task_struct *t)
+ {
+ 	struct rq *rq;
+@@ -777,7 +807,7 @@ void sched_info_systrace_c(unsigned int cpu, struct task_struct *p)
+ 	struct rq *rq = cpu_rq(cpu);
+ 	struct cfs_rq *cfs_rq = &rq->cfs;
+ 	struct rt_rq *rt_rq = &rq->rt;
+-	unsigned int cfs_running = cfs_rq->h_nr_running;
++	unsigned int cfs_running = cfs_rq->h_nr_queued;
+ 	unsigned int rt_running = rt_rq->rt_nr_running;
+ 	struct oplus_task_struct *ots = get_oplus_task_struct(p);
+ 	int ddl_hint = ots && test_bit(OTS_STATE_DDL_ACTIVE, &ots->state) ? 1 : 0;
+@@ -1172,7 +1205,7 @@ bool is_multiple_ux(struct oplus_task_struct *ots)
+ 	return delta;
+ }*/
+ 
+-static void enqueue_ux_thread(struct rq *rq, struct task_struct *p)
++static void enqueue_ux_thread(struct rq *rq, struct task_struct *p, int flags)	/* op13: 6.12's */
+ {
+ 	struct oplus_rq *orq;
+ 	struct oplus_task_struct *ots;
+@@ -1181,6 +1214,10 @@ static void enqueue_ux_thread(struct rq *rq, struct task_struct *p)
+ 	if (unlikely(!global_sched_assist_enabled))
+ 		return;
+ 
++	/* op13: a delayed task is enqueued again only by its wakeup (ENQUEUE_DELAYED; OnePlus' 6.12 port) */
++	if (p->se.sched_delayed && !(flags & ENQUEUE_DELAYED))
++		return;
++
+ 	oplus_set_enqueue_time(p, rq->clock);
+ #ifdef CONFIG_OPLUS_CPU_AUDIO_PERF
+ 	oplus_sched_assist_audio_enqueue_hook(p);
+@@ -1190,7 +1227,7 @@ static void enqueue_ux_thread(struct rq *rq, struct task_struct *p)
+ 	if (IS_ERR_OR_NULL(ots))
+ 		return;
+ 
+-	if (!test_task_is_fair(p) || !oplus_rbnode_empty(&ots->ux_entry))
++	if (!test_task_is_fair(p) || !p->se.on_rq || !oplus_rbnode_empty(&ots->ux_entry))
+ 		return;
+ 
+ 	orq = get_oplus_rq(rq);
+@@ -1283,10 +1317,10 @@ static void dequeue_ux_thread(struct rq *rq, struct task_struct *p)
+ 	spin_unlock_irqrestore(orq->ux_list_lock, irqflag);
+ }
+ 
+-void queue_ux_thread(struct rq *rq, struct task_struct *p, int enqueue)
++void queue_ux_thread(struct rq *rq, struct task_struct *p, int enqueue, int flags)	/* op13: 6.12's */
+ {
+ 	if (enqueue)
+-		enqueue_ux_thread(rq, p);
++		enqueue_ux_thread(rq, p, flags);
+ 	else
+ 		dequeue_ux_thread(rq, p);
+ }
+@@ -1778,13 +1815,13 @@ void android_rvh_after_enqueue_task_handler(void *unused, struct rq *rq, struct
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_CPU_JANKINFO)
+ 	jankinfo_android_rvh_enqueue_task_handler(unused, rq, p, flags);
+ #endif
+-	queue_ux_thread(rq, p, 1);
++	queue_ux_thread(rq, p, 1, flags);
+ }
+ EXPORT_SYMBOL(android_rvh_after_enqueue_task_handler);
+ 
+ void android_rvh_dequeue_task_handler(void *unused, struct rq *rq, struct task_struct *p, int flags)
+ {
+-	queue_ux_thread(rq, p, 0);
++	queue_ux_thread(rq, p, 0, flags);
+ 
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_CPU_JANKINFO)
+ 	if (!rt_task(p))
+@@ -1797,6 +1834,20 @@ void android_rvh_dequeue_task_handler(void *unused, struct rq *rq, struct task_s
+ }
+ EXPORT_SYMBOL(android_rvh_dequeue_task_handler);
+ 
++void android_rvh_enqueue_task_fair_handler(void *unused, struct rq *rq, struct task_struct *p, int flags)
++{
++	/* 7.3 task-based CFS unthrottle calls enqueue_task_fair() directly. */
++	if (task_on_rq_queued(p))
++		queue_ux_thread(rq, p, 1, flags);
++}
++
++void android_rvh_dequeue_task_fair_handler(void *unused, struct rq *rq, struct task_struct *p, int flags)
++{
++	/* 7.3 task-based CFS throttle calls dequeue_task_fair() directly. */
++	if (flags & DEQUEUE_THROTTLE)
++		queue_ux_thread(rq, p, 0, flags);
++}
++
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_FRAME_BOOST)
+ android_rvh_schedule_handler_t fbg_android_rvh_schedule_callback;
+ EXPORT_SYMBOL(fbg_android_rvh_schedule_callback);
+@@ -1850,11 +1884,8 @@ void android_vh_account_process_tick_gran_handler(void *unused, struct task_stru
+ out:
+ #endif
+ 
+-	if (*ticks == 0)
+-		return;
+-	trace_android_vh_account_task_time(p, rq, user_tick, *ticks);
++	/* op13: the kernel fires android_vh_account_task_time itself (scripts/oplus_fix.py) */
+ }
+-EXPORT_TRACEPOINT_SYMBOL_GPL(android_vh_account_task_time);
+ 
+ void android_rvh_schedule_handler(void *unused, struct task_struct *prev, struct task_struct *next, struct rq *rq)
+ {
+@@ -1950,26 +1981,15 @@ void android_vh_exit_signal_handler(void *unused, struct task_struct *p)
+ 	}
+ }
+ 
+-static int process_exit_notifier(struct notifier_block *self,
+-			unsigned long cmd, void *v)
++void sa_process_exit(void *unused, struct task_struct *p, bool group_dead)
+ {
+-	struct task_struct *p = v;
+-
+-	/* only boost background tasks */
+ 	if (boost_kill && bg_task(p)) {
+ 		rcu_read_lock();
+ 		do_boost_kill_task(p);
+ 		rcu_read_unlock();
+ 	}
+-
+-	return NOTIFY_OK;
+ }
+ 
+-
+-struct notifier_block process_exit_notifier_block = {
+-	.notifier_call	= process_exit_notifier,
+-};
+-
+ void android_vh_cgroup_set_task_handler(void *unused, int ret, struct task_struct *task)
+ {
+ }
+@@ -2055,14 +2075,14 @@ void android_vh_sched_setaffinity_early_handler(void *unused, struct task_struct
+ 
+ static inline s64 entity_key(struct cfs_rq *cfs_rq, struct sched_entity *se)
+ {
+-	return (s64)(se->vruntime - cfs_rq->min_vruntime);
++	return (s64)(se->vruntime - cfs_rq->zero_vruntime);
+ }
+ 
+ u64 avg_vruntime(struct cfs_rq *cfs_rq)
+ {
+ 	struct sched_entity *curr = cfs_rq->curr;
+-	s64 avg = cfs_rq->avg_vruntime;
+-	long load = cfs_rq->avg_load;
++	s64 avg = cfs_rq->sum_w_vruntime;
++	long load = cfs_rq->sum_weight;
+ 
+ 	if (curr && curr->on_rq) {
+ 		unsigned long weight = scale_load_down(curr->load.weight);
+@@ -2075,10 +2112,10 @@ u64 avg_vruntime(struct cfs_rq *cfs_rq)
+ 		/* sign flips effective floor / ceil */
+ 		if (avg < 0)
+ 			avg -= (load - 1);
+-		avg = div_s64(avg, load);
++		avg = div64_long(avg, load);
+ 	}
+ 
+-	return cfs_rq->min_vruntime + avg;
++	return cfs_rq->zero_vruntime + avg;
+ }
+ 
+ static inline void update_load_set(struct load_weight *lw, unsigned long w)
+diff --git a/cpu/sched/sched_assist/sa_common.h b/cpu/sched/sched_assist/sa_common.h
+--- a/cpu/sched/sched_assist/sa_common.h
++++ b/cpu/sched/sched_assist/sa_common.h
+@@ -7,6 +7,7 @@
+ #ifndef _OPLUS_SA_COMMON_H_
+ #define _OPLUS_SA_COMMON_H_
+ 
++#include <linux/plist.h>
+ #include <linux/sched.h>
+ #include <linux/list.h>
+ #include <linux/types.h>
+@@ -294,13 +295,16 @@
+ 	void (*locking_tick_hit)(struct task_struct *prev, struct task_struct *next);
+ #endif
+ 	void (*replace_next_task_fair)(struct rq *rq,
+-			struct task_struct **p, struct sched_entity **se, bool *repick, bool simple);
++			struct task_struct **p, bool *repick);	/* op13: 6.12's */
+ 	void (*enqueue_entity)(struct rq *rq, struct task_struct *p);
+ 	void (*dequeue_entity)(struct rq *rq, struct task_struct *p);
+ 	void (*opt_ss_lock_contention)(struct task_struct *p, unsigned long old_im, int new_im);
+ };
+ 
+ extern struct sched_assist_locking_ops *locking_ops;
++bool sa_has_lock_provider(void);
++void hmbird_update_ux_state_cb_init(int (*func)(struct task_struct *, int));
++void locking_state_systrace_c(unsigned int cpu, struct task_struct *p);
+ 
+ 
+ #define LOCKING_CALL_OP(op, args...) 						\
+@@ -376,10 +380,17 @@
+ #define OTS_IDX			0
+ #define ORQ_IDX			0
+ 
++#ifdef CONFIG_SCHED_CLASS_EXT
++extern const struct sched_class ext_sched_class;
++#endif
+ static inline bool test_task_is_fair(struct task_struct *task)
+ {
+ 	DEBUG_BUG_ON(!task);
+ 
++#ifdef CONFIG_SCHED_CLASS_EXT
++	if (unlikely(task->sched_class == &ext_sched_class))
++		return false;
++#endif
+ 	/* valid CFS priority is MAX_RT_PRIO..MAX_PRIO-1 */
+ 	if ((task->prio >= MAX_RT_PRIO) && (task->prio <= MAX_PRIO-1))
+ 		return true;
+@@ -690,7 +701,7 @@
+ static inline unsigned long oplus_task_util(struct task_struct *p)
+ {
+ #if IS_ENABLED(CONFIG_SCHED_WALT)
+-	struct walt_task_struct *wts = (struct walt_task_struct *) p->android_vendor_data1;
++	struct walt_task_struct *wts = (struct walt_task_struct *)android_task_vendor_data(p);
+ 
+ 	return wts->demand_scaled;
+ #else
+@@ -701,7 +712,7 @@
+ #if IS_ENABLED(CONFIG_SCHED_WALT)
+ static inline u32 task_wts_sum(struct task_struct *tsk)
+ {
+-	struct walt_task_struct *wts = (struct walt_task_struct *) tsk->android_vendor_data1;
++	struct walt_task_struct *wts = (struct walt_task_struct *)android_task_vendor_data(tsk);
+ 
+ 	return wts->sum;
+ }
+@@ -712,11 +723,10 @@
+ bool is_mid_cluster(int cpu);
+ bool im_mali(const char *comm);
+ bool is_top(struct task_struct *p);
+-bool task_is_runnable(struct task_struct *task);
++bool oplus_task_is_runnable(struct task_struct *task);	/* op13 */
+ struct oplus_rq *get_oplus_rq(struct rq *rq);
+ 
+ typedef unsigned long (*kallsyms_lookup_name_t)(const char *name);
+-extern kallsyms_lookup_name_t _kallsyms_lookup_name;
+ 
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_LOADBALANCE)
+ int ux_mask_to_prio(int ux_mask);
+@@ -726,7 +736,7 @@
+ noinline int tracing_mark_write(const char *buf);
+ void hwbinder_systrace_c(unsigned int cpu, int flag);
+ void sched_assist_init_oplus_rq(void);
+-void queue_ux_thread(struct rq *rq, struct task_struct *p, int enqueue);
++void queue_ux_thread(struct rq *rq, struct task_struct *p, int enqueue, int flags);	/* op13: 6.12's */
+ 
+ void inherit_ux_inc(struct task_struct *task, int type);
+ void inherit_ux_sub(struct task_struct *task, int type, int value);
+@@ -773,6 +783,8 @@
+ void android_rvh_sched_fork_handler(void *unused, struct task_struct *p);
+ void android_rvh_after_enqueue_task_handler(void *unused, struct rq *rq, struct task_struct *p, int flags);
+ void android_rvh_dequeue_task_handler(void *unused, struct rq *rq, struct task_struct *p, int flags);
++void android_rvh_enqueue_task_fair_handler(void *unused, struct rq *rq, struct task_struct *p, int flags);
++void android_rvh_dequeue_task_fair_handler(void *unused, struct rq *rq, struct task_struct *p, int flags);
+ void android_rvh_schedule_handler(void *unused, struct task_struct *prev, struct task_struct *next, struct rq *rq);
+ void android_vh_scheduler_tick_handler(void *unused, struct rq *rq);
+ 
+@@ -806,7 +818,7 @@
+ int sa_blockio_init(void);
+ void sa_blockio_exit(void);
+ #endif
+-extern struct notifier_block process_exit_notifier_block;
++void sa_process_exit(void *unused, struct task_struct *p, bool group_dead);
+ 
+ enum SET_DSQ_WHEN_UX {
+ 	SET_DSQ_WHEN_STATIC_UX,
+diff --git a/cpu/sched/sched_assist/sa_ddl.c b/cpu/sched/sched_assist/sa_ddl.c
+--- a/cpu/sched/sched_assist/sa_ddl.c
++++ b/cpu/sched/sched_assist/sa_ddl.c
+@@ -75,7 +75,7 @@
+ 			RB_CLEAR_NODE(&ots->ddl_node);
+ 			put_task_struct(task);
+ 		}
+-	} else if (task->se.on_rq && !task_on_cpu(rq, task)) {
++	} else if (task->se.on_rq && !task_on_cpu(rq, task) && !task->se.sched_delayed) {	/* op13: 6.12+ */
+ 		ots->runnable_ts = ots->enqueue_time;
+ 		if (oplus_rbnode_empty(&ots->ddl_node)) {
+ 			clear_bit(OTS_STATE_DDL_ACTIVE, &ots->state);
+@@ -130,7 +130,7 @@
+ 	if (ddl_p) {
+ 		struct oplus_task_struct *ots_p = get_oplus_task_struct(p);
+ 		u64 now = rq_clock(rq);
+-		if (IS_ERR_OR_NULL(ots_p))
++		if (IS_ERR_OR_NULL(ots_p) || p->se.sched_delayed)	/* op13: 6.12+ */
+ 			return;
+ 
+ 		if (now - ots_p->runnable_ts >= MSEC_TO_NSEC(ddl_p))
+@@ -217,7 +217,8 @@
+ 	u64 now = rq_clock(rq);
+ 	unsigned long irqflag;
+ 
+-	if (!p || !oplus_get_task_ddl(p) || IS_ERR_OR_NULL(ots))
++	if (!p || !oplus_get_task_ddl(p) || IS_ERR_OR_NULL(ots)
++			|| p->se.sched_delayed)	/* op13: 6.12+ */
+ 		return;
+ 
+ 	/*
+@@ -227,20 +228,17 @@
+ 	 * automatically.
+ 	 */
+ 	clear_bit(OTS_STATE_DDL_ACTIVE, &ots->state);
+-	if (!p->se.on_rq) {
++	if (!task_on_rq_queued(p)) {
+ 		if (!task_on_rq_migrating(p)) {
+ 			ots->runnable_ts = now;
+ 			clear_bit(OTS_STATE_DDL_ACTIVE_PREEMPTED, &ots->state);
+ 		}
+ 		WRITE_ONCE(ots->ddl_active_ts, 0);
+-	} else {
+-		struct cfs_rq *cfs_rq = task_cfs_rq(p);
+-		if (cfs_rq && cfs_rq->curr == &p->se) {
+-			ots->runnable_ts = now;
+-			if (ots->ddl_active_ts && !oplus_ddl_within_limit(rq, p))
+-				return;
+-			oplus_ddl_preempt_tint(rq, p);
+-		}
++	} else if (rq->cfs.curr == &p->se || (!rq->cfs.curr && rq->donor == p)) {
++		ots->runnable_ts = now;
++		if (ots->ddl_active_ts && !oplus_ddl_within_limit(rq, p))
++			return;
++		oplus_ddl_preempt_tint(rq, p);
+ 	}
+ 
+ 	spin_lock_irqsave(&orq->ddl_lock, irqflag);
+@@ -286,6 +284,13 @@
+ 			goto out_leftmost;
+ 		}
+ 
++		if (ots->task && (!ots->task->se.on_rq || ots->task->se.sched_delayed
++#ifdef CONFIG_CFS_BANDWIDTH
++				|| ots->task->throttled
++#endif
++				))	/* op13: 6.12+/7.3 */
++			continue;
++
+ 		if (!active_left)
+ 			active_left = node;
+ 
+@@ -319,7 +323,7 @@
+ }
+ 
+ void oplus_replace_next_task_ddl(struct rq *rq, struct task_struct **p,
+-	struct sched_entity **se, bool *repick, bool simple)
++	bool *repick)	/* op13: 6.12's */
+ {
+ 	bool active_preempted = false;
+ 	u64 now = rq_clock(rq), runnable_time;
+@@ -335,8 +339,7 @@
+ 
+ 	if (NSEC_TO_MSEC(runnable_time) >= oplus_get_task_ddl(ots->task) ||
+ 			active_preempted) {
+-		*p = ots->task;
+-		*se = &ots->task->se;
++		*p = ots->task;	/* op13: its entity is the kernel's to set */
+ 		*repick = true;
+ 		set_bit(OTS_STATE_DDL_ACTIVE, &ots->state);
+ 		update_ddl_hit_history(*p);
+@@ -398,7 +401,7 @@
+ 	buffer[count] = '\0';
+ 	str = strstrip(buffer);
+ 	while ((token = strsep(&str, " ")) && *token && (cnt < OPT_STR_MAX)) {
+-		strlcpy(opt_str[cnt], token, sizeof(opt_str[cnt]));
++		strscpy(opt_str[cnt], token, sizeof(opt_str[cnt]));
+ 		cnt += 1;
+ 	}
+ 
+diff --git a/cpu/sched/sched_assist/sa_ddl.h b/cpu/sched/sched_assist/sa_ddl.h
+--- a/cpu/sched/sched_assist/sa_ddl.h
++++ b/cpu/sched/sched_assist/sa_ddl.h
+@@ -41,7 +41,7 @@
+ bool oplus_ddl_within_limit(struct rq *rq, struct task_struct *task);
+ void oplus_ddl_check_preempt(struct rq *rq, struct task_struct *p, struct task_struct *curr, bool *preempt, bool *nopreempt);
+ void oplus_replace_next_task_ddl(struct rq *rq, struct task_struct **p,
+-	struct sched_entity **se, bool *repick, bool simple);
++	bool *repick);	/* op13: 6.12's */
+ void oplus_sched_ddl_init(struct proc_dir_entry *pde);
+ void oplus_ddl_preempt_tint(struct rq *rq, struct task_struct *prev);
+ #endif
+diff --git a/cpu/sched/sched_assist/sa_fair.c b/cpu/sched/sched_assist/sa_fair.c
+--- a/cpu/sched/sched_assist/sa_fair.c
++++ b/cpu/sched/sched_assist/sa_fair.c
+@@ -14,7 +14,7 @@
+ #include <include/linux/sched.h>
+ #include <linux/cpuidle.h>
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_FRAME_BOOST)
+-#include <../kernel/oplus_cpu/sched/frame_boost/frame_group.h>
++#include <frame_boost/frame_group.h>
+ #endif
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_VT_CAP)
+ #include "../eas_opt/oplus_cap.h"
+@@ -139,7 +139,7 @@
+ 	unsigned long capacity = 0;
+ 
+ #ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
+-	capacity = capacity_orig_of(dst_cpu);
++	capacity = arch_scale_cpu_capacity(dst_cpu);
+ #else
+ 	struct rq *rq = cpu_rq(dst_cpu);
+ 
+@@ -367,7 +367,7 @@
+ 		util = max(util, util_est);
+ 	}
+ 
+-	return min(util, capacity_orig_of(cpu));
++	return min(util, arch_scale_cpu_capacity(cpu));
+ }
+ 
+ static unsigned long cpu_util_without(int cpu, struct task_struct *p)
+@@ -386,7 +386,7 @@
+ static inline unsigned long oplus_capacity_spare_of(int cpu, struct task_struct *p)
+ {
+ #ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
+-	return max_t(long, capacity_orig_of(cpu) - cpu_util_without(cpu, p), 0);
++	return max_t(long, arch_scale_cpu_capacity(cpu) - cpu_util_without(cpu, p), 0);
+ #else
+ 	return max_t(long, cpu_rq(cpu)->cpu_capacity - cpu_util_without(cpu, p), 0);
+ #endif
+@@ -403,7 +403,7 @@
+ 	if (sched_feat(UTIL_EST))
+ 		util = max(util, READ_ONCE(cfs_rq->avg.util_est));
+ 
+-	return min_t(unsigned long, util, capacity_orig_of(cpu));
++	return min_t(unsigned long, util, arch_scale_cpu_capacity(cpu));
+ }
+ 
+ static inline unsigned int get_idle_exit_latency(struct rq *rq)
+@@ -677,11 +677,10 @@
+ 		for (; se; se = NULL)
+ #endif
+ 
+-extern void set_next_entity(struct cfs_rq *cfs_rq, struct sched_entity *se);
+-void oplus_replace_next_task_fair(struct rq *rq, struct task_struct **p, struct sched_entity **se, bool *repick, bool simple)
++void oplus_replace_next_task_fair(struct rq *rq, struct task_struct **p, bool *repick)	/* op13: 6.12's */
+ {
+ 	struct oplus_rq *orq = get_oplus_rq(rq);
+-	struct rb_node *node;
++	struct rb_node *node, *next;
+ 	unsigned long irqflag;
+ 
+ 	if (unlikely(!global_sched_assist_enabled))
+@@ -694,10 +693,12 @@
+ 		return;
+ 	}
+ 
+-	while ((node = rb_first_cached(&orq->ux_list)) != NULL) {
++	for (node = rb_first_cached(&orq->ux_list); node; node = next) {
+ 		struct oplus_task_struct *ots = rb_entry(node, struct oplus_task_struct, ux_entry);
+ 		struct task_struct *candidate = ots_to_ts(ots);
+ 
++		next = rb_next(node);
++
+ 		if (IS_ERR_OR_NULL(candidate))
+ 			continue;
+ 
+@@ -724,20 +725,39 @@
+ 			continue;
+ 		}
+ 
++		if (unlikely(!candidate->se.on_rq || candidate->se.sched_delayed
++#ifdef CONFIG_CFS_BANDWIDTH
++			     || candidate->throttled
++#endif
++			    ))
++			continue;
++
+ 		/*
+ 		* Avoid running the skip buddy, if running something else can
+ 		* be done without getting too unfair.
+ 		*/
+ 		if (orq->skip_ots) {
+ 			if (orq->skip_ots == ots) {
+-				struct rb_node *next_node = rb_next(node);
+-				if (next_node != NULL) {
++				struct rb_node *next_node = next;
++				while (next_node != NULL) {
+ 					struct oplus_task_struct *second = rb_entry(next_node, struct oplus_task_struct, ux_entry);
+-					if (preempt_compare(second, ots, UX_YIELD_GRAN) < 1) {
+-						ots = second;
+-						candidate = ots_to_ts(ots);
+-						DEBUG_BUG_ON(candidate == NULL);
++					struct task_struct *second_task = ots_to_ts(second);
++					if (!IS_ERR_OR_NULL(second_task) &&
++					    task_cpu(second_task) == rq->cpu &&
++					    test_task_ux(second_task) &&
++					    second_task->se.on_rq &&
++					    !second_task->se.sched_delayed
++#ifdef CONFIG_CFS_BANDWIDTH
++					    && !second_task->throttled
++#endif
++					   ) {
++						if (preempt_compare(second, ots, UX_YIELD_GRAN) < 1) {
++							ots = second;
++							candidate = second_task;
++						}
++						break;
+ 					}
++					next_node = rb_next(next_node);
+ 				}
+ 			}
+ 
+@@ -752,8 +770,7 @@
+ 		 * it will cause stability issue in pick_next_task_fair()
+ 		 */
+ 		if (task_cpu(candidate) == cpu_of(rq)) {
+-			*p = candidate;
+-			*se = &candidate->se;
++			*p = candidate;	/* op13: its entity is the kernel's to set */
+ 			*repick = true;
+ 		} else
+ 			pr_err("cpu%d replace ux task failed, ux_task cpu%d, \n", cpu_of(rq), task_cpu(candidate));
+@@ -805,8 +822,7 @@
+ 		rq = cpu_rq(i);
+ 		orq = get_oplus_rq(rq);
+ 		orq->cpu = i;
+-		hrtimer_init(orq->resched_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+-		orq->resched_timer->function = &no_preempt_resched;
++		hrtimer_setup(orq->resched_timer, &no_preempt_resched, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 	}
+ #endif
+ }
+@@ -1125,7 +1141,8 @@
+ 	struct rq *rq = rq_of(cfs_rq);
+ #ifdef OPLUS_UX_EEVDF_COMPATIBLE
+ 	/* if enqueue back the current task */
+-	if ((cfs_rq->curr == se) && entity_is_task(se)) {
++	if (entity_is_task(se) &&
++	    (cfs_rq->curr == se || (!cfs_rq->curr && rq->donor == p))) {
+ 		struct task_struct *curr = task_of(se);
+ 		struct oplus_task_struct *ots = get_oplus_task_struct(curr);
+ 		if (!IS_ERR_OR_NULL(ots) && !oplus_rbnode_empty(&ots->ux_entry)) {
+@@ -1171,34 +1188,37 @@
+ }
+ #endif
+ 
++/* op13: 6.18's hook, OnePlus' 6.12 arguments (scripts/oplus_fix.py) */
+ void android_rvh_replace_next_task_fair_handler(void *unused,
+-		struct rq *rq, struct task_struct **p, struct sched_entity **se, bool *repick, bool simple, struct task_struct *prev)
+-{
+-	oplus_replace_next_task_fair(rq, p, se, repick, simple);
++		struct rq *rq, struct task_struct **p, bool *repick, struct task_struct *prev)
++{
++	struct task_struct *k618_picked = *p;
++
++	oplus_replace_next_task_fair(rq, p, repick);
+ #ifdef CONFIG_LOCKING_PROTECT
+ 	if (*repick != true)
+-		LOCKING_CALL_OP(replace_next_task_fair, rq, p, se, repick, simple);
++		LOCKING_CALL_OP(replace_next_task_fair, rq, p, repick);
+ #endif
+ 
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_SCHED_DDL)
+ 	if (*repick != true && global_sched_ddl_enabled)
+-		oplus_replace_next_task_ddl(rq, p, se, repick, simple);
+-#endif
++		oplus_replace_next_task_ddl(rq, p, repick);
++#endif
++	/* the picked task's entities: pick_next_task_fair() sets them next */
+ 
+ 	/*
+-	* NOTE:
+-	* Because the following code is not merged in kernel-5.15,
+-	* set_next_entity() will no longer be called to remove the
+-	* task from the red-black tree when pick_next_task_fair(),
+-	* so we remove the picked task here.
+-	*
+-	* https://android-review.googlesource.com/c/kernel/common/+/1667002
+-	*/
+-	if (simple && true == *repick) {
+-		for_each_sched_entity((*se)) {
+-			struct cfs_rq *cfs_rq = cfs_rq_of(*se);
+-			set_next_entity(cfs_rq, *se);
+-		}
++	 * op13: 6.12+ keeps a task that slept queued until its lag is spent (EEVDF's delayed
++	 * dequeue), and 7.3 task-based CFS throttling clears se->on_rq while leaving p->on_rq set.
++	 * Reject any replacement candidate that is delayed, throttled, or off its CFS rq.
++	 */
++	if (*p && *p != k618_picked &&
++	    (!(*p)->se.on_rq || (*p)->se.sched_delayed
++#ifdef CONFIG_CFS_BANDWIDTH
++	     || (*p)->throttled
++#endif
++	    )) {
++		*p = k618_picked;
++		*repick = false;
+ 	}
+ }
+ EXPORT_SYMBOL(android_rvh_replace_next_task_fair_handler);
+diff --git a/cpu/sched/sched_assist/sa_fair.h b/cpu/sched/sched_assist/sa_fair.h
+--- a/cpu/sched/sched_assist/sa_fair.h
++++ b/cpu/sched/sched_assist/sa_fair.h
+@@ -43,7 +43,7 @@
+ bool should_ux_task_skip_cpu(struct task_struct *task, unsigned int dst_cpu);
+ bool should_ux_task_skip_eas(struct task_struct *p);
+ bool set_ux_task_to_prefer_cpu(struct task_struct *task, int *orig_target_cpu);
+-void oplus_replace_next_task_fair(struct rq *rq, struct task_struct **p, struct sched_entity **se, bool *repick, bool simple);
++void oplus_replace_next_task_fair(struct rq *rq, struct task_struct **p, bool *repick);	/* op13: 6.12's */
+ void oplus_check_preempt_wakeup(struct rq *rq, struct task_struct *p, bool *preempt, bool *nopreempt);
+ #ifdef CONFIG_OPLUS_FEATURE_TICK_GRAN
+ void resched_timer_init(void);
+@@ -85,8 +85,8 @@
+ #ifndef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
+ void android_rvh_post_init_entity_util_avg_handler(void *unused, struct sched_entity *se);
+ #endif
+-void android_rvh_replace_next_task_fair_handler(void *unused, struct rq *rq, struct task_struct **p, struct sched_entity **se,
+-	bool *repick, bool simple, struct task_struct *prev);
++void android_rvh_replace_next_task_fair_handler(void *unused, struct rq *rq, struct task_struct **p,
++	bool *repick, struct task_struct *prev);	/* op13: 6.12's (WALT calls it) */
+ void android_rvh_can_migrate_task_handler(void *unused, struct task_struct *p, int dst_cpu, int *can_migrate);
+ void android_rvh_enqueue_entity_handler(void *unused, struct cfs_rq *cfs, struct sched_entity *se);
+ void android_rvh_dequeue_entity_handler(void *unused, struct cfs_rq *cfs, struct sched_entity *se);
+diff --git a/cpu/sched/sched_assist/sa_group.c b/cpu/sched/sched_assist/sa_group.c
+--- a/cpu/sched/sched_assist/sa_group.c
++++ b/cpu/sched/sched_assist/sa_group.c
+@@ -19,10 +19,7 @@
+ 
+ int bg_cgrp, lbg_cgrp, hbg_cgrp, fg_cgrp, fgwd_cgrp, ta_cgrp;
+ 
+-static struct task_group *css_tg(struct cgroup_subsys_state *css)
+-{
+-	return css ? container_of(css, struct task_group, css) : NULL;
+-}
++/* css_tg(): kernel/sched/sched.h has it in 6.18 (vendor_fix618.py) */
+ 
+ static inline int task_cpu_cgroup(struct task_struct *p)
+ {
+diff --git a/cpu/sched/sched_assist/sa_oemdata.c b/cpu/sched/sched_assist/sa_oemdata.c
+--- a/cpu/sched/sched_assist/sa_oemdata.c
++++ b/cpu/sched/sched_assist/sa_oemdata.c
+@@ -2,6 +2,7 @@
+ /*
+  * Copyright (C) 2022 Oplus. All rights reserved.
+  */
++#include <linux/plist.h>
+ #include <linux/slab.h>
+ #include <linux/sched/task.h>
+ #include <linux/minmax.h>
+@@ -16,6 +17,25 @@
+ #include "sa_oemdata.h"
+ #include "sched_assist.h"
+ #include "sa_common.h"
++#include "hmbird_common.h"
++
++/* Only the slab owner needs to know the size of the OP13 vendor object.
++ * Keep the original struct at offset zero for the other scheduler modules.
++ */
++struct op13_task {
++	struct oplus_task_struct ots;
++	struct scx_entity scx;
++};
++
++struct scx_entity *get_oplus_ext_entity(struct task_struct *p)
++{
++	struct oplus_task_struct *ots = get_oplus_task_struct(p);
++
++	if (!ots || READ_ONCE(ots->task) != p)
++		return NULL;
++	return &container_of(ots, struct op13_task, ots)->scx;
++}
++EXPORT_SYMBOL_GPL(get_oplus_ext_entity);
+ 
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_LOADBALANCE)
+ #include "sa_balance.h"
+@@ -31,7 +51,14 @@
+ 
+ static inline struct oplus_task_struct *alloc_oplus_task_struct_node(int node)
+ {
+-	return kmem_cache_alloc(oplus_task_struct_cachep, GFP_ATOMIC);
++	struct op13_task *task;
++
++	task = kmem_cache_alloc(oplus_task_struct_cachep, GFP_ATOMIC);
++	if (!task)
++		return NULL;
++	/* The slab constructor runs only once. Reset on every reuse. */
++	memset(&task->scx, 0, sizeof(task->scx));
++	return &task->ots;
+ }
+ 
+ static inline void free_oplus_task_struct(struct oplus_task_struct *ots)
+@@ -150,8 +177,13 @@
+ {
+ 	int ret = 0;
+ 
+-	REGISTER_TRACE_VH(android_vh_dup_task_struct, android_vh_dup_task_struct_handler);
++	/* Every newly allocated extension must have an active free callback. */
+ 	REGISTER_TRACE_VH(android_vh_free_task, android_vh_free_task_handler);
++	ret = register_trace_android_vh_dup_task_struct(android_vh_dup_task_struct_handler, NULL);
++	if (ret) {
++		UNREGISTER_TRACE_VH(android_vh_free_task, android_vh_free_task_handler);
++		tracepoint_synchronize_unregister();
++	}
+ 
+ 	return ret;
+ }
+@@ -253,7 +285,7 @@
+ 
+ 		ots = (struct oplus_task_struct *) READ_ONCE(p->android_oem_data1[OTS_IDX]);
+ 		if (IS_ERR_OR_NULL(ots)) {
+-			ots = kmem_cache_alloc(oplus_task_struct_cachep, GFP_ATOMIC);
++			ots = alloc_oplus_task_struct_node(NUMA_NO_NODE);
+ 
+ 			if (!IS_ERR_OR_NULL(ots)) {
+ 				ots->task = p;
+@@ -272,7 +304,7 @@
+ 		p = cpu_rq(iter_cpu)->idle;
+ 		ots = (struct oplus_task_struct *) READ_ONCE(p->android_oem_data1[OTS_IDX]);
+ 		if (IS_ERR_OR_NULL(ots)) {
+-			ots = kmem_cache_alloc(oplus_task_struct_cachep, GFP_ATOMIC);
++			ots = alloc_oplus_task_struct_node(NUMA_NO_NODE);
+ 			if (!IS_ERR_OR_NULL(ots)) {
+ 				ots->task = p;
+ #if IS_ENABLED(CONFIG_ARM64_AMU_EXTN) && IS_ENABLED(CONFIG_OPLUS_FEATURE_CPU_JANKINFO)
+@@ -289,16 +321,21 @@
+ 
+ int sa_oemdata_init(void)
+ {
++	int ret;
++
+ 	oplus_task_struct_cachep = kmem_cache_create("oplus_task_struct",
+-			sizeof(struct oplus_task_struct), 0,
++			sizeof(struct op13_task), 0,
+ 			SLAB_PANIC|SLAB_ACCOUNT, init_oplus_task_struct);
+ 
+ 	if (!oplus_task_struct_cachep)
+ 		return -ENOMEM;
+ 
++	ret = register_oemdata_hooks();
++	if (ret) {
++		kmem_cache_destroy(oplus_task_struct_cachep);
++		return ret;
++	}
+ 	alloc_ots_mem_for_all_threads();
+-
+-	register_oemdata_hooks();
+ 
+ 	return 0;
+ }
+diff --git a/cpu/sched/sched_assist/sa_pipeline.c b/cpu/sched/sched_assist/sa_pipeline.c
+--- a/cpu/sched/sched_assist/sa_pipeline.c
++++ b/cpu/sched/sched_assist/sa_pipeline.c
+@@ -9,6 +9,18 @@
+ 
+ #include "sa_common.h"
+ #include "sa_pipeline.h"
++/* 6.x: cpufreq_get_policy() is gone (vendor_fix618.py) */
++static int k618_cpufreq_get_policy(struct cpufreq_policy *policy, unsigned int cpu)
++{
++	struct cpufreq_policy *p = cpufreq_cpu_get(cpu);
++
++	if (!p)
++		return -EINVAL;
++	memcpy(policy, p, sizeof(*policy));
++	cpufreq_cpu_put(p);
++	return 0;
++}
++
+ 
+ #define MAX_PIPELINE_TASK_NUM 6
+ static int pipeline_pids[MAX_PIPELINE_TASK_NUM] = {-1, -1, -1, -1, -1, -1};
+@@ -102,7 +114,7 @@
+ static inline unsigned long task_util(struct task_struct *p)
+ {
+ #if IS_ENABLED(CONFIG_SCHED_WALT)
+-	struct walt_task_struct *wts = (struct walt_task_struct *) p->android_vendor_data1;
++	struct walt_task_struct *wts = (struct walt_task_struct *)android_task_vendor_data(p);
+ 	return wts->demand_scaled;
+ #else
+ 	return max(READ_ONCE(p->se.avg.util_avg), READ_ONCE(p->se.avg.util_est) & ~UTIL_AVG_UNCHANGED);
+@@ -217,7 +229,7 @@
+ #if IS_ENABLED(CONFIG_SCHED_WALT)
+ static inline unsigned int pipeline_task_avg_util_trace(struct task_struct *p, unsigned int divisor)
+ {
+-	struct walt_task_struct *wts = (struct walt_task_struct *) p->android_vendor_data1;
++	struct walt_task_struct *wts = (struct walt_task_struct *)android_task_vendor_data(p);
+ 	unsigned int coloc_demand = wts->coloc_demand;
+ 
+ 	if (divisor > 0)
+@@ -235,7 +247,7 @@
+ 
+ static inline void pipeline_task_sum_util_trace(struct task_struct *p, unsigned int divisor, int i)
+ {
+-	struct walt_task_struct *wts = (struct walt_task_struct *) p->android_vendor_data1;
++	struct walt_task_struct *wts = (struct walt_task_struct *)android_task_vendor_data(p);
+ 	unsigned int coloc_demand = wts->coloc_demand;
+ 
+ 	lockdep_assert_held(&pipeline_lock);
+@@ -265,7 +277,7 @@
+ 
+ static inline unsigned int pipeline_task_util_trace(struct task_struct *p)
+ {
+-	struct walt_task_struct *wts = (struct walt_task_struct *) p->android_vendor_data1;
++	struct walt_task_struct *wts = (struct walt_task_struct *)android_task_vendor_data(p);
+ 	unsigned int util = wts->demand_scaled;
+ 
+ 	if (unlikely(global_debug_enabled & DEBUG_PIPELINE)) {
+@@ -715,7 +727,7 @@
+ 		return false;
+ 
+ 	if (rq->cpu >= nr_cpu_ids - prime_cpu_num) {
+-		if (rq->cfs.h_nr_running <= 1)
++		if (rq->cfs.h_nr_queued <= 1)
+ 			return true;
+ 	}
+ 
+@@ -780,7 +792,7 @@
+ 
+ 	if (oplus_core_ctl_set_cluster_boost != NULL) {
+ 		for_each_cpu(i, &pipeline_cpu_mask) {
+-			if (cpufreq_get_policy(&policy, i))
++			if (k618_cpufreq_get_policy(&policy, i))
+ 				continue;
+ 
+ 			for_each_cpu(j, policy.related_cpus)
+@@ -805,7 +817,7 @@
+ 
+ 	if (unlikely(!checked)) {
+ 		struct cpufreq_policy policy;
+-		if (!cpufreq_get_policy(&policy, nr_cpu_ids - 1)) {
++		if (!k618_cpufreq_get_policy(&policy, nr_cpu_ids - 1)) {
+ 			prime_cpu_num = nr_cpu_ids - policy.cpu;
+ 		}
+ 		checked = true;
+@@ -1081,7 +1093,7 @@
+ 
+ 	i_thread_name_len = strlen(i_thread_name);
+ 	if (i_thread_name_len > 0 && i_thread_name_len < 16)
+-		strncpy(immuned_thread_name, i_thread_name, i_thread_name_len);
++		strscpy_pad(immuned_thread_name, i_thread_name, sizeof(immuned_thread_name));
+ 	else
+ 		memset(immuned_thread_name, 0, sizeof(immuned_thread_name));
+ 
+diff --git a/cpu/sched/sched_assist/sa_priority.c b/cpu/sched/sched_assist/sa_priority.c
+--- a/cpu/sched/sched_assist/sa_priority.c
++++ b/cpu/sched/sched_assist/sa_priority.c
+@@ -216,31 +216,32 @@
+ 
+ static inline u64 avg_vruntime_exclude_curr(struct cfs_rq *cfs_rq)
+ {
+-	s64 avg = cfs_rq->avg_vruntime;
+-	long load = cfs_rq->avg_load;
++	s64 avg = cfs_rq->sum_w_vruntime;
++	long load = cfs_rq->sum_weight;
+ 
+ 	if (load) {
+ 		/* sign flips effective floor / ceil */
+ 		if (avg < 0)
+ 			avg -= (load - 1);
+-		avg = div_s64(avg, load);
++		avg = div64_long(avg, load);
+ 	}
+ 
+-	return cfs_rq->min_vruntime + avg;
++	return cfs_rq->zero_vruntime + avg;
+ }
+ 
+ inline void exclude_ux_vruntime(struct sched_entity *se)
+ {
+-	/* Limit UX task's vruntime, don't push up cfs_rq->avg_vruntime in avg_vruntime_add()
++	/* Limit UX task's vruntime, don't push up cfs_rq->sum_w_vruntime in avg_vruntime_add()
+ 	 * NOTE: If two or more UX tasks execute alternately,
+ 	 * each time they enter exclude_ux_vruntime, their vruntime and deadline will be slightly pushed up.
+ 	 * Eventually, after the UX tasks run for a long time,
+ 	 * the avg_vruntime of the runqueue will also be pushed up.
+ 	 */
+-	if (likely(vruntime_before(se->vlag, se->vruntime))) {
+-		/* NOTE: ux_state may have changed, hard to check if is swift type here */
+-		/* if swift: se->vruntime = max_vruntime(se->vlag, cfs_rq_of(se)->min_vruntime); */
+-		se->vruntime = max_vruntime(se->vlag, avg_vruntime_exclude_curr(cfs_rq_of(se)));
++	struct cfs_rq *cfs_rq = &rq_of(cfs_rq_of(se))->cfs;
++	u64 avg_vrt = avg_vruntime_exclude_curr(cfs_rq);
++
++	if (likely(vruntime_before(avg_vrt, se->vruntime))) {
++		se->vruntime = avg_vrt;
+ 		se->deadline = se->vruntime + calc_delta_fair_se(se->slice, se);
+ 	}
+ }
+@@ -703,7 +703,7 @@
+ 	return ux_type_switched;
+ }
+ 
+-void android_vh_sched_stat_runtime_handler(void *unused, struct task_struct *task, u64 delta_exec, u64 vruntime)
++void android_vh_sched_stat_runtime_handler(void *unused, struct task_struct *task, u64 delta_exec)	/* op13: 6.8+ */
+ {
+ 	struct rq *rq;
+ 	struct oplus_rq *orq;
+diff --git a/cpu/sched/sched_assist/sa_priority.h b/cpu/sched/sched_assist/sa_priority.h
+--- a/cpu/sched/sched_assist/sa_priority.h
++++ b/cpu/sched/sched_assist/sa_priority.h
+@@ -39,7 +39,7 @@
+ void update_ux_timeline_task_removal(struct oplus_rq *orq, struct oplus_task_struct *ots, __maybe_unused struct sched_entity *se, __maybe_unused bool is_curr);
+ bool need_resched_ux(struct oplus_rq *orq, struct oplus_task_struct *curr, unsigned long delta_exec);
+ int preempt_compare(struct oplus_task_struct *curr, struct oplus_task_struct *ots, u64 gran);
+-void android_vh_sched_stat_runtime_handler(void *unused, struct task_struct *task, u64 delta_exec, u64 vruntime);
++void android_vh_sched_stat_runtime_handler(void *unused, struct task_struct *task, u64 delta_exec);	/* op13: 6.8+ */
+ bool pick_next_ux_exec(struct oplus_task_struct *ots, u64 pre_exec_time, int *next_type);
+ int ux_max_exec_time(int types);
+ #endif /* _OPLUS_SA_PRIORITY_H_ */
+diff --git a/cpu/sched/sched_assist/sa_sysfs.c b/cpu/sched/sched_assist/sa_sysfs.c
+--- a/cpu/sched/sched_assist/sa_sysfs.c
++++ b/cpu/sched/sched_assist/sa_sysfs.c
+@@ -304,7 +304,7 @@
+ 	buffer[count] = '\0';
+ 	str = strstrip(buffer);
+ 	while ((token = strsep(&str, " ")) && *token && (cnt < OPT_STR_MAX)) {
+-		strlcpy(opt_str[cnt], token, sizeof(opt_str[cnt]));
++		strscpy(opt_str[cnt], token, sizeof(opt_str[cnt]));
+ 		cnt += 1;
+ 	}
+ 
+@@ -724,7 +724,7 @@
+ 	buffer[count] = '\0';
+ 	str = strstrip(buffer);
+ 	while ((token = strsep(&str, " ")) && *token && (cnt < OPT_STR_MAX)) {
+-		strlcpy(opt_str[cnt], token, sizeof(opt_str[cnt]));
++		strscpy(opt_str[cnt], token, sizeof(opt_str[cnt]));
+ 		cnt += 1;
+ 	}
+ 
+@@ -826,7 +826,7 @@
+ 	buffer[count] = '\0';
+ 	str = strstrip(buffer);
+ 	while ((token = strsep(&str, " ")) && *token && (cnt < OPT_STR_MAX)) {
+-		strlcpy(opt_str[cnt], token, sizeof(opt_str[cnt]));
++		strscpy(opt_str[cnt], token, sizeof(opt_str[cnt]));
+ 		cnt += 1;
+ 	}
+ 
+@@ -930,7 +930,7 @@
+ 	temp_buf[count] = '\0';
+ 	temp_str = strstrip(temp_buf);
+ 	while ((token = strsep(&temp_str, " ")) && *token && (cnt < 2)) {
+-		strlcpy(in_str[cnt], token, sizeof(in_str[cnt]));
++		strscpy(in_str[cnt], token, sizeof(in_str[cnt]));
+ 		cnt += 1;
+ 	}
+ 
+diff --git a/cpu/sched/sched_assist/sched_assist.c b/cpu/sched/sched_assist/sched_assist.c
+--- a/cpu/sched/sched_assist/sched_assist.c
++++ b/cpu/sched/sched_assist/sched_assist.c
+@@ -158,8 +158,10 @@
+ #ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
+ 	REGISTER_TRACE_RVH(android_rvh_after_enqueue_task, android_rvh_after_enqueue_task_handler);
+ 	REGISTER_TRACE_RVH(android_rvh_dequeue_task, android_rvh_dequeue_task_handler);
++	REGISTER_TRACE_RVH(android_rvh_enqueue_task_fair, android_rvh_enqueue_task_fair_handler);
++	REGISTER_TRACE_RVH(android_rvh_dequeue_task_fair, android_rvh_dequeue_task_fair_handler);
+ #endif
+-	REGISTER_TRACE_RVH(android_rvh_set_cpus_allowed_comm, android_rvh_set_cpus_allowed_comm_handler);
++	REGISTER_TRACE_RVH(android_rvh_set_cpus_allowed_common, android_rvh_set_cpus_allowed_comm_handler);
+ 	REGISTER_TRACE_RVH(android_rvh_setscheduler, android_rvh_setscheduler_handler);
+ 
+ #ifndef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
+@@ -173,6 +173,7 @@
+ 
+ 	/* register vendor hook in kernel/signal.c  */
+ 	REGISTER_TRACE_VH(android_vh_exit_signal, android_vh_exit_signal_handler);
++	REGISTER_TRACE_VH(sched_process_exit, sa_process_exit);
+ 
+ 	REGISTER_TRACE_VH(sched_stat_runtime, android_vh_sched_stat_runtime_handler);
+ 
+@@ -191,42 +192,16 @@
+ 	oplus_loadbalance_init();
+ #endif
+ 
+-	REGISTER_TRACE_VH(android_vh_account_process_tick_gran, android_vh_account_process_tick_gran_handler);
++	/* op13: no android_vh_account_process_tick_gran in 6.18 (scripts/oplus_fix.py) */
+ #ifdef CONFIG_OPLUS_FEATURE_TICK_GRAN
+ 	REGISTER_TRACE_VH(sched_switch, sa_sched_switch_handler);
+ #endif
+ 
+-#ifdef CONFIG_OPLUS_SCHED_GROUP_OPT
++#if 0	/* op13: 6.18's hook sets the weight inside reweight_entity(), as OnePlus' 6.12 port (scripts/oplus_fix.py) */
+ 	REGISTER_TRACE_VH(android_vh_reweight_entity, android_vh_reweight_entity_handler);
+ #endif
+ 
+ 	REGISTER_TRACE_VH(android_rvh_do_sched_yield, android_rvh_do_sched_yield_handler);
+-	return 0;
+-}
+-
+-typedef int (*profile_event_register_t)(enum profile_type type,
+-		struct notifier_block *n);
+-static profile_event_register_t  _profile_event_register;
+-kallsyms_lookup_name_t _kallsyms_lookup_name;
+-EXPORT_SYMBOL_GPL(_kallsyms_lookup_name);
+-
+-int __nocfi detect_symbol(void)
+-{
+-	int ret;
+-	static struct kprobe kp = {
+-		.symbol_name = "kallsyms_lookup_name"
+-	};
+-
+-	ret = register_kprobe(&kp);
+-	if (ret < 0) {
+-		pr_warn("register  failed\n");
+-		return ret;
+-	}
+-	_kallsyms_lookup_name  = (kallsyms_lookup_name_t)kp.addr;
+-	_profile_event_register = (profile_event_register_t)(*_kallsyms_lookup_name)("profile_event_register");
+-	pr_info("_profile_event_register:%ps\n", _profile_event_register);
+-	unregister_kprobe(&kp);
+-
+ 	return 0;
+ }
+ 
+@@ -258,18 +233,20 @@
+ 	resched_timer_init();
+ #endif
+ 
++	/* Task storage and restricted hooks must remain resident even if
++	 * later setup fails. Leave UX disabled in that case.
++	 */
+ 	ret = register_scheduler_vendor_hooks();
+-	if (ret != 0)
+-		return ret;
++	if (ret) {
++		pr_err("sched_assist: hook registration failed (%d), UX disabled\n", ret);
++		return 0;
++	}
+ 
+ 	ret = oplus_sched_assist_proc_init();
+-	if (ret != 0)
+-		return ret;
++	if (ret) {
++		pr_err("sched_assist: proc setup failed (%d), UX disabled\n", ret);
++		return 0;
++	}
+-	detect_symbol();
+-	if (_profile_event_register)
+-		/* register a notifier to monitor task exit */
+-		(*_profile_event_register)(PROFILE_TASK_EXIT, &process_exit_notifier_block);
+-
+ #ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
+ 	enable_sched_assist(OPLUS_UX_HOOK_MASK);
+ #endif
+diff --git a/cpu/sched/sched_assist/trace_sched_assist.h b/cpu/sched/sched_assist/trace_sched_assist.h
+--- a/cpu/sched/sched_assist/trace_sched_assist.h
++++ b/cpu/sched/sched_assist/trace_sched_assist.h
+@@ -95,7 +95,7 @@
+ #ifdef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
+ #define TRACE_INCLUDE_PATH .
+ #else
+-#define TRACE_INCLUDE_PATH ../../kernel/oplus_cpu/sched/sched_assist
++#define TRACE_INCLUDE_PATH .
+ #endif
+ 
+ #undef TRACE_INCLUDE_FILE
+diff --git a/hmbird/Kbuild b/hmbird/Kbuild
+--- a/hmbird/Kbuild
++++ b/hmbird/Kbuild
+@@ -1,18 +1,4 @@
++# SPDX-License-Identifier: GPL-2.0-only
+ obj-m += oplus_bsp_sched_ext.o
+-oplus_bsp_sched_ext-y := \
+-	main.o \
+-	hmbird_kfunc.o \
+-	hmbird_common_sysctl.o \
+-	hmbird_dfx.o \
+-	hmbird_minidump.o \
+-	hmbird_II/hmbird_II.o \
+-	hmbird_II/hmbird_II_sysctl.o \
+-	hmbird_II/hmbird_II_freqgov.o \
+-	hmbird_II/hmbird_II_shadow_tick.o \
+-	hmbird_CameraScene/hmbird_CameraScene.o \
+-	hmbird_CameraScene/hmbird_CameraScene_sysctl.o \
+-	hmbird_CameraScene/hmbird_CameraBoost.o \
+-	hmbird_CameraScene/wake_boost.o
+-
+-ccflags-y += -I$(src) -I$(src)/hmbird_II -I$(src)/hmbird_CameraScene \
+-	-DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 -DCONFIG_SCHED_WALT=1 -mno-outline-atomics -Wno-error=missing-prototypes
++oplus_bsp_sched_ext-y := main.o hmbird_kfunc.o hmbird_common_sysctl.o hmbird_dfx.o hmbird_minidump.o hmbird_II/hmbird_II.o hmbird_II/hmbird_II_sysctl.o hmbird_II/hmbird_II_freqgov.o hmbird_II/hmbird_II_shadow_tick.o hmbird_CameraScene/hmbird_CameraScene.o hmbird_CameraScene/hmbird_CameraScene_sysctl.o hmbird_CameraScene/hmbird_CameraBoost.o hmbird_CameraScene/wake_boost.o
++ccflags-y += -I$(src) -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 -DCONFIG_SCHED_WALT=1 -DCONFIG_OPLUS_ADD_CORE_CTRL_MASK -DCONFIG_OPLUS_FEATURE_SCHED_ASSIST -DCONFIG_OPLUS_SCHED_HALT_MASK_PRT -DCONFIG_OPLUS_FEATURE_FRAME_BOOST -DCONFIG_OPLUS_FEATURE_SCHED_EXT -DCONFIG_OPLUS_FEATURE_GEAS -DCONFIG_OPLUS_FEATURE_CPU_CLOSE_LOOP -I$(src)/hmbird_II -I$(src)/hmbird_CameraScene -mno-outline-atomics
+diff --git a/hmbird/hmbird_CameraScene/hmbird_CameraScene.c b/hmbird/hmbird_CameraScene/hmbird_CameraScene.c
+--- a/hmbird/hmbird_CameraScene/hmbird_CameraScene.c
++++ b/hmbird/hmbird_CameraScene/hmbird_CameraScene.c
+@@ -12,7 +12,7 @@
+ #include <linux/cpumask.h>
+ #include <linux/mmu_context.h>
+ #include <linux/jump_label.h>
+-#include "../../kernel/sched/sched.h"
++#include <kernel/sched/sched.h>
+ #include <trace/hooks/sched.h>
+ #include <linux/sched/ext.h>
+ #include <linux/random.h>
+diff --git a/hmbird/hmbird_CameraScene/hmbird_CameraScene_sysctl.c b/hmbird/hmbird_CameraScene/hmbird_CameraScene_sysctl.c
+--- a/hmbird/hmbird_CameraScene/hmbird_CameraScene_sysctl.c
++++ b/hmbird/hmbird_CameraScene/hmbird_CameraScene_sysctl.c
+@@ -22,7 +22,7 @@
+ #include "hmbird_common.h"
+ #include "../hmbird_II/hmbird_II.h"
+ #include "../hmbird_II/hmbird_II_sysctl.h"
+-#include "../../kernel/sched/sched.h"
++#include <kernel/sched/sched.h>
+ #include "wake_boost.h"
+ 
+ #define MAX_NR_PIPELINE		(16)
+@@ -527,7 +527,7 @@
+ 		ret = proc_dostring(&tmp, write, buffer, lenp, ppos);
+ 		goto unlock;
+ 	} else {
+-		strncpy(input_buf, (char *)buffer, sizeof(input_buf) - 1);
++		strscpy_pad(input_buf, (char *)buffer, sizeof(input_buf) - 1);
+ 		input_buf[sizeof(input_buf) - 1] = '\0';
+ 		if (sscanf(input_buf, hex ? "%d %x %d" : "%d %d %d", &pid, &val, &sub_scene_arg) == 3) {
+ 			if (pid <= 0) {
+diff --git a/hmbird/hmbird_II/hmbird_II.c b/hmbird/hmbird_II/hmbird_II.c
+--- a/hmbird/hmbird_II/hmbird_II.c
++++ b/hmbird/hmbird_II/hmbird_II.c
+@@ -6,7 +6,7 @@
+ #include <linux/cpumask.h>
+ #include <linux/mmu_context.h>
+ #include <linux/jump_label.h>
+-#include "../../kernel/sched/sched.h"
++#include <kernel/sched/sched.h>
+ #include <trace/hooks/sched.h>
+ #include "hmbird_II.h"
+ #include "hmbird_II_export.h"
+@@ -53,44 +53,11 @@
+ unsigned int hmbird_enable = 0;
+ DEFINE_PER_CPU(u64, hb_lpm_disallow_jiffies);
+ 
+-static unsigned long (*addr_kallsyms_lookup_name)(const char *name);
+-LOOKUP_KERNEL_SYMBOL(kallsyms_lookup_name);
+-
+-struct sched_class *addr_stop_sched_class;
+-struct sched_class *addr_dl_sched_class;
+-struct sched_class *addr_rt_sched_class;
+-struct sched_class *addr_fair_sched_class;
+-struct sched_class *addr_ext_sched_class;
+-static void (*addr_dl_server_stop)(struct sched_dl_entity *dl_se);
+-
+-int hmbird_prepare_and_check(void)
+-{
+-	lookup_kallsyms_lookup_name();
+-	if (!addr_kallsyms_lookup_name)
+-		return -1;
+-	addr_stop_sched_class = (struct sched_class *)addr_kallsyms_lookup_name("stop_sched_class");
+-	addr_dl_sched_class = (struct sched_class *)addr_kallsyms_lookup_name("dl_sched_class");
+-	addr_rt_sched_class = (struct sched_class *)addr_kallsyms_lookup_name("rt_sched_class");
+-	addr_fair_sched_class = (struct sched_class *)addr_kallsyms_lookup_name("fair_sched_class");
+-	addr_ext_sched_class = (struct sched_class *)addr_kallsyms_lookup_name("ext_sched_class");
+-	addr_dl_server_stop = (void *)addr_kallsyms_lookup_name("dl_server_stop");
+-
+-	if (!addr_stop_sched_class
+-		|| !addr_dl_sched_class || !addr_rt_sched_class
+-		|| !addr_fair_sched_class || !addr_ext_sched_class
+-		|| !addr_dl_server_stop) {
+-		HMBIRD_ERR("lookup kernel symbols failed\n");
+-		return -1;
+-	}
+-	return 0;
+-}
+-
+ static int __hmbird_update_ux_state_locked(struct task_struct *p, int ux_state)
+ {
+ 	struct rq *rq;
+-	int orig_ux_state = oplus_get_ux_state(p) & SCHED_ASSIST_UX_MASK;
+-
+-	if (!scx_enabled())
++
++	if (hmbird_enable != HMBIRD_II_SCENE || !task_on_scx(p))
+ 		return 1;
+ 
+ 	if (!task_on_rq_queued(p))
+@@ -106,9 +73,6 @@
+ 	deactivate_task(rq, p, 0);
+ 	activate_task(rq, p, 0);
+ 
+-	scx_trace_printk("runnable task[%s] "
+-			"orig ux_state[%d] -> new ux_state[%d]\n",
+-			p->comm, orig_ux_state, ux_state);
+ 	return 0;
+ }
+ 
+@@ -170,7 +134,7 @@
+ 	int scx_ops_state, hmbird_state;
+ 
+ 	scx_ops_state = atomic_read(&hb_ops_enable_state_var);
+-	if (scx_ops_state < 0 && scx_ops_state >= MAX_STATE) {
++	if (scx_ops_state < 0 || scx_ops_state >= MAX_STATE) {
+ 		return;
+ 	}
+ 	hmbird_state = scx2hmbird_state[scx_ops_state];
+@@ -178,95 +142,11 @@
+ 	hmbird_II_output_systrace("C|9999|hmbird_state|%d\n", hmbird_state);
+ }
+ 
+-/*
+- * Fix fair_server/ext_server zombie on 6.18: on_dl_rq && !dl_server_active
+- * after REPLENISH leaves server on DL tree while dl_server_stop() is a nop.
+- */
+-#define HMBIRD_ZOMBIE_RESCUE_TICK_INTERVAL 500
+-
+-static DEFINE_PER_CPU(unsigned int, zombie_rescue_tick);
+-
+-static bool hmbird_dl_se_zombie_hint(struct sched_dl_entity *dl_se)
+-{
+-	return dl_se->dl_server && !dl_server_active(dl_se) &&
+-	       !RB_EMPTY_NODE(&dl_se->rb_node);
+-}
+-
+-static bool hmbird_rq_may_have_zombie(struct rq *rq)
+-{
+-	return hmbird_dl_se_zombie_hint(&rq->fair_server) ||
+-	       hmbird_dl_se_zombie_hint(&rq->ext_server);
+-}
+-
+-static void hmbird_fixup_dl_server_zombie(struct rq *rq,
+-					  struct sched_dl_entity *dl_se,
+-					  bool has_work, const char *where)
+-{
+-	if (!dl_se->dl_server || dl_se->dl_server_active ||
+-	    RB_EMPTY_NODE(&dl_se->rb_node))
+-		return;
+-
+-	pr_info("hmbird_II: %s rq[%d] zombie fixup has_work=%d dl_stop=%d\n",
+-		where, rq->cpu, has_work, !has_work);
+-
+-	dl_se->dl_server_active = 1;
+-	if (!has_work)
+-		addr_dl_server_stop(dl_se);
+-}
+-
+-static void hmbird_rescue_rq_dl_servers_locked(struct rq *rq)
+-{
+-	hmbird_fixup_dl_server_zombie(rq, &rq->fair_server,
+-				    rq->cfs.h_nr_queued > 0,
+-				    "hmbird_rescue:fair_server");
+-	hmbird_fixup_dl_server_zombie(rq, &rq->ext_server,
+-				      rq->scx.nr_running > 0,
+-				      "hmbird_rescue:ext_server");
+-}
+-
+-static void hmbird_rescue_rq_dl_servers(struct rq *rq)
+-{
+-	struct rq_flags rf;
+-
+-	rq_lock_irqsave(rq, &rf);
+-	hmbird_rescue_rq_dl_servers_locked(rq);
+-	rq_unlock_irqrestore(rq, &rf);
+-}
+-
+-void hmbird_tick_rescue_dl_servers(struct rq *rq)
+-{
+-	unsigned int t = this_cpu_inc_return(zombie_rescue_tick);
+-
+-	if (t < HMBIRD_ZOMBIE_RESCUE_TICK_INTERVAL)
+-		return;
+-
+-	this_cpu_write(zombie_rescue_tick, 0);
+-	if (!hmbird_rq_may_have_zombie(rq))
+-		return;
+-
+-	hmbird_rescue_rq_dl_servers(rq);
+-}
+-
+-static void hmbird_rescue_all_dl_servers(void)
+-{
+-	int cpu;
+-	struct rq *rq;
+-	struct rq_flags rf;
+-
+-	for_each_possible_cpu(cpu) {
+-		rq = cpu_rq(cpu);
+-		rq_lock_irqsave(rq, &rf);
+-		hmbird_rescue_rq_dl_servers_locked(rq);
+-		rq_unlock_irqrestore(rq, &rf);
+-	}
+-}
+-
+ static void android_vh_scx_ops_enable_state(void *unused, int state)
+ {
+ 	atomic_xchg(&hb_ops_enable_state_var, state);
+ 
+ 	if (state == SCX_OPS_DISABLING) {
+-		hmbird_rescue_all_dl_servers();
+ 		hb_scx_helper_slot_clear(HB_SCX_HELPER_SCHED_EXT);
+ 	}
+ 
+@@ -296,10 +176,12 @@
+ static void android_vh_scx_restore_flags(void *unused, const struct sched_class *prev,
+ 						const struct sched_class *next, int *flags)
+ {
++	if (hmbird_enable != HMBIRD_II_SCENE)
++		return;
+ 	if (!move_entity(*flags)) {
+-		if ((prev == addr_rt_sched_class) && (next == &ext_sched_class)) {
++		if ((prev == &rt_sched_class) && (next == &ext_sched_class)) {
+ 			*flags |= DEQUEUE_MOVE;
+-		} else if ((prev == &ext_sched_class) && (next == addr_rt_sched_class)) {
++		} else if ((prev == &ext_sched_class) && (next == &rt_sched_class)) {
+ 			*flags |= DEQUEUE_MOVE;
+ 		}
+ 	}
+@@ -324,8 +206,8 @@
+ 
+ 	if (should_scx)
+ 		*should_scx = 1;
+-	else if (next_class && addr_ext_sched_class)
+-		*next_class = addr_ext_sched_class;
++	else if (next_class)
++		*next_class = &ext_sched_class;
+ 	else {
+ 		if (unlikely(hmbird_debug & HMBIRD_DEBUG_FTRACE)) {
+ 			scx_trace_printk("hmbird_II: task[%s][%d] excluded from SCX but not set.\n",
+@@ -479,15 +361,14 @@
+ 	if (hmbird_enable != HMBIRD_II_SCENE)
+ 		return;
+ 
+-	*done = 1;
+-	if (ctx->flags & (SCA_MIGRATE_ENABLE | SCA_MIGRATE_DISABLE)) {
+-		p->cpus_ptr = ctx->new_mask;
+-		return;
+-	}
++	/* Keep the core's migration and allocation-failure fallback. */
++	if (ctx->flags & (SCA_MIGRATE_ENABLE | SCA_MIGRATE_DISABLE))
++		return;
+ 
+ 	scx = get_oplus_ext_entity(p);
+ 	if (!scx)
+ 		return;
++	*done = 1;
+ 	if (cpumask_weight(ctx->new_mask) == 1) {
+ 		clear_bit(SCX_NEED_BACK, &scx->scx_mask_flag);
+ 		cpumask_copy(&p->cpus_mask, ctx->new_mask);
+@@ -518,15 +399,15 @@
+ 
+ int task_prio_type(struct task_struct *p)
+ {
+-	if (addr_ext_sched_class && p->sched_class == addr_ext_sched_class)
++	if (p->sched_class == &ext_sched_class)
+ 		return task_specific_type(p, 1);
+-	else if (addr_stop_sched_class && p->sched_class == addr_stop_sched_class)
++	else if (p->sched_class == &stop_sched_class)
+ 		return TASK_STOP_CLASS;
+-	else if (addr_dl_sched_class && p->sched_class == addr_dl_sched_class)
++	else if (p->sched_class == &dl_sched_class)
+ 		return TASK_DL_CLASS;
+-	else if (addr_rt_sched_class && p->sched_class == addr_rt_sched_class)
++	else if (p->sched_class == &rt_sched_class)
+ 		return TASK_RT_CLASS;
+-	else if (addr_fair_sched_class && p->sched_class == addr_fair_sched_class)
++	else if (p->sched_class == &fair_sched_class)
+ 		return task_specific_type(p, 0);
+ 	else if (is_idle_task(p))
+ 		return TASK_IDLE_CLASS;
+@@ -702,7 +583,7 @@
+ 	 * The race window is small and we don't and can't guarantee that @rq is
+ 	 * only kicked while idle anyway. Skip only when sure.
+ 	 */
+-	return !is_idle_task(rq->curr) && !(rq->scx.flags & SCX_RQ_IN_BALANCE);
++	return !is_idle_task(rq->curr) && !(rq->scx.flags & SCX_RQ_IN_DISPATCH);
+ }
+ 
+ static void kick_one_cpu_if_idle(s32 cpu, struct rq *this_rq)
+@@ -805,118 +686,7 @@
+ 	}
+ }
+ 
+-static bool task_is_percpu(struct task_struct *p)
+-{
+-	return (p->nr_cpus_allowed == 1) || is_migration_disabled(p);
+-}
+-
+-static void set_task_vtime(struct task_struct *p, u64 vtime)
+-{
+-	if (p->scx.dsq_vtime == 0) {
+-		p->scx.dsq_vtime = vtime;
+-	} else {
+-		if (vtime < LOW_CFS_VTIME) {
+-			p->scx.dsq_vtime = vtime + 1;
+-		} else {
+-			p->scx.dsq_vtime = LOW_CFS_VTIME;
+-		}
+-	}
+-}
+-
+-static void set_task_vtime_from_prio(struct task_struct *p)
+-{
+-	int type = task_prio_type(p);
+-	switch (type) {
+-	case TASK_DL_CLASS:
+-	case TASK_RT_CLASS:
+-	case TASK_EXT_CLASS_RT:
+-		set_task_vtime(p, RT_VTIME);
+-		break;
+-	case TASK_FAIR_CLASS_UX:
+-	case TASK_EXT_CLASS_UX:
+-		set_task_vtime(p, UX_VTIME);
+-		break;
+-	case TASK_FAIR_CLASS_VM:
+-	case TASK_EXT_CLASS_VM:
+-		set_task_vtime(p, VIP_MVP_VTIME);
+-		break;
+-	case TASK_FAIR_CLASS:
+-	case TASK_EXT_CLASS:
+-		if (task_is_percpu(p))
+-			set_task_vtime(p, PCP_CFS_VTIME);
+-		else if (p->prio < NORMAL_PRIO)
+-			set_task_vtime(p, HIGH_CFS_VTIME);
+-		else if (p->prio > NORMAL_PRIO)
+-			set_task_vtime(p, LOW_CFS_VTIME);
+-		else
+-			set_task_vtime(p, NORM_CFS_VTIME);
+-		break;
+-	default:
+-		set_task_vtime(p, NORM_CFS_VTIME);
+-	}
+-}
+-
+-static void android_vh_scx_enq_to_priq_handler(void *unused, struct scx_dispatch_q *dsq, struct task_struct *p, bool *enq_priq)
+-{
+-	if (dsq->id == SCX_DSQ_GLOBAL) {
+-		set_task_vtime_from_prio(p);
+-		*enq_priq = 1;
+-		return;
+-	}
+-	if(feat_enable(HMBIRD_PREEMPT_PROTECT_FEATURE) && !list_empty(&dsq->list)) {
+-		trace_hmbird_dispatch_enqueue_locked(dsq, p);
+-	}
+-}
+-
+-bool is_pre_switch_task(struct task_struct *p)
+-{
+-	return rt_prio(p->prio) || hb_bpf_is_ux(p) || hb_bpf_is_vip_mvp(p);
+-}
+-
+-static enum scx_task_state scx_get_task_state(const struct task_struct *p)
+-{
+-	return (p->scx.flags & SCX_TASK_STATE_MASK) >> SCX_TASK_STATE_SHIFT;
+-}
+-
+-static bool check_task_need_skip_switch(bool enable, int curr_round, struct task_struct *p)
+-{
+-	if (enable) {
+-		if (curr_round == 1) {
+-			if (!is_pre_switch_task(p))
+-				return false;
+-		} else {
+-			if (p->sched_class != addr_ext_sched_class)
+-				return false;
+-		}
+-	} else {
+-		if (curr_round == 1) {
+-			if (is_pre_switch_task(p))
+-				return false;
+-		} else {
+-			if (p->sched_class == addr_ext_sched_class)
+-				return false;
+-			if (scx_get_task_state(p) != SCX_TASK_NONE)
+-				return false;
+-		}
+-	}
+-	return true;
+-}
+-
+-static void android_vh_scx_switch_repeat_skip_handler(void *unused, struct task_struct *p,
+-													bool *skip, int *repeat)
+-{
+-	if (*repeat == 0) {
+-		(*repeat)++;
+-	} else if (*repeat == SCX_SWITCH_MAX_REPEAT) {
+-		*repeat = -1;
+-	}
+-	if ((atomic_read(&hb_ops_enable_state_var) == SCX_OPS_ENABLING)) {
+-		*skip = check_task_need_skip_switch(true, *repeat, p);
+-	} else if ((atomic_read(&hb_ops_enable_state_var) == SCX_OPS_DISABLING)) {
+-		*skip = check_task_need_skip_switch(false, *repeat, p);
+-	}
+-}
+-
++/* 7.3 owns built-in DSQ ordering and the single READY -> ENABLED pass. */
+ unsigned int taskset_affinity_by_cpumask(struct scx_entity *scx, unsigned int cpumask)
+ {
+ 	int cpu, cluster_id, last_cluster_id = -1;
+@@ -1023,6 +793,8 @@
+ {
+ 	struct cpumask tmp_mask;
+ 	struct scx_entity *scx;
++	if (hmbird_enable != HMBIRD_II_SCENE)
++		return;
+ 
+ 	if(!feat_enable(HMBIRD_AFFINITY_FEATURE)) {
+ 		return;
+@@ -1048,20 +820,14 @@
+ 	set_bit(SCX_DISALLOW_RUN_RQ, &scx->scx_mask_flag);
+ }
+ 
+-static bool scx_rq_bypassing(struct rq *rq)
+-{
+-	return unlikely(rq->scx.flags & SCX_RQ_BYPASSING);
+-}
+-
+ void android_vh_scx_task_can_run_on_handler(void *unused, bool *disallow, struct task_struct *p, struct rq *rq)
+ {
+ 	struct scx_entity *scx;
++	if (hmbird_enable != HMBIRD_II_SCENE)
++		return;
+ 	*disallow = false;
+ 
+ 	if(!feat_enable(HMBIRD_AFFINITY_FEATURE)) {
+-		return;
+-	}
+-	if (scx_rq_bypassing(rq)) {
+ 		return;
+ 	}
+ 	scx = get_oplus_ext_entity(p);
+@@ -1078,6 +844,8 @@
+ void android_vh_sca_migrate_same_handler(void *unused, struct task_struct *p, struct affinity_context *ctx)
+ {
+ 	struct scx_entity *scx;
++	if (hmbird_enable != HMBIRD_II_SCENE)
++		return;
+ 
+ 	if (!scx_enabled()) {
+ 		return;
+@@ -1091,46 +859,6 @@
+ 	}
+ 	cpumask_copy(&scx->cpus_mask_back, ctx->new_mask);
+ 	set_bit(SCX_NEED_BACK, &scx->scx_mask_flag);
+-}
+-
+-unsigned long addr_imgsys_cmdq_worker;
+-
+-#define HMBIRD_CAMERA_PHOTO_SCENE  (1U << 1)
+-
+-/*
+- * "imgsys-cmdqcb" is a kernel thread (kthread_worker), not part of the camera
+- * package's process group, so it cannot be reached through the comm matching
+- * path below. Resolve the imgsys_cmdq_worker symbol on first use (idempotent)
+- * and tag its task directly.
+- */
+-void hmbird_tag_imgsys_cmdq_worker(bool set)
+-{
+-	struct kthread_worker *worker;
+-	struct task_struct *tsk;
+-
+-	if (!addr_imgsys_cmdq_worker) {
+-		if (!addr_kallsyms_lookup_name)
+-			return;
+-		addr_imgsys_cmdq_worker = addr_kallsyms_lookup_name("imgsys_cmdq_worker");
+-		if (!addr_imgsys_cmdq_worker) {
+-			pr_warn("hmbird_II: imgsys_cmdq_worker not found\n");
+-			return;
+-		}
+-	}
+-
+-	worker = (struct kthread_worker *)addr_imgsys_cmdq_worker;
+-	tsk = worker->task;
+-	if (!tsk)
+-		return;
+-
+-	hmbird_sched_prop_set_uclamp(tsk, set ? 612 : 0);
+-	hmbird_sched_prop_set_prefer_cluster(tsk, set ? BIT(1) | BIT(2) : 0, set);
+-	if (set) {
+-		hmbird_sched_prop_mark_scene(tsk, HMBIRD_SCENE_CAM);
+-		hmbird_sched_prop_set_sub_scene(tsk, HMBIRD_CAMERA_PHOTO_SCENE);
+-	} else {
+-		hmbird_sched_prop_cancel_sub_scene(tsk, HMBIRD_CAMERA_PHOTO_SCENE);
+-	}
+ }
+ 
+ int hmbird_II_init(void)
+@@ -1156,8 +884,6 @@
+ 	register_trace_android_vh_switching_to_scx(android_vh_switching_to_scx_handler, NULL);
+ 	register_trace_sched_switch(sched_switch_handler, NULL);
+ 	hmbird_update_ux_state_cb_init(__hmbird_update_ux_state_locked);
+-	register_trace_android_vh_scx_enq_to_priq(android_vh_scx_enq_to_priq_handler, NULL);
+-	register_trace_android_vh_scx_switch_repeat_skip(android_vh_scx_switch_repeat_skip_handler, NULL);
+ 	register_trace_android_vh_sched_setaffinity_early(android_vh_sched_setaffinity_early_handler, NULL);
+ 	register_trace_android_vh_scx_task_can_run_on(android_vh_scx_task_can_run_on_handler, NULL);
+ 	register_trace_android_vh_sca_migrate_same(android_vh_sca_migrate_same_handler, NULL);
+@@ -1169,7 +895,6 @@
+ #if 0 /* OP16 qcom-lpm vendor hook not present in OP15 SoC tree */
+ 	unregister_trace_android_vh_scx_sched_lpm_disallowed_time(scx_sched_lpm_disallowed_time_hook, NULL);
+ #endif
+-	hmbird_tag_imgsys_cmdq_worker(false);
+ 	hmbird_sysctl_deinit();
+ 	ko_exceps_update(KO_DEINITED, get_jiffies_64());
+ }
+diff --git a/hmbird/hmbird_II/hmbird_II.h b/hmbird/hmbird_II/hmbird_II.h
+--- a/hmbird/hmbird_II/hmbird_II.h
++++ b/hmbird/hmbird_II/hmbird_II.h
+@@ -105,24 +105,6 @@
+ 
+ noinline int tracing_mark_write(const char *buf);
+ 
+-#define LOOKUP_KERNEL_SYMBOL(name) \
+-static int lookup_##name(void) \
+-{ \
+-	int ret; \
+-	struct kprobe kp_##name = { \
+-		.symbol_name = #name, \
+-	}; \
+-	\
+-	ret = register_kprobe(&kp_##name); \
+-	if (ret < 0) { \
+-	pr_err("lookup " #name " fail!\n"); \
+-	return -1; \
+-	} \
+-	addr_##name = (__typeof__(addr_##name))kp_##name.addr; \
+-	unregister_kprobe(&kp_##name); \
+-	return 0; \
+-}
+-
+ #define TASK_UNKNOWN_CLASS      0
+ #define TASK_STOP_CLASS         1
+ #define TASK_DL_CLASS           2
+@@ -148,10 +130,9 @@
+ #define SCX_SWITCH_MAX_REPEAT 2
+ 
+ #define LK_PROTECT_ENABLE       (1 << 5)
+-extern unsigned int g_opt_enable;
+ static inline bool locking_protect_enable(void)
+ {
+-       return (g_opt_enable & LK_PROTECT_ENABLE);
++	return sa_has_lock_provider();
+ }
+ 
+ int task_prio_type(struct task_struct *p);
+@@ -468,12 +449,10 @@
+ extern unsigned int cfg_busy_pct_get(void);
+ extern unsigned int cfg_uclamp_ctrl_get(void);
+ extern void hmbird_II_kick_cpu_if_idle(int cpu);
+-extern void hmbird_tag_imgsys_cmdq_worker(bool set);
+ #define DIV64_U64_ROUNDUP(X, Y) div64_u64((X) + (Y - 1), Y)
+ void hmbird_qos_request_min(const struct cpumask *cpus, unsigned int min_freq);
+ int hmbird_II_init(void);
+ void hmbird_II_exit(void);
+-void hmbird_tick_rescue_dl_servers(struct rq *rq);
+ 
+ #endif /* _HMBIRD_II_H_ */
+ 
+diff --git a/hmbird/hmbird_II/hmbird_II_export.h b/hmbird/hmbird_II/hmbird_II_export.h
+--- a/hmbird/hmbird_II/hmbird_II_export.h
++++ b/hmbird/hmbird_II/hmbird_II_export.h
+@@ -1,6 +1,6 @@
+ #ifndef _HMBIRD_II_EXPORT_H_
+ #define _HMBIRD_II_EXPORT_H_
+-#include "../../kernel/sched/sched.h"
++#include <kernel/sched/sched.h>
+ 
+ #define SCX_RQ_BYPASS_HOOK		(1 << 18)
+ 
+diff --git a/hmbird/hmbird_II/hmbird_II_freqgov.c b/hmbird/hmbird_II/hmbird_II_freqgov.c
+--- a/hmbird/hmbird_II/hmbird_II_freqgov.c
++++ b/hmbird/hmbird_II/hmbird_II_freqgov.c
+@@ -7,7 +7,7 @@
+ #include <linux/sched.h>
+ #include <linux/sched/cputime.h>
+ #include <linux/mmu_context.h>
+-#include <../kernel/sched/sched.h>
++#include <kernel/sched/sched.h>
+ 
+ #include "hmbird_II.h"
+ #include "hmbird_II_freqgov.h"
+diff --git a/hmbird/hmbird_II/hmbird_II_shadow_tick.c b/hmbird/hmbird_II/hmbird_II_shadow_tick.c
+--- a/hmbird/hmbird_II/hmbird_II_shadow_tick.c
++++ b/hmbird/hmbird_II/hmbird_II_shadow_tick.c
+@@ -2,7 +2,7 @@
+ #include <kernel/time/tick-sched.h>
+ #include <trace/hooks/sched.h>
+ #include <linux/hrtimer.h>
+-#include "../../kernel/sched/sched.h"
++#include <kernel/sched/sched.h>
+ #include "hmbird_II.h"
+ 
+ #define HIGHRES_WATCH_CPU       0
+@@ -127,7 +127,6 @@
+ {
+ 	start_shadow_tick_timer();
+ 
+-	hmbird_tick_rescue_dl_servers(rq);
+ 
+ 	if (unlikely(hmbird_debug & HMBIRD_DEBUG_SYSTRACE)) {
+ 		if (__sync_val_compare_and_swap(&in_output, 0, 1)) {
+diff --git a/hmbird/hmbird_II/hmbird_II_sysctl.c b/hmbird/hmbird_II/hmbird_II_sysctl.c
+--- a/hmbird/hmbird_II/hmbird_II_sysctl.c
++++ b/hmbird/hmbird_II/hmbird_II_sysctl.c
+@@ -792,7 +792,7 @@
+ 		tmp.maxlen = sizeof(buf);
+ 		ret = proc_dostring(&tmp, write, buffer, lenp, ppos);
+ 	} else {
+-		strncpy(input_buf, (char *)buffer, sizeof(input_buf) - 1);
++		strscpy_pad(input_buf, (char *)buffer, sizeof(input_buf) - 1);
+ 		input_buf[sizeof(input_buf) - 1] = '\0';
+ 		if (sscanf(input_buf, "%d %d %d", &type_tmp, &bottom_perf_tmp, &boost_weight_tmp) != 3) {
+ 			return -EINVAL;
+@@ -845,7 +845,7 @@
+ 		tmp.maxlen = sizeof(buf);
+ 		ret = proc_dostring(&tmp, write, buffer, lenp, ppos);
+ 	} else {
+-		strncpy(input_buf, (char *)buffer, sizeof(input_buf) - 1);
++		strscpy_pad(input_buf, (char *)buffer, sizeof(input_buf) - 1);
+ 		input_buf[sizeof(input_buf) - 1] = '\0';
+ 		if (sscanf(input_buf, hex ? "%d %x" : "%d %d", &pid_and_val[0], &pid_and_val[1]) == 2) {
+ 			if (pid_and_val[0] <= 0) {
+diff --git a/hmbird/hmbird_dfx.c b/hmbird/hmbird_dfx.c
+--- a/hmbird/hmbird_dfx.c
++++ b/hmbird/hmbird_dfx.c
+@@ -430,7 +430,7 @@
+ 	}
+ 
+ 	hmbird_pr_debug("writing socket_info: timestamp = %s, socket = %d\n", timestamp, val);
+-	strncpy(g_socket_info[g_socket_info_head].timestamp, timestamp,
++	strscpy_pad(g_socket_info[g_socket_info_head].timestamp, timestamp,
+ 		sizeof(g_socket_info[g_socket_info_head].timestamp) - 1);
+ 	g_socket_info[g_socket_info_head].timestamp[sizeof(g_socket_info[g_socket_info_head].timestamp) - 1] = '\0';
+ 	g_socket_info[g_socket_info_head].socket = val;
+@@ -539,19 +539,19 @@
+ 
+ 	hmbird_pr_debug("writing manager_info: timestamp = %s, scene = %s, action = %s, package_name = %s\n", timestamp, scene, action, package_name);
+ 
+-	strncpy(g_manager_info[g_manager_info_head].timestamp, timestamp,
++	strscpy_pad(g_manager_info[g_manager_info_head].timestamp, timestamp,
+ 		sizeof(g_manager_info[g_manager_info_head].timestamp) - 1);
+ 	g_manager_info[g_manager_info_head].timestamp[sizeof(g_manager_info[g_manager_info_head].timestamp) - 1] = '\0';
+ 
+-	strncpy(g_manager_info[g_manager_info_head].scene, scene,
++	strscpy_pad(g_manager_info[g_manager_info_head].scene, scene,
+ 		sizeof(g_manager_info[g_manager_info_head].scene) - 1);
+ 	g_manager_info[g_manager_info_head].scene[sizeof(g_manager_info[g_manager_info_head].scene) - 1] = '\0';
+ 
+-	strncpy(g_manager_info[g_manager_info_head].action, action,
++	strscpy_pad(g_manager_info[g_manager_info_head].action, action,
+ 		sizeof(g_manager_info[g_manager_info_head].action) - 1);
+ 	g_manager_info[g_manager_info_head].action[sizeof(g_manager_info[g_manager_info_head].action) - 1] = '\0';
+ 
+-	strncpy(g_manager_info[g_manager_info_head].package_name, package_name,
++	strscpy_pad(g_manager_info[g_manager_info_head].package_name, package_name,
+ 		sizeof(g_manager_info[g_manager_info_head].package_name) - 1);
+ 	g_manager_info[g_manager_info_head].package_name[sizeof(g_manager_info[g_manager_info_head].package_name) - 1] = '\0';
+ 
+diff --git a/hmbird/hmbird_kfunc.c b/hmbird/hmbird_kfunc.c
+--- a/hmbird/hmbird_kfunc.c
++++ b/hmbird/hmbird_kfunc.c
+@@ -8,7 +8,7 @@
+ #include <linux/err.h>
+ #include <linux/mmu_context.h>
+ #include <linux/jiffies.h>
+-#include "../kernel/sched/sched.h"
++#include <kernel/sched/sched.h>
+ #include <linux/kprobes.h>
+ #include "hmbird_CameraScene/hmbird_CameraScene.h"
+ #include "hmbird_CameraScene/hmbird_CameraBoost.h"
+@@ -24,14 +24,6 @@
+ 
+ extern bool test_task_ux(struct task_struct *task);
+ extern unsigned int hmbird_bpf_log_level;
+-struct scx_dispatch_q *(*addr_find_user_dsq)(u64 dsq_id);
+-LOOKUP_KERNEL_SYMBOL(find_user_dsq);
+-
+-static int hmbird_II_lookup_symbols(void)
+-{
+-	return lookup_find_user_dsq();
+-}
+-
+ __bpf_kfunc_start_defs();
+ 
+ __bpf_kfunc unsigned int hb_bpf_hmbird_bpf_log_level(void)
+@@ -147,17 +139,10 @@
+ 	per_cpu(hb_lpm_disallow_jiffies, cpu) = get_jiffies_64();
+ }
+ 
+-extern struct scx_sched __rcu *scx_root;
+-extern struct scx_dispatch_q *find_user_dsq(struct scx_sched *sch, u64 dsq_id);
+-__bpf_kfunc __nocfi struct scx_dispatch_q *hb_bpf_find_user_dsq(u64 dsq_id)
+-{
+-	struct scx_sched *sch;
+-	struct scx_dispatch_q *dsq;
+-	rcu_read_lock();
+-	sch = rcu_dereference(scx_root);
+-	dsq = sch ? find_user_dsq(sch, dsq_id) : NULL;
+-	rcu_read_unlock();
+-	return dsq;
++__bpf_kfunc struct scx_dispatch_q *hb_bpf_find_user_dsq(u64 dsq_id)
++{
++	/* Registered with KF_RCU_PROTECTED. The caller must hold RCU through use. */
++	return op13_scx_find_user_dsq(dsq_id);
+ }
+ 
+ __bpf_kfunc struct task_struct *hb_bpf_dsq_next_task(struct scx_dispatch_q *dsq, struct task_struct *cur)
+@@ -177,12 +162,12 @@
+ 		list_node = &dsq->list;
+ 	}
+ 
+-	list_node = list_node->next;
+-
+-	if (list_node == &dsq->list)
+-		return NULL;
+-
+-	dsq_lnode = container_of(list_node, struct scx_dsq_list_node, node);
++	do {
++		list_node = list_node->next;
++		if (list_node == &dsq->list)
++			return NULL;
++		dsq_lnode = container_of(list_node, struct scx_dsq_list_node, node);
++	} while (dsq_lnode->flags & SCX_DSQ_LNODE_ITER_CURSOR);
+ 
+ 	return container_of(dsq_lnode, struct task_struct, scx.dsq_list);
+ }
+@@ -329,10 +314,8 @@
+ __bpf_kfunc void hb_bpf_hmbird_II_init_deinit(bool init)
+ {
+ 	if (init) {
+-		hmbird_tag_imgsys_cmdq_worker(true);
+ 		hmbird_enable = HMBIRD_II_SCENE;
+ 	} else {
+-		hmbird_tag_imgsys_cmdq_worker(false);
+ 		hmbird_enable = 0;
+ 	}
+ }
+@@ -439,9 +422,9 @@
+ BTF_ID_FLAGS(func, hb_bpf_disallow_run_rq);
+ 
+ /* hmbird II bpf kfunc interface */
+-BTF_ID_FLAGS(func, hb_bpf_find_user_dsq);
+-BTF_ID_FLAGS(func, hb_bpf_dsq_next_task);
+-BTF_ID_FLAGS(func, hb_bpf_dsq_first_task);
++BTF_ID_FLAGS(func, hb_bpf_find_user_dsq, KF_RCU_PROTECTED | KF_RET_NULL);
++BTF_ID_FLAGS(func, hb_bpf_dsq_next_task, KF_RCU_PROTECTED | KF_RET_NULL);
++BTF_ID_FLAGS(func, hb_bpf_dsq_first_task, KF_RCU_PROTECTED | KF_RET_NULL);
+ BTF_ID_FLAGS(func, hb_bpf_topology_cluster_id);
+ BTF_ID_FLAGS(func, hb_bpf_task_sched_prop);
+ BTF_ID_FLAGS(func, hb_bpf_sched_prop_update_masked);
+@@ -485,17 +468,12 @@
+ 	.set = &hmbird_kfunc_ids_any,
+ };
+ 
+-void pre_hmbird_kfunc_register(void)
+-{
+-	hmbird_II_lookup_symbols();
+-}
+-
+-void hmbird_kfunc_register(void)
++int hmbird_kfunc_register(void)
+ {
+ 	int ret;
+-	ret = register_btf_kfunc_id_set(BPF_PROG_TYPE_STRUCT_OPS, &hmbird_kfunc_set_any)
+-		|| register_btf_kfunc_id_set(BPF_PROG_TYPE_TRACING, &hmbird_kfunc_set_any);
+-
++
++	ret = register_btf_kfunc_id_set(BPF_PROG_TYPE_STRUCT_OPS, &hmbird_kfunc_set_any);
+ 	if (ret)
+-	pr_err("hmbird_kfunc_register fail\n");
+-}
++		return ret;
++	return register_btf_kfunc_id_set(BPF_PROG_TYPE_TRACING, &hmbird_kfunc_set_any);
++}
+diff --git a/hmbird/hmbird_kfunc.h b/hmbird/hmbird_kfunc.h
+--- a/hmbird/hmbird_kfunc.h
++++ b/hmbird/hmbird_kfunc.h
+@@ -5,8 +5,7 @@
+ #ifndef _HMBIRD_KFUNC_H_
+ #define _HMBIRD_KFUNC_H_
+ 
+-void hmbird_kfunc_register(void);
+-void pre_hmbird_kfunc_register(void);
++int hmbird_kfunc_register(void);
+ 
+ extern atomic_t __hb_ops_enabled;
+ 
+diff --git a/hmbird/hmbird_minidump.c b/hmbird/hmbird_minidump.c
+--- a/hmbird/hmbird_minidump.c
++++ b/hmbird/hmbird_minidump.c
+@@ -7,7 +7,7 @@
+ #include <linux/seq_file.h>
+ #include <linux/time.h>
+ #include <linux/jiffies.h>
+-#include <../kernel/sched/sched.h>
++#include <kernel/sched/sched.h>
+ #include "hmbird_minidump.h"
+ #include "hmbird_II/hmbird_II.h"
+ #include "hmbird_II/hmbird_II_shadow_tick.h"
+@@ -552,7 +552,7 @@
+ 		WARN_ON(1);
+ 		return -EINVAL;
+ 	}
+-	strncpy(hmbird_entry.name, "HMBIRD_II", sizeof(hmbird_entry.name));
++	strscpy_pad(hmbird_entry.name, "HMBIRD_II", sizeof(hmbird_entry.name));
+ 	hmbird_entry.virt_addr = (uintptr_t)vaddr;
+ 	hmbird_entry.phys_addr = virt_to_phys((unsigned long*)vaddr);
+ 	hmbird_entry.size = size;
+diff --git a/hmbird/main.c b/hmbird/main.c
+--- a/hmbird/main.c
++++ b/hmbird/main.c
+@@ -8,7 +8,6 @@
+ #include <linux/kernel.h>
+ #include <linux/module.h>
+ #include <linux/kprobes.h>
+-#include <linux/vmalloc.h>
+ #include "hmbird_CameraScene/hmbird_CameraScene.h"
+ #include "hmbird_II/hmbird_II.h"
+ #include "hmbird_kfunc.h"
+@@ -16,50 +15,24 @@
+ #include "hmbird_dfx.h"
+ #include "hmbird_minidump.h"
+ 
+-/* O(1) lockless scx_entity pool for OP13 oplus_task_struct compatibility */
+-#define SCX_ENTITY_SLOTS 32768
+-static struct scx_entity *scx_entity_pool;
+-
+-struct scx_entity *get_oplus_ext_entity(struct task_struct *p)
+-{
+-	if (unlikely(!p || !scx_entity_pool))
+-		return NULL;
+-	return &scx_entity_pool[(unsigned int)p->pid & (SCX_ENTITY_SLOTS - 1)];
+-}
+-
+-void locking_state_systrace_c(unsigned int cpu, struct task_struct *p)
+-{
+-}
+-
+-void ux_state_systrace_c(unsigned int cpu, struct task_struct *p)
+-{
+-}
+-
+-void hmbird_update_ux_state_cb_init(int (*func)(struct task_struct *p, int ux_state))
+-{
+-}
+-
+ extern int hmbird_common_sysctl_init(void);
+ extern void hmbird_common_sysctl_deinit(void);
+ 
+-int hmbird_common_lookup_symbols(void) { return 0; }
+-int hmbird_prepare_and_check(void);
+ static int __init hmbird_common_init(void)
+ {
+-	scx_entity_pool = vzalloc(sizeof(*scx_entity_pool) * SCX_ENTITY_SLOTS);
+-	if (!scx_entity_pool)
+-		return -ENOMEM;
+-	if (hmbird_prepare_and_check() < 0) {
+-		pr_err("hmbird: sched_ext[init] hmbird_prepare_and_check failed\n");
+-		return 0;
++	int ret;
++
++	if (nr_cpu_ids > MAX_NR_CPUS)
++		return -E2BIG;
++	if (HMBIRD_EXT != get_hmbird_config_type())
++		return -ENODEV;
++
++	ret = hmbird_kfunc_register();
++	if (ret) {
++		pr_err("hmbird: kfunc registration failed: %d\n", ret);
++		return ret;
+ 	}
+-	if (!(HMBIRD_EXT == get_hmbird_config_type())) {
+-		pr_err("hmbird: sched_ext[init] no config dts.\n");
+-		return 0;
+-	}
+-	hmbird_common_lookup_symbols();
+-	pre_hmbird_kfunc_register();
+-	hmbird_kfunc_register();
++
+ 	hmbird_common_sysctl_init();
+ 	hmbird_II_init();
+ 	hmbird_CameraScene_init();
+@@ -68,23 +41,6 @@
+ 	return 0;
+ }
+ 
+-static void __exit hmbird_common_exit(void)
+-{
+-	if (!(HMBIRD_EXT == get_hmbird_config_type())) {
+-		pr_info("hmbird: sched_ext[exit] no config dts.\n");
+-		vfree(scx_entity_pool);
+-		scx_entity_pool = NULL;
+-		return;
+-	}
+-	hmbird_common_sysctl_deinit();
+-	hmbird_II_exit();
+-	hmbird_CameraScene_exit();
+-	hmbird_dfx_exit();
+-	hmbird_minidump_exit();
+-	vfree(scx_entity_pool);
+-	scx_entity_pool = NULL;
+-}
+-
++/* Permanent trace callbacks keep this module resident. */
+ module_init(hmbird_common_init);
+-module_exit(hmbird_common_exit);
+ MODULE_LICENSE("GPL v2");
+diff --git a/inc/linux/sched/walt.h b/inc/linux/sched/walt.h
+--- a/inc/linux/sched/walt.h
++++ b/inc/linux/sched/walt.h
+@@ -171,10 +171,11 @@
+ 	u32				pipeline_activity_cnt;
+ 	atomic_t			event_windows;
+ };
++static_assert(sizeof(struct walt_task_struct) <= OP13_TASK_VENDOR_BYTES);
+ 
+ #define wts_to_ts(wts) ({ \
+ 		void *__mptr = (void *)(wts); \
+-		(u64 *)wts == &vendor_data_pad[0] ? &init_task :\
++		__mptr == android_task_vendor_data(&init_task) ? &init_task :\
+ 		((struct task_struct *)(__mptr - \
+ 			sizeof(struct task_struct))); })
+ 
+diff --git a/penalty/Kbuild b/penalty/Kbuild
+new file mode 100644
+--- /dev/null
++++ b/penalty/Kbuild
+@@ -0,0 +1,4 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-m += sched-penalty.o
++sched-penalty-y := penalty.o
++ccflags-y += -I$(src) -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 -DCONFIG_SCHED_WALT_MODULE=1 -DCONFIG_OPLUS_ADD_CORE_CTRL_MASK -DCONFIG_OPLUS_FEATURE_SCHED_ASSIST -DCONFIG_OPLUS_SCHED_HALT_MASK_PRT -DCONFIG_OPLUS_FEATURE_FRAME_BOOST -DCONFIG_OPLUS_FEATURE_SCHED_EXT -DCONFIG_OPLUS_FEATURE_GEAS -DCONFIG_OPLUS_FEATURE_CPU_CLOSE_LOOP
+diff --git a/penalty/penalty.c b/penalty/penalty.c
+--- a/penalty/penalty.c
++++ b/penalty/penalty.c
+@@ -115,7 +115,7 @@
+ }
+ 
+ 
+-static int yield_penaty(struct ctl_table *table, int write,
++static int yield_penaty(const struct ctl_table *table, int write,
+ 		void __user *buffer, size_t *lenp,
+ 		loff_t *ppos)
+ {
+@@ -231,7 +231,6 @@
+ 		.extra1		= SYSCTL_ZERO,
+ 		.extra2		= &large_penalty,
+ 	},
+-	{ }
+ };
+ 
+ static void penalty_init_sysctl(void)
+diff --git a/walt/Kbuild b/walt/Kbuild
+new file mode 100644
+--- /dev/null
++++ b/walt/Kbuild
+@@ -0,0 +1,4 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-m += sched-walt.o
++sched-walt-y := walt.o boost.o sched_avg.o walt_halt.o core_ctl.o trace.o input-boost.o sysctl.o cpufreq_walt.o fixup.o walt_lb.o walt_rt.o walt_cfs.o walt_tp.o walt_config.o voter.o walt_cpufreq_cycle_cntr_driver.o walt_gclk_cycle_counter_driver.o walt_cycles.o debugfs.o pipeline.o smart_freq.o walt_storage_lb.o mvp_locking.o
++ccflags-y += -I$(src) -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 -DCONFIG_SCHED_WALT_MODULE=1 -DCONFIG_OPLUS_ADD_CORE_CTRL_MASK -DCONFIG_OPLUS_FEATURE_SCHED_ASSIST -DCONFIG_OPLUS_SCHED_HALT_MASK_PRT -DCONFIG_OPLUS_FEATURE_FRAME_BOOST -DCONFIG_OPLUS_FEATURE_SCHED_EXT -DCONFIG_OPLUS_FEATURE_GEAS -DCONFIG_OPLUS_FEATURE_CPU_CLOSE_LOOP
+diff --git a/walt/cpufreq_walt.c b/walt/cpufreq_walt.c
+--- a/walt/cpufreq_walt.c
++++ b/walt/cpufreq_walt.c
+@@ -508,6 +508,59 @@
+ 	return clamp(util, min_util, max_util);
+ }
+ 
++/* op13: the OnePlus 13's WALT (scripts/walt_fix.py) */
++#if IS_ENABLED(CONFIG_OPLUS_FEATURE_CPU_CLOSE_LOOP)
++static unsigned long cl_util_dummy(int cpu, unsigned long orig, bool ed_active)
++{
++	return orig;
++}
++
++static unsigned long cl_boost_util_dummy(int cpu, unsigned long orig, bool ed_active)
++{
++	return orig;
++}
++
++static unsigned long (*walt_cl_util)(int cpu, unsigned long orig, bool ed_active) = cl_util_dummy;
++static unsigned long (*walt_cl_boost_util)(int cpu, unsigned long orig, bool ed_active) = cl_boost_util_dummy;
++
++void walt_cl_update_util_ops(
++	unsigned long (*cl_util)(int cpu, unsigned long orig, bool ed_active),
++	unsigned long (*cl_boost_util)(int cpu, unsigned long orig, bool ed_active))
++{
++	walt_cl_util = cl_util;
++	walt_cl_boost_util = cl_boost_util;
++	pr_info("%s updated\n", __func__);
++}
++EXPORT_SYMBOL_GPL(walt_cl_update_util_ops);
++
++void walt_trig_cpufreq_update(int cpu)
++{
++	if (cpu == -1) {
++		struct walt_sched_cluster *cluster;
++
++		for_each_sched_cluster(cluster) {
++			cpumask_t cluster_online_cpus;
++			unsigned int num_cpus, i = 1;
++			int wflag = WALT_CPUFREQ_BOOST_UPDATE_BIT;
++
++			cpumask_and(&cluster_online_cpus, &cluster->cpus, cpu_online_mask);
++			num_cpus = cpumask_weight(&cluster_online_cpus);
++
++			for_each_cpu(cpu, &cluster_online_cpus) {
++				if (i == num_cpus)
++					waltgov_run_callback(cpu_rq(cpu), wflag);
++				else
++					waltgov_run_callback(cpu_rq(cpu), wflag | WALT_CPUFREQ_CONTINUE_BIT);
++				++i;
++			}
++		}
++	} else {
++		waltgov_run_callback(cpu_rq(cpu), WALT_CPUFREQ_BOOST_UPDATE_BIT);
++	}
++}
++EXPORT_SYMBOL_GPL(walt_trig_cpufreq_update);
++#endif
++
+ static unsigned long waltgov_get_util(struct waltgov_cpu *wg_cpu)
+ {
+ 	struct rq *rq = cpu_rq(wg_cpu->cpu);
+@@ -531,6 +584,10 @@
+ static inline void max_and_reason(unsigned long *cur_util, unsigned long boost_util,
+ 		struct waltgov_cpu *wg_cpu, unsigned int reason)
+ {
++#if IS_ENABLED(CONFIG_OPLUS_FEATURE_CPU_CLOSE_LOOP)	/* op13: the OnePlus 13's WALT (scripts/walt_fix.py) */
++	boost_util = walt_cl_boost_util(wg_cpu->cpu, boost_util, wg_cpu->walt_load.ed_active);
++#endif
++
+ 	if (boost_util && boost_util >= *cur_util) {
+ 		*cur_util = boost_util;
+ 		wg_cpu->reasons = reason;
+diff --git a/walt/perf_trace_counters.h b/walt/perf_trace_counters.h
+--- a/walt/perf_trace_counters.h
++++ b/walt/perf_trace_counters.h
+@@ -232,7 +232,7 @@
+ 
+ #endif
+ #undef TRACE_INCLUDE_PATH
+-#define TRACE_INCLUDE_PATH ../../kernel/sched/walt
++#define TRACE_INCLUDE_PATH .
+ 
+ #undef TRACE_INCLUDE_FILE
+ #define TRACE_INCLUDE_FILE perf_trace_counters
+diff --git a/walt/sysctl.c b/walt/sysctl.c
+--- a/walt/sysctl.c
++++ b/walt/sysctl.c
+@@ -668,7 +668,7 @@
+ 	return ret;
+ }
+ 
+-#ifdef CONFIG_PROC_SYSCTL
++#ifdef CONFIG_SYSCTL
+ static void sched_update_updown_migrate_values(bool up)
+ {
+ 	int i = 0;
+@@ -1221,7 +1221,7 @@
+ 	return ret;
+ }
+ 
+-#endif /* CONFIG_PROC_SYSCTL */
++#endif /* CONFIG_SYSCTL */
+ 
+ static int sysctl_sched_sibling_cluster_map[4] = {-1, -1, -1, -1};
+ static int sched_sibling_cluster_handler(const struct ctl_table *table, int write,
+diff --git a/walt/trace.h b/walt/trace.h
+--- a/walt/trace.h
++++ b/walt/trace.h
+@@ -945,7 +945,7 @@
+ 	TP_fast_assign(
+ 		__entry->cpu		= rq->cpu;
+ 		__entry->nr_running	= rq->nr_running;
+-		__entry->nr_cfs_running	= rq->cfs.h_nr_running;
++		__entry->nr_cfs_running	= rq->cfs.h_nr_queued;
+ 	),
+ 
+ 	TP_printk("cpu=%d nr_running=%u nr_cfs_running=%u",
+@@ -1015,7 +1015,7 @@
+ 	TP_fast_assign(
+ 		__entry->cpu			= cpu;
+ 		__entry->nr_running		= cpu_rq(cpu)->nr_running;
+-		__entry->cfs_nr_running		= cpu_rq(cpu)->cfs.h_nr_running;
++		__entry->cfs_nr_running		= cpu_rq(cpu)->cfs.h_nr_queued;
+ 		__entry->nr_big			= wrq->walt_stats.nr_big_tasks;
+ 		__entry->nr_rtg_high_prio_tasks	= walt_nr_rtg_high_prio(cpu);
+ 		__entry->cpu_util		= cpu_util(cpu);
+@@ -2215,7 +2215,7 @@
+ #endif /* _TRACE_WALT_H */
+ 
+ #undef TRACE_INCLUDE_PATH
+-#define TRACE_INCLUDE_PATH ../../kernel/sched/walt
++#define TRACE_INCLUDE_PATH .
+ #define TRACE_INCLUDE_FILE trace
+ 
+ #include <trace/define_trace.h>
+diff --git a/cpu/cpufreq_bouncing/cpufreq_bouncing.c b/cpu/cpufreq_bouncing/cpufreq_bouncing.c
+--- a/cpu/cpufreq_bouncing/cpufreq_bouncing.c
++++ b/cpu/cpufreq_bouncing/cpufreq_bouncing.c
+@@ -781,7 +781,7 @@
+ 		if (!cb->ctl_inited) {
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
+ 			if (!cb_qos_wq) {
+-				cb_qos_wq = alloc_workqueue("cb_qos_wq", WQ_HIGHPRI, 0);
++				cb_qos_wq = alloc_workqueue("cb_qos_wq", WQ_PERCPU | WQ_HIGHPRI, 0);
+ 				if (!cb_qos_wq)
+ 					return -EFAULT;
+ 			}
+diff --git a/walt/input-boost.c b/walt/input-boost.c
+--- a/walt/input-boost.c
++++ b/walt/input-boost.c
+@@ -309,7 +309,7 @@ int input_boost_init(void)
+ 	struct cpufreq_policy *policy;
+ 	struct freq_qos_request *req;
+ 
+-	input_boost_wq = alloc_workqueue("inputboost_wq", WQ_HIGHPRI, 0);
++	input_boost_wq = alloc_workqueue("inputboost_wq", WQ_PERCPU | WQ_HIGHPRI, 0);
+ 	if (!input_boost_wq)
+ 		return -EFAULT;
+ 
+diff --git a/walt/walt.c b/walt/walt.c
+index 574e6e9..5f4541b 100755
+--- a/walt/walt.c
++++ b/walt/walt.c
+@@ -129,12 +129,12 @@ u64 walt_sched_clock(void)
+ 	return sched_clock();
+ }
+ 
+-static void walt_resume(void)
++static void walt_resume(void *data)
+ {
+ 	walt_clock_suspended = false;
+ }
+ 
+-static int walt_suspend(void)
++static int walt_suspend(void *data)
+ {
+ 	sched_clock_last = sched_clock();
+ 	walt_clock_suspended = true;
+@@ -145,6 +145,7 @@ static struct syscore_ops walt_syscore_ops = {
+ 	.resume		= walt_resume,
+ 	.suspend	= walt_suspend
+ };
++static struct syscore walt_syscore = { .ops = &walt_syscore_ops };
+ 
+ /*
+  *@boost:should be 0,1,2.
+@@ -595,7 +596,7 @@ static bool is_ed_task_present(struct rq *rq, u64 wallclock, struct task_struct
+ 
+ 	wrq->ed_task = NULL;
+ 
+-	if (!is_ed_enabled() || !rq->cfs.h_nr_running)
++	if (!is_ed_enabled() || !rq->cfs.h_nr_queued)
+ 		return false;
+ 
+ 	list_for_each_entry(p, &rq->cfs_tasks, se.group_node) {
+@@ -3759,7 +3760,7 @@ static void remove_task_from_group(struct task_struct *p)
+ #endif
+ 	list_del_init(&wts->grp_list);
+ 	rcu_assign_pointer(wts->grp, NULL);
+-	__task_rq_unlock(rq, &rf);
++	__task_rq_unlock(rq, p, &rf);
+ 
+ 	if (!list_empty(&grp->tasks)) {
+ 		empty_group = 0;
+@@ -3801,7 +3802,7 @@ add_task_to_group(struct task_struct *p, struct walt_related_thread_group *grp)
+ #endif
+ 	list_add(&wts->grp_list, &grp->tasks);
+ 	rcu_assign_pointer(wts->grp, grp);
+-	__task_rq_unlock(rq, &rf);
++	__task_rq_unlock(rq, p, &rf);
+ 
+ 	_set_preferred_cluster(grp, wallclock);
+ 
+@@ -5212,8 +5213,9 @@ static void android_rvh_enqueue_task(void *unused, struct rq *rq,
+ 
+ 	/* catch double enqueue */
+ 	if (wts->prev_on_rq == 1) {
+-		WALT_BUG(WALT_BUG_UPSTREAM, p, "double enqueue detected: task_cpu=%d new_cpu=%d\n",
+-			 task_cpu(p), cpu_of(rq));
++		if (!scx_enabled())
++			WALT_BUG(WALT_BUG_UPSTREAM, p, "double enqueue detected: task_cpu=%d new_cpu=%d\n",
++				 task_cpu(p), cpu_of(rq));
+ 		double_enqueue = true;
+ 	}
+ 
+@@ -5302,9 +5304,10 @@ static void android_rvh_dequeue_task(void *unused, struct rq *rq,
+ 	walt_lockdep_assert_rq(rq, p);
+ 
+ 	if ((p->se.sched_delayed && wts->prev_on_rq == 1)) {
+-		WALT_BUG(WALT_BUG_UPSTREAM, p,
+-			"missed the delayed dequeue: task_cpu=%d deq_cpu=%d\n",
+-			task_cpu(p), cpu_of(rq));
++		if (!scx_enabled())
++			WALT_BUG(WALT_BUG_UPSTREAM, p,
++				"missed the delayed dequeue: task_cpu=%d deq_cpu=%d\n",
++				task_cpu(p), cpu_of(rq));
+ 	}
+ 
+ 	/* Ignoring dequeue as previous delayed dequeue was already accounted */
+@@ -5317,7 +5320,7 @@ static void android_rvh_dequeue_task(void *unused, struct rq *rq,
+ 	 * an invalid failure.
+ 	 */
+ 	if (wts->prev_on_rq_cpu >= 0 && wts->prev_on_rq_cpu != cpu_of(rq) &&
+-			walt_flag_test(p, WALT_INIT_BIT))
++			walt_flag_test(p, WALT_INIT_BIT) && !scx_enabled())
+ 		WALT_BUG(WALT_BUG_UPSTREAM, p, "dequeue cpu %d not same as enqueue %d\n",
+ 			 cpu_of(rq), wts->prev_on_rq_cpu);
+ 
+@@ -5326,8 +5329,9 @@ static void android_rvh_dequeue_task(void *unused, struct rq *rq,
+ 
+ 	/* catch double deq */
+ 	if (wts->prev_on_rq == 2) {
+-		WALT_BUG(WALT_BUG_UPSTREAM, p, "double dequeue detected: task_cpu=%d deq_cpu=%d\n",
+-			 task_cpu(p), cpu_of(rq));
++		if (!scx_enabled())
++			WALT_BUG(WALT_BUG_UPSTREAM, p, "double dequeue detected: task_cpu=%d deq_cpu=%d\n",
++				 task_cpu(p), cpu_of(rq));
+ 		double_dequeue = true;
+ 	}
+ 
+@@ -5812,6 +5816,8 @@ static void android_vh_switching_to_scx(void *unused, struct rq *rq, struct task
+ 	memset(wts->curr_window_cpu, 0, sizeof(u32) * WALT_NR_CPUS);
+ 	memset(wts->prev_window_cpu, 0, sizeof(u32) * WALT_NR_CPUS);
+ 	wts->enqueue_after_migration = 0;
++	wts->prev_on_rq = 0;
++	wts->prev_on_rq_cpu = -1;
+ }
+ #endif
+ 
+@@ -6104,7 +6110,7 @@ static void walt_init(struct work_struct *work)
+ 	if (atomic_cmpxchg(&already_inited, 0, 1))
+ 		return;
+ 
+-	register_syscore_ops(&walt_syscore_ops);
++	register_syscore(&walt_syscore);
+ 	BUG_ON(alloc_related_thread_groups());
+ 	init_clusters();
+ 	walt_init_tg_pointers();
+@@ -6179,6 +6185,8 @@ static void android_vh_update_topology_flags_workfn(void *unused, void *unused2)
+ 
+ static int walt_module_init(void)
+ {
++	if (nr_cpu_ids > WALT_NR_CPUS)
++		return -E2BIG;
+ 	/* compile time checks for vendor data size */
+ 	WALT_VENDOR_DATA_SIZE_TEST(struct walt_task_group, struct task_group);
+ 
+diff --git a/walt/walt.h b/walt/walt.h
+index 4cdfb5e..d943848 100755
+--- a/walt/walt.h
++++ b/walt/walt.h
+@@ -10,7 +10,7 @@
+ #include <linux/pm_qos.h>
+ #include <linux/sched/cputime.h>
+ #include "kernel/sched/sched.h"
+-#include "fs/proc/internal.h"
++#include <linux/op13_stop.h>
+ #include <linux/sched/walt.h>
+ #include <linux/jump_label.h>
+ 
+@@ -31,6 +31,14 @@
+ #include <frame_boost/frame_group.h>
+ #endif
+ 
++/* op13: the OnePlus 13's WALT (scripts/walt_fix.py) */
++#if IS_ENABLED(CONFIG_OPLUS_FEATURE_CPU_CLOSE_LOOP)
++extern void walt_cl_update_util_ops(
++	unsigned long (*)(int cpu, unsigned long orig, bool ed_active),
++	unsigned long (*)(int cpu, unsigned long orig, bool ed_active));
++extern void walt_trig_cpufreq_update(int cpu);
++#endif
++
+ #ifdef CONFIG_HZ_300
+ /*
+  * Tick interval becomes to 3333333 due to
+diff --git a/walt/walt_cfs.c b/walt/walt_cfs.c
+--- a/walt/walt_cfs.c
++++ b/walt/walt_cfs.c
+@@ -6,12 +6,9 @@
+ 
+ #include <linux/seq_file.h>
+ #include <trace/hooks/sched.h>
+-#include <trace/hooks/binder.h>
+ 
+ #include "walt.h"
+ #include "trace.h"
+-#include "drivers/android/binder_internal.h"
+-#include "drivers/android/binder_trace.h"
+ #if IS_ENABLED(CONFIG_OPLUS_FEATURE_SCHED_ASSIST)
+ #include <sched_assist/sa_fair.h>
+ #include <sched_assist/sa_common.h>
+@@ -1245,54 +1242,32 @@
+ 	*target_cpu = walt_find_energy_efficient_cpu(p, prev_cpu, sync, sibling_count_hint);
+ }
+ 
+-static void binder_set_priority_hook(void *data,
+-				struct binder_transaction *bndrtrans, struct task_struct *task)
+-{
+-	struct walt_task_struct *wts = (struct walt_task_struct *)android_task_vendor_data(task);
+-	struct walt_task_struct *current_wts =
+-			(struct walt_task_struct *)android_task_vendor_data(current);
++/* The sync receiver, not the sender, is current in Rust Binder. */
++static void binder_set_priority_hook(void *data, struct task_struct *from, int *saved)
++{
++	struct walt_task_struct *wts = android_task_vendor_data(current);
++	struct walt_task_struct *sender = android_task_vendor_data(from);
+ 
+ 	if (unlikely(walt_disabled))
+ 		return;
+-
+-	if (bndrtrans && bndrtrans->need_reply && current_wts->boost == TASK_BOOST_STRICT_MAX) {
+-		bndrtrans->android_vendor_data1  = wts->boost;
++	if (READ_ONCE(sender->boost) == TASK_BOOST_STRICT_MAX) {
++		*saved = wts->boost;
+ 		wts->boost = TASK_BOOST_STRICT_MAX;
+ 	}
+-
+-	if (current == task)
+-		return;
+-
+-	if (task && ((task_in_related_thread_group(current) &&
+-			task->group_leader->prio < MAX_RT_PRIO) ||
+-			(walt_get_mvp_task_prio(current) == WALT_LL_MVP) ||
+-			(current->group_leader->prio < MAX_RT_PRIO &&
+-			task_in_related_thread_group(task))))
++	if ((task_in_related_thread_group(from) && current->group_leader->prio < MAX_RT_PRIO) ||
++	    walt_get_mvp_task_prio(from) == WALT_LL_MVP ||
++	    (from->group_leader->prio < MAX_RT_PRIO && task_in_related_thread_group(current)))
+ 		wts->low_latency |= WALT_LOW_LATENCY_BINDER_BIT;
+ 	else
+-		/*
+-		 * Clear low_latency flag if criterion above is not met, this
+-		 * will handle usecase where for a binder thread WALT_LOW_LATENCY_BINDER_BIT
+-		 * is set by one task and before WALT clears this flag after timer expiry
+-		 * some other task tries to use same binder thread.
+-		 *
+-		 * The only gets cleared when binder transaction is initiated
+-		 * and the above condition to set flags is not satisfied.
+-		 */
+ 		wts->low_latency &= ~WALT_LOW_LATENCY_BINDER_BIT;
+-
+-}
+-
+-static void binder_restore_priority_hook(void *data,
+-				struct binder_transaction *bndrtrans, struct task_struct *task)
+-{
+-	struct walt_task_struct *wts = (struct walt_task_struct *)android_task_vendor_data(task);
+-
+-	if (unlikely(walt_disabled))
+-		return;
+-
+-	if (bndrtrans && wts->boost == TASK_BOOST_STRICT_MAX)
+-		wts->boost = bndrtrans->android_vendor_data1;
++}
++
++static void binder_restore_priority_hook(void *data, int saved)
++{
++	struct walt_task_struct *wts = android_task_vendor_data(current);
++
++	if (!walt_disabled && saved != INT_MIN && wts->boost == TASK_BOOST_STRICT_MAX)
++		wts->boost = saved;
+ }
+ 
+ /*
+@@ -1539,7 +1514,7 @@
+ 	 * see if we can run any other task including MVP tasks.
+ 	 */
+ 	if (((skip_mvp != wrq->skip_mvp) ||
+-		(wrq->mvp_tasks.next != &wts->mvp_list)) && rq->cfs.h_nr_running > 1)
++		(wrq->mvp_tasks.next != &wts->mvp_list)) && rq->cfs.h_nr_queued > 1)
+ 		resched_curr(rq);
+ 
+ out:
+@@ -1623,7 +1598,6 @@
+ 		for (; se; se = NULL)
+ #endif
+ 
+-extern void set_next_entity(struct cfs_rq *cfs_rq, struct sched_entity *se);
+ static void walt_cfs_replace_next_task_fair(void *unused, struct rq *rq, struct task_struct **p,
+ 					    struct task_struct *prev)
+ {
+@@ -1728,8 +1702,8 @@
+ {
+ 	register_trace_android_rvh_select_task_rq_fair(walt_select_task_rq_fair, NULL);
+ 
+-	register_trace_android_vh_binder_set_priority(binder_set_priority_hook, NULL);
+-	register_trace_android_vh_binder_restore_priority(binder_restore_priority_hook, NULL);
++	register_trace_android_vh_op13_binder_receive(binder_set_priority_hook, NULL);
++	register_trace_android_vh_op13_binder_restore(binder_restore_priority_hook, NULL);
+ 
+ 	register_trace_android_rvh_check_preempt_wakeup_fair(walt_cfs_check_preempt_wakeup_fair,
+ 			NULL);
+diff --git a/walt/walt_halt.c b/walt/walt_halt.c
+index 4831193..98f3fe8 100755
+--- a/walt/walt_halt.c
++++ b/walt/walt_halt.c
+@@ -116,10 +116,8 @@ static void migrate_tasks(struct rq *dead_rq, struct rq_flags *rf)
+ 	 */
+ 	update_rq_clock(rq);
+ 
+-#ifdef CONFIG_SCHED_DEBUG
+-	/* note the clock update in orf */
++	/* note the clock update in orf: 6.16+ always (scripts/walt_fix.py) */
+ 	orf.clock_update_flags |= RQCF_UPDATED;
+-#endif
+ 
+ 	for (;;) {
+ 		/*
+@@ -129,7 +127,7 @@ static void migrate_tasks(struct rq *dead_rq, struct rq_flags *rf)
+ 		if (rq->nr_running == 1)
+ 			break;
+ 
+-		next = pick_task(rq);
++		next = pick_task(rq, rf);	/* op13: 6.18 (scripts/walt_fix.py) */
+ 
+ 		if (walt_is_idle_task(next))
+ 			break;
+@@ -197,8 +195,6 @@ static void migrate_tasks(struct rq *dead_rq, struct rq_flags *rf)
+ 	rq->stop = stop;
+ }
+ 
+-void __balance_callbacks(struct rq *rq);
+-
+ static int drain_rq_cpu_stop(void *data)
+ {
+ 	struct rq *rq = this_rq();
+@@ -220,7 +216,7 @@ static int drain_rq_cpu_stop(void *data)
+ 	 * the default (0 or balance_push_callback);
+ 	 */
+ 	wrq->enqueue_counter = 0;
+-	__balance_callbacks(rq);
++	__balance_callbacks(rq, NULL);
+ 	if (wrq->enqueue_counter)
+ 		WALT_BUG(WALT_BUG_WALT, NULL, "cpu: %d task was re-enqueued", cpu_of(rq));
+ 
+diff --git a/walt/walt_lb.c b/walt/walt_lb.c
+index aa5cb90..3de4672 100755
+--- a/walt/walt_lb.c
++++ b/walt/walt_lb.c
+@@ -437,7 +437,7 @@ static int walt_lb_pull_tasks(int dst_cpu, int src_cpu,
+ 				 */
+ 				wts = (struct walt_task_struct *)android_task_vendor_data(p);
+ 				trace_walt_active_load_balance(p, src_cpu, dst_cpu, wts);
+-				success = stop_one_cpu_nowait(src_cpu,
++				success = op13_stop_one_cpu_nowait(src_cpu,
+ 						stop_walt_lb_active_migration,
+ 						src_rq, &src_rq->active_balance_work);
+ 				if (!success)
+@@ -521,7 +521,7 @@ static int find_first_idle_if_others_are_busy(void)
+ static bool similar_cap_skip_cpu(int cpu)
+ {
+ 	struct rq *rq = cpu_rq(cpu);
+-	int cfs_nr_running = rq->cfs.h_nr_running;
++	int cfs_nr_running = rq->cfs.h_nr_queued;
+ 
+ 	if (cpu_halted(cpu) && cfs_nr_running)
+ 		return false;
+@@ -587,12 +587,12 @@ static int walt_lb_find_busiest_from_higher_cap_cpu(int dst_cpu, const cpumask_t
+ 		total_cpus += 1;
+ 		total_util += util;
+ 		total_capacity += capacity_orig_of(i);
+-		total_nr += cpu_rq(i)->cfs.h_nr_running;
++		total_nr += cpu_rq(i)->cfs.h_nr_queued;
+ 
+-		if (cpu_rq(i)->cfs.h_nr_running < 2)
++		if (cpu_rq(i)->cfs.h_nr_queued < 2)
+ 			continue;
+ 
+-		if (cpu_rq(i)->cfs.h_nr_running == 2 &&
++		if (cpu_rq(i)->cfs.h_nr_queued == 2 &&
+ 			task_util(cpu_rq(i)->curr) < SMALL_TASK_THRESHOLD)
+ 			continue;
+ 
+@@ -656,7 +656,7 @@ static int walt_lb_find_busiest_from_lower_cap_cpu(int dst_cpu, const cpumask_t
+ 		total_cpus += 1;
+ 		total_util += util;
+ 		total_capacity += capacity_orig_of(i);
+-		total_nr += cpu_rq(i)->cfs.h_nr_running;
++		total_nr += cpu_rq(i)->cfs.h_nr_queued;
+ 
+ 		/*
+ 		 * no point in selecting this CPU as busy, as
+@@ -666,7 +666,7 @@ static int walt_lb_find_busiest_from_lower_cap_cpu(int dst_cpu, const cpumask_t
+ 			continue;
+ 
+ 		/* active migration is allowed only to idle cpu */
+-		if (cpu_rq(i)->cfs.h_nr_running < 2 &&
++		if (cpu_rq(i)->cfs.h_nr_queued < 2 &&
+ 			(!wrq->walt_stats.nr_big_tasks || !treat_dst_idle))
+ 			continue;
+ 
+@@ -811,7 +811,7 @@ void walt_lb_tick(struct rq *rq)
+ 	raw_spin_unlock_irqrestore(&walt_lb_migration_lock, flags);
+ 
+ 	trace_walt_active_load_balance(p, prev_cpu, new_cpu, wts);
+-	ret = stop_one_cpu_nowait(prev_cpu,
++	ret = op13_stop_one_cpu_nowait(prev_cpu,
+ 			stop_walt_lb_active_migration, rq,
+ 			&rq->active_balance_work);
+ 	if (!ret)
+@@ -1058,11 +1058,11 @@ found_busy_cpu:
+ unlock:
+ 	raw_spin_lock(&this_rq->__lock);
+ rt_pulled:
+-	if (this_rq->cfs.h_nr_running && !*pulled_task)
++	if (this_rq->cfs.h_nr_queued && !*pulled_task)
+ 		*pulled_task = 1;
+ 
+ 	/* Is there a task of a high priority class? */
+-	if (this_rq->nr_running != this_rq->cfs.h_nr_running)
++	if (this_rq->nr_running != this_rq->cfs.h_nr_queued)
+ 		*pulled_task = -1;
+ 
+ 	/* reset the idle time stamp if we pulled any task */
+@@ -1265,7 +1265,7 @@ void sched_walt_oscillate(unsigned int busy_cpu)
+ 		 */
+ 		wts = (struct walt_task_struct *)android_task_vendor_data(p);
+ 		oscillate_cpu = src_cpu;
+-		success = stop_one_cpu_nowait(src_cpu,
++		success = op13_stop_one_cpu_nowait(src_cpu,
+ 				stop_walt_lb_active_migration,
+ 				src_rq, &src_rq->active_balance_work);
+ 
+diff --git a/walt/core_ctl.c b/walt/core_ctl.c
+index 64bf629..73d734b 100755
+--- a/walt/core_ctl.c
++++ b/walt/core_ctl.c
+@@ -1954,8 +1954,7 @@ static int cluster_init(const struct cpumask *mask)
+ 		state = &per_cpu(cpu_state, cpu);
+ 		state->cluster = cluster;
+ 		state->cpu = cpu;
+-		state->disabled = get_cpu_device(cpu) &&
+-				get_cpu_device(cpu)->offline_disabled;
++		state->disabled = !cpu_is_hotpluggable(cpu);
+ 		list_add_tail(&state->sib, &cluster->lru);
+ 	}
+ 	cluster->active_cpus = get_active_cpu_count(cluster);
+diff --git a/walt/mvp_locking.c b/walt/mvp_locking.c
+index 511ff57..e988ed3 100644
+--- a/walt/mvp_locking.c
++++ b/walt/mvp_locking.c
+@@ -8,34 +8,37 @@
+ #include "walt.h"
+ 
+ static void android_vh_alter_mutex_list_add(void *unused, struct mutex *lock,
+-				struct mutex_waiter *waiter, struct list_head *list,
++				struct mutex_waiter *waiter,
+ 				bool *already_on_list)
+ {
+ 	struct walt_task_struct *wts_waiter =
+ 		(struct walt_task_struct *)android_task_vendor_data(current);
+-	struct mutex_waiter *pos = NULL;
+-	struct mutex_waiter *n = NULL;
+-	struct list_head *head = list;
++	struct mutex_waiter *pos, *first;
+ 	struct walt_task_struct *wts;
+ 
+ 	if (unlikely(walt_disabled))
+ 		return;
+ 
+-	if (!lock || !waiter || !list)
++	if (!lock || !waiter || !lock->first_waiter || *already_on_list)
+ 		return;
+ 
+ 	if (!is_mvp(wts_waiter))
+ 		return;
+ 
+-	list_for_each_entry_safe(pos, n, head, list) {
++	/* 7.3 uses a circular list headed by the first real waiter. */
++	first = pos = lock->first_waiter;
++	do {
+ 		wts = (struct walt_task_struct *)
+ 			android_task_vendor_data((struct task_struct *)(pos->task));
+ 		if (!is_mvp(wts)) {
+-			list_add(&waiter->list, pos->list.prev);
++			list_add_tail(&waiter->list, &pos->list);
++			if (pos == first)
++				lock->first_waiter = waiter;
+ 			*already_on_list = true;
+ 			break;
+ 		}
+-	}
++		pos = list_next_entry(pos, list);
++	} while (pos != first);
+ }
+ 
+ void walt_mvp_lock_ordering_init(void)
+diff --git a/walt/walt_storage_lb.c b/walt/walt_storage_lb.c
+index 6179754..d9cf84a 100644
+--- a/walt/walt_storage_lb.c
++++ b/walt/walt_storage_lb.c
+@@ -113,7 +113,7 @@ static bool move_task(int src_cpu, int dst_cpu, cpumask_t *dst_cpu_mask_to_avoid
+ 		src_wrq->push_task = target_task;
+ 		mark_reserved(dst_cpu);
+ 		raw_spin_unlock_irqrestore(&src_rq->__lock, flags);
+-		ret = stop_one_cpu_nowait(src_cpu,
++		ret = op13_stop_one_cpu_nowait(src_cpu,
+ 				stop_walt_lb_active_migration,
+ 				src_rq, &src_rq->active_balance_work);
+ 		if (!ret) {

@@ -7,7 +7,7 @@ src/soc	ref8550:provenance/soc-baseline.json:upstream_revision	fc30e54174d254ff7
 src/mods8850	ref8550:provenance/upstreams.json:qualcomm-modules	5ab2a689ff87d7d28c511f1762cf41c1b90d965a
 src/mods8750	branch:oneplus/sm8750_b_16.0.0_oneplus_13	d50b305f7da9e14715a25120a4ac7b1a4b8b97c3
 src/mkbootimg	branch:main-kernel-build-2024	f5c284e8998dd8a085cf027bb518b6c2b84cf744
-src/hmbird	branch:main	32a0b0273db9384a32d97da8629c2b2e2e248566
+src/hmbird	branch:main	97fb73ff63b78d5ac3c6180cf4846e1ca007f2d6
 src/fgetpriority	branch:master	a019fcae30c771fedf4f0f2d8b1abcb253c8b8bd
 src/AnyKernel3	branch:master	41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
 src/AnyKernel3-arm64	branch:arm64-tools	cc7d2cee9b1b4298f6ab8666eb4486dea342748c

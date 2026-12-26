@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-only
+obj-m += oplus_sys_hans.o
+oplus_sys_hans-y := hans.o hans_help.o hans_netfilter.o
+
+# Read the matching GKI's task_group::cfs_bandwidth for CPUCTL.
+ccflags-y += -I$(srctree)

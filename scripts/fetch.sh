@@ -26,9 +26,8 @@ INPUTS=(
 	"src/mods8750|https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8750.git|branch:oneplus/sm8750_b_16.0.0_oneplus_13"
 	"src/mkbootimg|https://android.googlesource.com/platform/system/tools/mkbootimg|branch:main-kernel-build-2024"
 	# HMBird II, OnePlus' sched_ext scheduler driver (GPL-2.0): OnePlus' own release of it (the OnePlus
-	# 15's oplus_bsp_sched_ext, OnePlusOSS) ported to 6.18 and ColorOS 17 by Shaosu, with its two GKI
-	# patches (tools/prep_common.sh) and its WALT / sched_assist fixes (scripts/walt_fix.py,
-	# scripts/oplus_fix.py). Kernel side only: the scheduler itself is OnePlus' user-space plugin
+	# 16's native 6.18 driver, adapted for 7.3 by scripts/stage_sched_7311.sh).
+	# Kernel side only: the scheduler itself is OnePlus' user-space plugin
 	# (libhmbirdm.so), which is not part of this kernel and not distributed with it
 	"src/hmbird|https://github.com/JlANBA/op13_hmbird_II_6.18.git|branch:main"
 	# fgetpriority (aerath-stuff/fgetpriority, GPL-2.0), built in (tools/prep_common.sh: drivers/fgetpriority):

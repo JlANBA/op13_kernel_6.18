@@ -1,0 +1,272 @@
+Subject: [PATCH] android: publish Rust Binder transaction lifetimes to OP13 HANS
+
+Use an RCU-protected, GPL-only listener for validated synchronous calls,
+one-way calls, replies and final release. Export only the lifetime-safe
+registration API. Never cast Rust objects to C Binder private structs.
+Apply after the r3 Rust Binder patch.
+
+diff --git a/drivers/android/binder/Makefile b/drivers/android/binder/Makefile
+--- a/drivers/android/binder/Makefile
++++ b/drivers/android/binder/Makefile
+@@ -6,5 +6,6 @@
+ 	rust_binder_main.o	\
+ 	rust_binderfs.o		\
+ 	rust_binder_events.o
++rust_binder-y += op13_hans.o
+ 
+ RUSTFLAGS_rust_binder_main.o += -Ctarget-cpu=oryon-1 -Copt-level=3
+diff --git a/drivers/android/binder/op13_hans.c b/drivers/android/binder/op13_hans.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/android/binder/op13_hans.c
+@@ -0,0 +1,78 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Keep the Rust object layout private to the Binder driver. */
++#include <linux/errno.h>
++#include <linux/export.h>
++#include <linux/mutex.h>
++#include <linux/op13_hans.h>
++#include <linux/rcupdate.h>
++
++static DEFINE_MUTEX(hans_lock);
++static const struct op13_hans_ops __rcu *hans_ops;
++
++int op13_hans_register(const struct op13_hans_ops *ops)
++{
++	int ret = 0;
++
++	if (!ops || !ops->transaction || !ops->low_space || !ops->release)
++		return -EINVAL;
++
++	mutex_lock(&hans_lock);
++	if (rcu_access_pointer(hans_ops))
++		ret = -EBUSY;
++	else
++		rcu_assign_pointer(hans_ops, ops);
++	mutex_unlock(&hans_lock);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(op13_hans_register);
++
++void op13_hans_unregister(const struct op13_hans_ops *ops)
++{
++	mutex_lock(&hans_lock);
++	if (rcu_access_pointer(hans_ops) == ops) {
++		RCU_INIT_POINTER(hans_ops, NULL);
++		synchronize_rcu();
++	}
++	mutex_unlock(&hans_lock);
++}
++EXPORT_SYMBOL_GPL(op13_hans_unregister);
++
++void rust_binder_hans_transaction(struct task_struct *from, struct task_struct *to,
++				  const void __user *data, size_t len, size_t id,
++				  u32 flags, u32 code, bool reply)
++{
++	const struct op13_hans_ops *ops;
++	const struct op13_hans_txn txn = {
++		.from = from, .to = to, .data = data, .len = len,
++		.id = id, .flags = flags, .code = code,
++		.reply = reply,
++	};
++
++	rcu_read_lock();
++	ops = rcu_dereference(hans_ops);
++	if (ops)
++		ops->transaction(&txn);
++	rcu_read_unlock();
++}
++
++void rust_binder_hans_low_space(struct task_struct *to)
++{
++	const struct op13_hans_ops *ops;
++
++	rcu_read_lock();
++	ops = rcu_dereference(hans_ops);
++	if (ops)
++		ops->low_space(to);
++	rcu_read_unlock();
++}
++
++void rust_binder_hans_release(size_t id)
++{
++	const struct op13_hans_ops *ops;
++
++	rcu_read_lock();
++	ops = rcu_dereference(hans_ops);
++	if (ops)
++		ops->release(id);
++	rcu_read_unlock();
++}
+diff --git a/drivers/android/binder/process.rs b/drivers/android/binder/process.rs
+--- a/drivers/android/binder/process.rs
++++ b/drivers/android/binder/process.rs
+@@ -1098,14 +1098,31 @@
+             ..ReserveNewArgs::default()
+         };
+ 
++        let mut pressure_reported = false;
+         let (new_alloc, addr) = loop {
+             let mut inner = self.inner.lock();
+             let mapping = inner.mapping.as_mut().ok_or_else(BinderError::new_dead)?;
+-            let alloc_request = match mapping.alloc.reserve_new(reserve_new_args)? {
+-                ReserveNew::Success(new_alloc) => break (new_alloc, mapping.address),
++            let low_space = info.is_oneway() && !pressure_reported && {
++                let free = mapping.alloc.free_oneway_space();
++                free < 100 * 1024 || free < size.saturating_mul(3)
++            };
++            let addr = mapping.address;
++            let reservation = mapping.alloc.reserve_new(reserve_new_args);
++            drop(inner);
++
++            // Report even a failed reservation, once per send, outside the process lock.
++            if low_space {
++                extern "C" {
++                    fn rust_binder_hans_low_space(to: *mut core::ffi::c_void);
++                }
++                // SAFETY: The Process pins this task and the callback cannot retain it.
++                unsafe { rust_binder_hans_low_space(self.task.as_ptr().cast()) };
++                pressure_reported = true;
++            }
++            let alloc_request = match reservation? {
++                ReserveNew::Success(new_alloc) => break (new_alloc, addr),
+                 ReserveNew::NeedAlloc(request) => request,
+             };
+-            drop(inner);
+             // We need to allocate memory and then call `reserve_new` again.
+             reserve_new_args = alloc_request.make_alloc()?;
+         };
+diff --git a/drivers/android/binder/thread.rs b/drivers/android/binder/thread.rs
+--- a/drivers/android/binder/thread.rs
++++ b/drivers/android/binder/thread.rs
+@@ -1486,6 +1486,7 @@
+             inner.push_work_deferred(list_completion);
+         }
+ 
++        transaction.notify_hans(info);
+         if let Err(e) = transaction.submit(info) {
+             completion.skip();
+             // Define `transaction` first to drop it after `inner`.
+@@ -1527,6 +1528,7 @@
+             let process = orig.from.process.clone();
+             let allow_fds = orig.flags.contains(TransactionFlag::AcceptFds);
+             let reply = Transaction::new_reply(self, process, info, allow_fds)?;
++            reply.notify_hans(info);
+             // Not notifying work_condvar: Reply to current thread.
+             let res = self.inner.lock().push_work(completion);
+             if matches!(res, PushWorkRes::OkNotifyPoll) {
+@@ -1576,6 +1578,7 @@
+         let completion = list_completion.clone_arc();
+         // Not notifying work_condvar: Reply to current thread.
+         let res = self.inner.lock().push_work(list_completion);
++        transaction.notify_hans(info);
+         match transaction.submit(info) {
+             Ok(()) => {
+                 if matches!(res, PushWorkRes::OkNotifyPoll) {
+diff --git a/drivers/android/binder/transaction.rs b/drivers/android/binder/transaction.rs
+--- a/drivers/android/binder/transaction.rs
++++ b/drivers/android/binder/transaction.rs
+@@ -27,6 +27,20 @@
+     thread::{PushWorkRes, Thread},
+     BinderReturnWriter, DArc, DLArc, DTRWrap, DeliverToRead,
+ };
++
++extern "C" {
++    fn rust_binder_hans_transaction(
++        from: *mut core::ffi::c_void,
++        to: *mut core::ffi::c_void,
++        data: *const core::ffi::c_void,
++        len: usize,
++        id: usize,
++        flags: u32,
++        code: u32,
++        reply: bool,
++    );
++    fn rust_binder_hans_release(id: usize);
++}
+ 
+ kernel::impl_flags!(
+     /// Represents multiple transaction flags.
+@@ -161,6 +175,24 @@
+ }
+ 
+ impl Transaction {
++    /// Called by the sender after security checks and parcel translation.
++    pub(crate) fn notify_hans(&self, info: &TransactionInfo) {
++        // SAFETY: Both process references pin the tasks for this call. The C
++        // callback cannot retain pointers and treats data as a user address.
++        unsafe {
++            rust_binder_hans_transaction(
++                self.from.process.task.as_ptr().cast(),
++                self.to.task.as_ptr().cast(),
++                info.data_ptr.as_const_ptr(),
++                info.data_size,
++                self.debug_id,
++                u32::from(self.flags),
++                self.code,
++                self.target_node.is_none(),
++            );
++        }
++    }
++
+     pub(crate) fn new(
+         node_ref: NodeRef,
+         from_parent: Option<DArc<Transaction>>,
+@@ -677,6 +709,11 @@
+ #[pinned_drop]
+ impl PinnedDrop for Transaction {
+     fn drop(self: Pin<&mut Self>) {
++        if !self.flags.is_oneway() {
++            // SAFETY: Only the numeric ID is passed. The callback is atomic
++            // and tolerates missing entries (e.g. module loaded mid-call).
++            unsafe { rust_binder_hans_release(self.debug_id) };
++        }
+         self.drop_outstanding_txn();
+     }
+ }
+diff --git a/include/linux/op13_hans.h b/include/linux/op13_hans.h
+new file mode 100644
+--- /dev/null
++++ b/include/linux/op13_hans.h
+@@ -0,0 +1,41 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef _LINUX_OP13_HANS_H
++#define _LINUX_OP13_HANS_H
++
++#include <linux/types.h>
++
++struct task_struct;
++
++/*
++ * Borrowed for the duration of ->transaction() only. The process tasks
++ * are pinned by Rust Process objects. Parcel data is a userspace pointer
++ * in current, only accessible with bounded no-fault usercopy.
++ */
++struct op13_hans_txn {
++	struct task_struct *from;
++	struct task_struct *to;
++	const void __user *data;
++	size_t len;
++	size_t id;
++	u32 flags;
++	u32 code;
++	bool reply;
++};
++
++/* Callbacks run under RCU and must not sleep. Drop can run under locks. */
++struct op13_hans_ops {
++	void (*transaction)(const struct op13_hans_txn *txn);
++	void (*low_space)(struct task_struct *to);
++	void (*release)(size_t id);
++};
++
++int op13_hans_register(const struct op13_hans_ops *ops);
++void op13_hans_unregister(const struct op13_hans_ops *ops);
++
++void rust_binder_hans_transaction(struct task_struct *from, struct task_struct *to,
++				  const void __user *data, size_t len, size_t id,
++				  u32 flags, u32 code, bool reply);
++void rust_binder_hans_low_space(struct task_struct *to);
++void rust_binder_hans_release(size_t id);
++
++#endif

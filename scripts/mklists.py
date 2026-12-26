@@ -129,6 +129,15 @@ def main(argv):
         placed.add(m)
         ordered.append(m)
     late = [m for m in wanted if canon(m) in late_names]
+    # The stock first stage is parallel. In the serial OP13 batch keep
+    # task state providers ahead of their consumers, even for weak hooks.
+    # Preserve the slots of unrelated drivers and let hard deps win.
+    scheduler = ("oplus_bsp_sched_assist", "oplus_bsp_frame_boost",
+                 "oplus_bsp_task_overload", "cpufreq_bouncing", "sched_walt",
+                 "sched_penalty", "oplus_bsp_close_loop", "oplus_bsp_sched_ext")
+    slots = [i for i, m in enumerate(late) if canon(m) in scheduler]
+    for i, m in zip(slots, sorted((late[i] for i in slots), key=lambda m: scheduler.index(canon(m)))):
+        late[i] = m
     for m in wanted:
         if m not in late:
             place(m)

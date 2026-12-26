@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""k618_stage_crc.py <Module.symvers of vmlinux> <dir of .ko>...: every versioned import of every
+"""k618_stage_crc.py [--strict] <Module.symvers of vmlinux> <dir of .ko>...: every versioned import of every
 module in the given directories, checked against whoever provides that symbol -- another module in
 the directories (its own __crc_* symbols) or the kernel (Module.symvers, vmlinux lines only).
 
@@ -8,7 +8,8 @@ about version of symbol"). The QEMU boots refuse the Wi-Fi group for want of PCI
 version mismatch there (a Wi-Fi driver built against an earlier build of cfg80211, say) looks like
 the expected refusal. This check reads the files instead of a boot.
 
-Prints one line per mismatch and a summary; exit 1 when any import differs from its provider."""
+Prints one line per mismatch and a summary. --strict also checks module_layout
+and rejects unversioned modules or missing providers in a complete release."""
 import os
 import struct
 import sys
@@ -56,6 +57,9 @@ def exports(b, S, secs):
 
 
 def main(argv):
+    strict = argv[1:2] == ["--strict"]
+    if strict:
+        argv = [argv[0], *argv[2:]]
     if len(argv) < 3:
         print(__doc__)
         return 2
@@ -77,9 +81,14 @@ def main(argv):
         for sym, crc in exports(b, S, secs).items():
             exp.setdefault(sym, []).append((m, crc))
     checked = bad = nowhere = 0
+    if strict and not mods:
+        sys.exit("no modules in the release stage")
     for m in sorted(imp):
+        if strict and "module_layout" not in imp[m]:
+            print(f"{m}: missing versioned module_layout")
+            bad += 1
         for sym, crc in sorted(imp[m].items()):
-            if sym in ("module_layout",):
+            if sym == "module_layout" and not strict:
                 continue
             prov = exp.get(sym)
             if prov:
@@ -94,9 +103,11 @@ def main(argv):
                     print(f"{m}: {sym} {crc:#010x}, vmlinux exports {kernel[sym]:#010x}")
             else:
                 nowhere += 1
+                if strict:
+                    print(f"{m}: no provider for {sym}")
     print(f"k618_stage_crc: {len(mods)} modules, {checked} versioned imports checked, {bad} differ, "
           f"{nowhere} with no provider here")
-    return 1 if bad else 0
+    return 1 if bad or (strict and nowhere) else 0
 
 
 if __name__ == "__main__":

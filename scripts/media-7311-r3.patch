@@ -453,3 +453,20 @@ index 364dbd2..2f8f1b3 100644
  
  	if (is_synx)
  		/* exchange handles and register fence controller for wait on synx fence */
+diff --git a/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_utils.c b/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_utils.c
+--- a/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_utils.c
++++ b/vendor/qcom/opensource/mm-drivers/hw_fence/src/hw_fence_drv_utils.c
+@@ -595,9 +595,10 @@ static int hw_fence_soccp_listener(void *data)
+ 	struct hw_fence_driver_data *drv_data = (struct hw_fence_driver_data *)data;
+ 	u32 mask;
+ 
+-	while (drv_data->has_soccp) {
+-		wait_event(drv_data->soccp_wait_queue,
+-			atomic_read(&drv_data->signaled_clients_mask) != 0);
++	while (!kthread_should_stop() && READ_ONCE(drv_data->has_soccp)) {
++		wait_event_idle(drv_data->soccp_wait_queue,
++			atomic_read(&drv_data->signaled_clients_mask) != 0 ||
++			kthread_should_stop() || !READ_ONCE(drv_data->has_soccp));
+ 		mask = atomic_xchg(&drv_data->signaled_clients_mask, 0);
+ 		if (mask)
+ 			hw_fence_utils_process_signaled_clients_mask(drv_data, mask);

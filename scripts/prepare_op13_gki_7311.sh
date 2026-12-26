@@ -32,6 +32,10 @@ PATCHES=(
     ack-7311-op13-mm-arm64-backports.patch
     ack-7311-op13-fs-gpio-fixes.patch
     ack-7311-op13-modload-order.patch
+    ack-7311-op13-autofdo.patch
+    ack-7311-op13-ptshare.patch
+    ack-7311-op13-hans.patch
+    ack-7311-op13-sched.patch
 )
 if [[ ${WITH_KSU:-1} == 1 ]]; then
     PATCHES+=(ack-7311-op13-ksu.patch)

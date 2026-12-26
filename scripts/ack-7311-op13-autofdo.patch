@@ -1,0 +1,29 @@
+Subject: [PATCH] OP13: avoid split cold functions under LLVM 22 AutoFDO
+
+Carry forward the EXP4 BTI workaround. Keep profiling and sample use for
+C and Rust without introducing split entry points without landing pads.
+
+diff --git a/scripts/Makefile.autofdo b/scripts/Makefile.autofdo
+--- a/scripts/Makefile.autofdo
++++ b/scripts/Makefile.autofdo
+@@ -12,11 +12,10 @@
+ 
+ ifdef CLANG_AUTOFDO_PROFILE
++  # OP13: avoid machine function splitting with LLVM 22 and arm64 BTI.
+   CFLAGS_AUTOFDO_CLANG += -fprofile-sample-use=$(CLANG_AUTOFDO_PROFILE) -ffunction-sections
+-  CFLAGS_AUTOFDO_CLANG += -fsplit-machine-functions
+   CFLAGS_AUTOFDO_CLANG += $(if $(call clang-min-version,210000),-fno-sample-profile-use-profi)
+   RUSTFLAGS_AUTOFDO_CLANG += $(if $(call rustc-min-version,110000),-Cprofile-sample-use,-Zprofile-sample-use)=$(CLANG_AUTOFDO_PROFILE) -Zfunction-sections=y
+-  RUSTFLAGS_AUTOFDO_CLANG += -Cllvm-args=-split-machine-functions
+   RUSTFLAGS_AUTOFDO_CLANG += -Cllvm-args=-sample-profile-use-profi=false
+ endif
+ 
+ ifdef CONFIG_LTO_CLANG_THIN
+@@ -25,7 +24,6 @@
+     KBUILD_LDFLAGS += --mllvm=-sample-profile-use-profi=false
+   endif
+   KBUILD_LDFLAGS += --mllvm=-enable-fs-discriminator=true --mllvm=-improved-fs-discriminator=true -plugin-opt=thinlto
+-  KBUILD_LDFLAGS += $(call ld-option,-plugin-opt=-function-splitting=all,-plugin-opt=-split-machine-functions)
+ endif
+ 
+ export CFLAGS_AUTOFDO_CLANG RUSTFLAGS_AUTOFDO_CLANG
