@@ -78,12 +78,20 @@ case "$KVER" in
 		"$CTL" thermal_apply >/dev/null 2>&1 || true
 		# Re-apply after 25s so late-boot ColorOS urcc init never overwrites daily WALT sweet-spot
 		(sleep 25; "$CTL" apply_tuning >/dev/null 2>&1 || true) &
-		# Enable UFS SCSI LUN runtime autosuspend so idle LUNs do not keep 403MHz UFS clocks awake
+		# Enable UFS SCSI LUN runtime autosuspend so idle LUNs do not keep 403MHz UFS clocks awake.
+		# Keep main LUN 0:0:0:0 at 6000ms to avoid wake-up stutter after brief screen-on pauses.
 		for _lun in /sys/bus/scsi/devices/0:0:0:*; do
 			[ -d "$_lun/power" ] || continue
-			echo 1000 > "$_lun/power/autosuspend_delay_ms" 2>/dev/null || true
+			if [ "${_lun##*/}" = "0:0:0:0" ]; then
+				echo 6000 > "$_lun/power/autosuspend_delay_ms" 2>/dev/null || true
+			else
+				echo 1000 > "$_lun/power/autosuspend_delay_ms" 2>/dev/null || true
+			fi
 			echo auto > "$_lun/power/control" 2>/dev/null || true
 		done
+		# Boost top-app touch/gesture responsiveness (compensates when QosScheduler is inactive)
+		echo 1 > /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 2>/dev/null || true
+		echo 10 > /dev/cpuctl/top-app/cpu.uclamp.min 2>/dev/null || true
 		# Release safe boot-time proxy votes (3 SoC rails + 4 peripheral LDOs + 5 QNOC interconnects + gcc_sun).
 		# Unlocks bright-screen ~0.45-0.59W idle floor AND screen-off aosd/cxsd/ddr deep sleep.
 		# Never touch gfxlvl, mxclvl, or ldob11 (use=1 proxy-only rails; releasing causes Minidump crash).
