@@ -79,11 +79,11 @@ case "$KVER" in
 		# Re-apply after 25s so late-boot ColorOS urcc init never overwrites daily WALT sweet-spot
 		(sleep 25; "$CTL" apply_tuning >/dev/null 2>&1 || true) &
 		# Enable UFS SCSI LUN runtime autosuspend so idle LUNs do not keep 403MHz UFS clocks awake.
-		# Keep main LUN 0:0:0:0 at 6000ms to avoid wake-up stutter after brief screen-on pauses.
+		# Keep main LUN 0:0:0:0 at 2000ms to balance idle suspend with wake-up responsiveness.
 		for _lun in /sys/bus/scsi/devices/0:0:0:*; do
 			[ -d "$_lun/power" ] || continue
 			if [ "${_lun##*/}" = "0:0:0:0" ]; then
-				echo 6000 > "$_lun/power/autosuspend_delay_ms" 2>/dev/null || true
+				echo 2000 > "$_lun/power/autosuspend_delay_ms" 2>/dev/null || true
 			else
 				echo 1000 > "$_lun/power/autosuspend_delay_ms" 2>/dev/null || true
 			fi
