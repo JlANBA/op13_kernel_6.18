@@ -1,8 +1,27 @@
 diff --git a/drivers/scsi/sd.c b/drivers/scsi/sd.c
-index 01c432a42..2a9e32dc7 100644
+index 01c432a42..06aacea1f 100644
 --- a/drivers/scsi/sd.c
 +++ b/drivers/scsi/sd.c
-@@ -4034,6 +4034,10 @@ static int sd_probe(struct device *dev)
+@@ -44,6 +44,7 @@
+ #include <linux/interrupt.h>
+ #include <linux/init.h>
+ #include <linux/blkdev.h>
++#include <linux/backing-dev.h>
+ #include <linux/blkpg.h>
+ #include <linux/blk-pm.h>
+ #include <linux/delay.h>
+@@ -3812,6 +3813,10 @@ static void sd_revalidate_disk(struct gendisk *disk)
+ 				logical_to_bytes(sdp, sdkp->opt_xfer_blocks));
+ 	}
+ 
++	/* op13: disable per-I/O stats overhead by default on non-rotational flash/UFS */
++	if (sdkp->first_scan && !(lim->features & BLK_FEAT_ROTATIONAL))
++		lim->features &= ~BLK_FEAT_IO_STAT;
++
+ 	sdkp->first_scan = 0;
+ 
+ 	set_capacity_and_notify(disk, logical_to_sectors(sdp, sdkp->capacity));
+@@ -4034,6 +4039,10 @@ static int sd_probe(struct device *dev)
  	if (sdp->rpm_autosuspend) {
  		pm_runtime_set_autosuspend_delay(dev,
  			sdp->host->rpm_autosuspend_delay);
@@ -13,6 +32,17 @@ index 01c432a42..2a9e32dc7 100644
  	}
  
  	error = device_add_disk(dev, gd, NULL);
+@@ -4043,6 +4052,10 @@ static int sd_probe(struct device *dev)
+ 		goto out;
+ 	}
+ 
++	/* op13: default non-rotational UFS read_ahead_kb to 128KB (overridable via sysfs) */
++	if (!(gd->queue->limits.features & BLK_FEAT_ROTATIONAL))
++		WRITE_ONCE(gd->bdi->ra_pages, 128 >> (PAGE_SHIFT - 10));
++
+ 	if (sdkp->security) {
+ 		sdkp->opal_dev = init_opal_dev(sdkp, &sd_sec_submit);
+ 		if (sdkp->opal_dev)
 diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
 index 1bd5a573f..14414b0fe 100644
 --- a/drivers/ufs/core/ufshcd.c
