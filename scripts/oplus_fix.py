@@ -1024,6 +1024,30 @@ EDITS = [
     ("gsi.c",
      "\t\tgsi_dump_ch_info(chan_hdl);\n\t\tGSI_ASSERT();\n",
      "\t\tgsi_dump_ch_info(chan_hdl);\n\t\tmutex_unlock(&gsi_ctx->mlock);\n\t\treturn -GSI_STATUS_ERROR;\n"),
+    # KGSL / Adreno Gen8 GMU first-boot benign warnings on OP13 stock gen80000_gmu.bin:
+    # 1) HW fences are not enabled on this platform (-EINVAL/-22) -> downgrade to dev_dbg.
+    ("graphics-kernel/kgsl_sync.c",
+     "\t\tdev_err(device->dev, \"HW fences not supported: %d\\n\",\n",
+     "\t\tdev_dbg(device->dev, \"HW fences not supported: %d\\n\",\n"),
+    # 2) One-time HFI error 8 (HandleHfiCommand) during first-boot GMU init before
+    # GMU_PRIV_FIRST_BOOT_DONE is set -> downgrade to dev_dbg while keeping all runtime errors
+    # and GMU recovery untouched.
+    ("graphics-kernel/adreno_gen8_hfi.c",
+     "\tdev_err(GMU_PDEV_DEV(device), \"HFI Error Received: %d %d %.16s\\n\",\n"
+     "\t\t\t((cmd->error_code >> 16) & 0xffff),\n"
+     "\t\t\t(cmd->error_code & 0xffff),\n"
+     "\t\t\t(char *) cmd->data);\n",
+     "\tif (((cmd->error_code >> 16) & 0xffff) == 8 &&\n"
+     "\t\t\t!test_bit(GMU_PRIV_FIRST_BOOT_DONE, &gmu->flags))\n"
+     "\t\tdev_dbg(GMU_PDEV_DEV(device), \"HFI Error Received: %d %d %.16s\\n\",\n"
+     "\t\t\t\t((cmd->error_code >> 16) & 0xffff),\n"
+     "\t\t\t\t(cmd->error_code & 0xffff),\n"
+     "\t\t\t\t(char *) cmd->data);\n"
+     "\telse\n"
+     "\t\tdev_err(GMU_PDEV_DEV(device), \"HFI Error Received: %d %d %.16s\\n\",\n"
+     "\t\t\t\t((cmd->error_code >> 16) & 0xffff),\n"
+     "\t\t\t\t(cmd->error_code & 0xffff),\n"
+     "\t\t\t\t(char *) cmd->data);\n"),
 ]
 
 
