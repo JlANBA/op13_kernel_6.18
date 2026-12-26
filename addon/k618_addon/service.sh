@@ -89,14 +89,14 @@ case "$KVER" in
 			fi
 			echo auto > "$_lun/power/control" 2>/dev/null || true
 		done
-		# Boost top-app touch/gesture responsiveness (compensates when QosScheduler is inactive)
-		echo 1 > /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 2>/dev/null || true
-		echo 10 > /dev/cpuctl/top-app/cpu.uclamp.min 2>/dev/null || true
 		# Release safe boot-time proxy votes (3 SoC rails + 4 peripheral LDOs + 5 QNOC interconnects + gcc_sun).
 		# Unlocks bright-screen ~0.45-0.59W idle floor AND screen-off aosd/cxsd/ddr deep sleep.
 		# Never touch gfxlvl, mxclvl, or ldob11 (use=1 proxy-only rails; releasing causes Minidump crash).
 		(
 			sleep 45
+			# Boost top-app touch/gesture responsiveness after late-boot urcc/init finishes
+			echo 1 > /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 2>/dev/null || true
+			echo 10 > /dev/cpuctl/top-app/cpu.uclamp.min 2>/dev/null || true
 			for _p in \
 				16500000.rsc:drv@2:rpmh-regulator-cxlvl \
 				16500000.rsc:drv@2:rpmh-regulator-mxlvl \
