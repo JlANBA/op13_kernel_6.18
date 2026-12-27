@@ -231,9 +231,9 @@ apply_tuning() {
 		wr /proc/sys/walt/sched_conservative_pl 0
 		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
 		wr /dev/cpuctl/top-app/cpu.uclamp.min 10
-		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 0
-		# Trim aggressive slide/input boost tails (BORE + frame_boost_enabled=1 still guard real drops)
-		wr /proc/sys/fbg/slide_boost_enabled 0
+		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
+		# Keep slide_boost enabled for smooth 120Hz scrolling & status-bar transitions
+		wr /proc/sys/fbg/slide_boost_enabled 1
 		wr /proc/sys/walt/input_boost/input_boost_ms 40
 	else
 		for _p in 0 6; do
@@ -247,7 +247,7 @@ apply_tuning() {
 		wr /proc/sys/walt/sched_conservative_pl 0
 		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
 		wr /dev/cpuctl/top-app/cpu.uclamp.min 10
-		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 0
+		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
 		wr /proc/sys/fbg/slide_boost_enabled 1
 		wr /proc/sys/walt/input_boost/input_boost_ms 100
 	fi

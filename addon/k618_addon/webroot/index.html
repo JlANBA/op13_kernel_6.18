@@ -144,6 +144,13 @@
         </div>
         <p class="card-sub" data-i18n="cvchg_sub">一加官方默认走 UFCS 融合快充，也支持第三方 PPS 快充；自动平稳控温并防止高电量提前掉回慢充。</p>
 
+        <div class="kv-list" id="cv-handshake" style="display:none;">
+          <div class="kv"><span data-i18n="cv_hs_proto">握手协议</span><strong id="cv-hs-proto">--</strong></div>
+          <div class="kv"><span data-i18n="cv_hs_adapter">适配器</span><strong id="cv-hs-adapter">--</strong></div>
+          <div class="kv"><span data-i18n="cv_hs_power">协商功率</span><strong id="cv-hs-power">--</strong></div>
+          <div class="kv"><span data-i18n="cv_hs_cable">线材 / 档位</span><strong id="cv-hs-cable">--</strong></div>
+        </div>
+
         <div class="item-row">
           <div class="item-text">
             <div class="item-title" data-i18n="cv_master">启用恒压快充接管</div>
@@ -166,6 +173,15 @@
             <div class="item-desc" data-i18n="cv_pps_d">支持第三方 PD/PPS 充电头快充（切换后重插生效）。</div>
           </div>
           <input type="checkbox" class="toggle" id="cv-pps" />
+        </div>
+
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="cv_pps_55w">免刷 DTBO 解锁 55W PPS</div>
+            <div class="item-desc" data-i18n="cv_pps_55w_d">运行期解锁 55W PPS 档位（保留过流保护，3A 线自动守 33W；需加载内核模块）。</div>
+            <div class="item-desc" id="cv-pps-55w-state"></div>
+          </div>
+          <input type="checkbox" class="toggle" id="cv-pps-55w" />
         </div>
 
         <div class="item-row">
@@ -204,6 +220,36 @@
           <div class="item-title" data-i18n="cv_thermal">期望温控目标 (0.1°C)</div>
           <div class="item-desc" data-i18n="cv_thermal_d">把充电时的电池温度平稳控制在目标值附近（如 450 = 45.0°C，建议 400~450）。</div>
           <input type="number" id="cv-thermal" min="300" max="500" step="5" value="450" />
+        </div>
+
+        <div class="kv-list">
+          <div class="kv"><span data-i18n="cv_night_title">夜间定时控温</span><strong id="cv-night-state">--</strong></div>
+        </div>
+
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="cv_night_enable">启用夜间定时控温</div>
+            <div class="item-desc" data-i18n="cv_night_enable_d">夜间自动切换到夜间目标温度，其他安全保护不变（支持跨零点，起止时间不能相同）。</div>
+          </div>
+          <input type="checkbox" class="toggle" id="cv-night-enable" />
+        </div>
+
+        <div class="field-row">
+          <div class="item-title" data-i18n="cv_night_start">夜间开始时间</div>
+          <div class="item-desc" data-i18n="cv_night_start_d">本地时间，24 小时制（如 23:00）。</div>
+          <input type="time" id="cv-night-start" value="23:00" />
+        </div>
+
+        <div class="field-row">
+          <div class="item-title" data-i18n="cv_night_end">夜间结束时间</div>
+          <div class="item-desc" data-i18n="cv_night_end_d">本地时间，24 小时制（如 07:00，须不同于开始时间）。</div>
+          <input type="time" id="cv-night-end" value="07:00" />
+        </div>
+
+        <div class="field-row">
+          <div class="item-title" data-i18n="cv_night_target">夜间控温目标 (0.1°C)</div>
+          <div class="item-desc" data-i18n="cv_night_target_d">夜间充电时维持的温度目标（如 380 = 38.0°C，范围 300~495）。</div>
+          <input type="number" id="cv-night-target" min="300" max="495" step="5" value="380" />
         </div>
 
         <div class="field-row">

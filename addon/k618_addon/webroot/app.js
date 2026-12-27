@@ -126,6 +126,39 @@
       cv_ufcs_d: '一加官方默认主力快充协议，也兼容公版 UFCS 充电头（切换后重插生效）。',
       cv_pps: '允许 PPS 通用快充',
       cv_pps_d: '支持第三方 PD/PPS 充电头快充（切换后重插生效）。',
+      cv_pps_55w: '免刷 DTBO 解锁 55W PPS',
+      cv_pps_55w_d: '运行期解锁 55W PPS 档位（保留过流保护，3A 线自动守 33W；需加载内核模块）。',
+      cv_hs_proto: '握手协议',
+      cv_hs_adapter: '适配器',
+      cv_hs_power: '协商功率',
+      cv_hs_cable: '线材 / 档位',
+      cv_night_title: '夜间定时控温',
+      cv_night_enable: '启用夜间定时控温',
+      cv_night_enable_d: '夜间自动切换到夜间目标温度，其他安全保护不变（支持跨零点，起止时间不能相同）。',
+      cv_night_start: '夜间开始时间',
+      cv_night_start_d: '本地时间，24 小时制（如 23:00）。',
+      cv_night_end: '夜间结束时间',
+      cv_night_end_d: '本地时间，24 小时制（如 07:00，须不同于开始时间）。',
+      cv_night_target: '夜间控温目标 (0.1°C)',
+      cv_night_target_d: '夜间充电时维持的温度目标（如 380 = 38.0°C，范围 300~495）。',
+      cv_night_state_on: '夜间生效中',
+      cv_night_state_day: '已启用 · 日间',
+      cv_night_state_off: '已关闭',
+      cv_pps55w_unsupported: '当前机型不支持 55W PPS 解锁',
+      cv_pps55w_no_hook: '内核模块未加载，暂不可用',
+      cv_pps55w_canary: '保护触发，已回退 33W',
+      cv_pps55w_incompat: '内核暂不兼容',
+      cv_pps55w_active: '已生效 {a}',
+      cv_pps55w_ht: '高温已还原',
+      cv_pps55w_waiting: '等待 PPS 触发',
+      cv_pps55w_ready: '已开启待命',
+      cv_pps55w_off: '未启用',
+      cv_hs_match: '原厂匹配',
+      cv_hs_third: '非匹配/三方',
+      cv_err_night_time: '夜间时间格式无效（需为 00:00–23:59）',
+      cv_err_night_same: '夜间温控开始与结束时间不能相同',
+      cv_err_night_target: '夜间目标温度需在 30.0 – 49.5°C 范围内',
+      cv_err_invalid_value: '参数超出安全校验范围，请检查输入',
       cv_shell_inj: '解除机身温度降速（壳温覆写）',
       cv_shell_inj_d: '防止机身微热就掉回 5V 慢充；电池超过 50°C 会自动退出交还原厂保护。',
       cv_force_buck: '系统旁路时强制完全断充',
@@ -425,6 +458,39 @@
       cv_ufcs_d: 'Primary official OnePlus fast charge protocol and universal UFCS chargers (re-plug cable after changing).',
       cv_pps: 'Enable PPS Fast Charge',
       cv_pps_d: 'Allow third-party PD/PPS chargers (re-plug cable after changing).',
+      cv_pps_55w: 'Unlock 55W PPS Without Flashing DTBO',
+      cv_pps_55w_d: 'Unlocks the 55W PPS level at runtime (keeps OCP and 33W limit on 3A cables; requires kernel module).',
+      cv_hs_proto: 'Handshake Protocol',
+      cv_hs_adapter: 'Adapter',
+      cv_hs_power: 'Negotiated Power',
+      cv_hs_cable: 'Cable / PDO',
+      cv_night_title: 'Scheduled Night Thermal',
+      cv_night_enable: 'Enable Night Thermal Window',
+      cv_night_enable_d: 'Automatically uses the night target temperature during the window while keeping all safety guards (cross-midnight supported; start and end must differ).',
+      cv_night_start: 'Night Start Time',
+      cv_night_start_d: 'Local time, 24-hour format (e.g. 23:00).',
+      cv_night_end: 'Night End Time',
+      cv_night_end_d: 'Local time, 24-hour format (e.g. 07:00; must differ from start).',
+      cv_night_target: 'Night Target Temp (0.1°C)',
+      cv_night_target_d: 'Target temperature during night charging (e.g. 380 = 38.0°C, range 300–495).',
+      cv_night_state_on: 'Night window active',
+      cv_night_state_day: 'Enabled · daytime',
+      cv_night_state_off: 'Off',
+      cv_pps55w_unsupported: 'Not supported on this device',
+      cv_pps55w_no_hook: 'Kernel module not loaded',
+      cv_pps55w_canary: 'Protection tripped, reverted to 33W',
+      cv_pps55w_incompat: 'Kernel temporarily incompatible',
+      cv_pps55w_active: 'Active {a}',
+      cv_pps55w_ht: 'Reverted (high temp)',
+      cv_pps55w_waiting: 'Waiting for PPS trigger',
+      cv_pps55w_ready: 'Enabled and standing by',
+      cv_pps55w_off: 'Disabled',
+      cv_hs_match: 'Original matched',
+      cv_hs_third: 'Non-matched / 3rd-party',
+      cv_err_night_time: 'Invalid night time (use 00:00–23:59)',
+      cv_err_night_same: 'Night start and end time cannot be the same',
+      cv_err_night_target: 'Night target temp must be 30.0–49.5°C',
+      cv_err_invalid_value: 'Value out of safety range; please check input',
       cv_shell_inj: 'Prevent Body-Temp Throttling',
       cv_shell_inj_d: 'Keeps higher speed when warm; automatically hands back to stock at 50°C.',
       cv_force_buck: 'Force Zero-Trickle Bypass',
@@ -776,6 +842,154 @@
     return phase;
   }
 
+  function cvProtoName(p) {
+    const n = Number(p) || 0;
+    if (lang === 'zh') {
+      const map = { 0: '未接入', 1: 'USB SDP', 2: 'USB CDP', 4: 'DCP 5V', 6: 'PD (不接管)', 8: 'PPS', 13: 'VOOC', 14: 'SVOOC', 15: 'UFCS' };
+      return map[n] || (n ? `协议 #${n}` : '--');
+    }
+    const map = { 0: 'Unplugged', 1: 'USB SDP', 2: 'USB CDP', 4: 'DCP 5V', 6: 'PD (passthrough)', 8: 'PPS', 13: 'VOOC', 14: 'SVOOC', 15: 'UFCS' };
+    return map[n] || (n ? `Proto #${n}` : '--');
+  }
+
+  function fmtMwW(mw) {
+    const n = Number(mw) || 0;
+    if (n <= 0) return '--';
+    const w = n / 1000;
+    return `${Number.isInteger(w) ? w.toFixed(0) : w.toFixed(1)} W`;
+  }
+
+  function fmtAdvAdapterLabel(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '--';
+    const low = s.toLowerCase();
+    const map = { pps: 'PPS', pd: 'PD', svooc: 'SVOOC', vooc: 'VOOC', ufcs: 'UFCS', qc: 'QC', sdp: 'SDP', cdp: 'CDP', dcp: 'DCP' };
+    if (map[low]) return map[low];
+    const idx = low.indexOf('_');
+    if (idx > 0) {
+      const head = low.slice(0, idx);
+      const tail = s.slice(idx + 1);
+      if (map[head] && tail) return `${map[head]} (${tail})`;
+    }
+    return s.toUpperCase();
+  }
+
+  function cvFmtHhmm(v, fallback = '23:00') {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > 2359) return fallback;
+    const h = Math.floor(n / 100);
+    const m = n % 100;
+    if (h > 23 || m > 59) return fallback;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
+  function cvParseHhmm(el) {
+    if (!el) return null;
+    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(el.value || '').trim());
+    if (!m) return null;
+    return Number(m[1]) * 100 + Number(m[2]);
+  }
+
+  function cvSetConfError(res) {
+    const code = (res && (res.CODE || res.ERR)) || '';
+    const detail = (res && res.DETAIL) || '';
+    if (code === 'all_protocols_disabled' || (code === 'invalid_value' && (detail === 'UFCS_ENABLE' || detail === 'PPS_ENABLE'))) {
+      return lang === 'zh' ? '至少保留一种快充协议，不能同时关闭 UFCS / VOOC / PPS' : 'Keep at least one fast-charge protocol enabled (UFCS / VOOC / PPS)';
+    }
+    if (code === 'invalid_value' && detail === 'NIGHT_THERMAL_TARGET') return t('cv_err_night_target');
+    if (code === 'invalid_value' && detail === 'NIGHT_THERMAL_WINDOW') return t('cv_err_night_same');
+    if (code === 'invalid_value' && (detail === 'NIGHT_THERMAL_START' || detail === 'NIGHT_THERMAL_END')) return t('cv_err_night_time');
+    if (code === 'invalid_value') return t('cv_err_invalid_value') + (detail ? ` (${detail})` : '');
+    return (res && (res.MSG || res.ERROR || res.ERR)) || code || t('cv_err_invalid_value');
+  }
+
+  function renderCvDynamicStates(cv, adv) {
+    if (!cv) return;
+    const nightEl = document.getElementById('cv-night-state');
+    if (nightEl) {
+      if (cv.NIGHT_ACTIVE === '1') {
+        const eff = Number(cv.EFF_THERMAL_TARGET) > 0 ? ` · ${(Number(cv.EFF_THERMAL_TARGET) / 10).toFixed(1)}°C` : '';
+        nightEl.textContent = t('cv_night_state_on') + eff;
+      } else if (cv.CFG_NIGHT_THERMAL_ENABLE === '1') {
+        nightEl.textContent = t('cv_night_state_day');
+      } else {
+        nightEl.textContent = t('cv_night_state_off');
+      }
+    }
+
+    const ppsEl = document.getElementById('cv-pps-55w-state');
+    if (ppsEl) {
+      const cfgOn = Number(cv.CFG_PPS_55W_UNLOCK) === 1;
+      const unlockable = cv.POLICY_PPS_55W_UNLOCKABLE;
+      const stat = String(cv.PPS_UNLOCK_STAT || '').trim().split(/\s+/).filter(Boolean);
+      let txt;
+      if (unlockable === '0') {
+        txt = t('cv_pps55w_unsupported');
+      } else if (unlockable === '1' && cv.HOOK_LOADED === '0') {
+        txt = t('cv_pps55w_no_hook');
+      } else if (stat.length >= 8) {
+        const scanOk = stat[0] === '1';
+        const active = stat[2] === '1';
+        const curMa = Number(stat[4]) || 0;
+        const canary = stat[6] === '1';
+        const ht = cv.CTL_PHASE === 'high_temp' || cv.HT_HOLD === '1';
+        if (canary) txt = t('cv_pps55w_canary');
+        else if (!scanOk) txt = t('cv_pps55w_incompat');
+        else if (active) txt = t('cv_pps55w_active').replace('{a}', `${(curMa / 1000).toFixed(1)}A`);
+        else if (cfgOn && ht) txt = t('cv_pps55w_ht');
+        else if (cfgOn) txt = cv.PPS_UNLOCK_55W === '1' ? t('cv_pps55w_waiting') : t('cv_pps55w_ready');
+        else txt = t('cv_pps55w_off');
+      } else {
+        txt = cfgOn ? t('cv_pps55w_ready') : t('cv_pps55w_off');
+      }
+      ppsEl.textContent = txt;
+    }
+
+    const hs = document.getElementById('cv-handshake');
+    if (!hs) return;
+    const online = String(cv.WIRED_ONLINE) === '1' || String((adv && adv.ONLINE) || '0') === '1';
+    if (!online) {
+      hs.style.display = 'none';
+      return;
+    }
+    hs.style.display = '';
+    const ct = Number((adv && adv.CHARGE_TYPE) || cv.CHARGE_TYPE || 0);
+    let protoTxt = cvProtoName(ct);
+    if (adv && adv.USB_REAL_TYPE) protoTxt += ` · ${adv.USB_REAL_TYPE}`;
+    const protoEl = document.getElementById('cv-hs-proto');
+    if (protoEl) protoEl.textContent = protoTxt || '--';
+
+    const adpType = adv && adv.ADAPTER_T ? fmtAdvAdapterLabel(adv.ADAPTER_T) : '';
+    const adpId = (adv && (adv.ADAPTER_ID || adv.CUR_SID)) || '';
+    const adpParts = [];
+    if (adpType) adpParts.push(adpType);
+    if (adpId) adpParts.push(adpId);
+    const adpEl = document.getElementById('cv-hs-adapter');
+    if (adpEl) adpEl.textContent = adpParts.length ? adpParts.join(' · ') : '--';
+
+    let pwMw = 0;
+    if (adv && adv.ONLINE === '1' && Number(adv.LIVE_ADAPTER_POWER_MW) > 0) pwMw = Number(adv.LIVE_ADAPTER_POWER_MW);
+    else if (adv && Number(adv.ADAPTER_POWER_MW) > 0) pwMw = Number(adv.ADAPTER_POWER_MW);
+    else if (Number(cv.ADAPTER_POWER) > 0) pwMw = Number(cv.ADAPTER_POWER);
+    const pwParts = [];
+    if (pwMw > 0) pwParts.push(fmtMwW(pwMw));
+    if (adv && adv.MATCH_POWER === '1') pwParts.push(t('cv_hs_match'));
+    else if (adv && adv.MATCH_POWER === '0') pwParts.push(t('cv_hs_third'));
+    const pwEl = document.getElementById('cv-hs-power');
+    if (pwEl) pwEl.textContent = pwParts.length ? pwParts.join(' · ') : '--';
+
+    const cableParts = [];
+    if (adv && adv.EMARK_CABLE_TYPE) cableParts.push(`EMark ${adv.EMARK_CABLE_TYPE}`);
+    const countList = (v) => String(v || '').trim().split('|').filter((x) => x.trim()).length;
+    if (adv) {
+      const pdoCount = Math.max(countList(adv.UFCS_PDOS), countList(adv.PPS_PDOS), countList(adv.PD_SOURCE_CAPS));
+      if (pdoCount > 0) cableParts.push(`PDO ×${pdoCount}`);
+      if (adv.PPS_PDO_ACTIVE) cableParts.push(`PPS ${adv.PPS_PDO_ACTIVE}`);
+    }
+    const cableEl = document.getElementById('cv-hs-cable');
+    if (cableEl) cableEl.textContent = cableParts.length ? cableParts.join(' · ') : '--';
+  }
+
   async function loadOverview() {
     try {
       const d = await ctlJson('overview');
@@ -906,6 +1120,8 @@
   bindCurrentSlider('sv-max-ma', 'sv-max-ma-range', 'sv-max-ma-watt', true);
 
   let currentSessId = 'live';
+  let lastCvStatus = null;
+  let lastCvAdvInfo = null;
 
   function fmtHM(epochSec) {
     if (!epochSec) return '--:--';
@@ -1163,13 +1379,15 @@
         document.getElementById('cv-state').textContent = phaseLabel(cv.CTL_PHASE, cv.SVC_PID);
         document.getElementById('cv-ufcs').checked = Number(cv.CFG_UFCS_ENABLE) === 1;
         document.getElementById('cv-pps').checked = Number(cv.CFG_PPS_ENABLE) === 1;
+        document.getElementById('cv-pps-55w').checked = Number(cv.CFG_PPS_55W_UNLOCK) === 1;
         document.getElementById('cv-shell-inj').checked = Number(cv.CFG_SHELL_TEMP_INJECT) === 1;
         document.getElementById('cv-force-buck').checked = Number(cv.CFG_BYPASS_FORCE_BUCK) === 1;
         document.getElementById('cv-full-hook').checked = Number(cv.CFG_FULL_HOOK_ENABLE) === 1;
         document.getElementById('cv-ladder-hook').checked = Number(cv.CFG_LADDER_HOOK_ENABLE) === 1;
         if (cv.CFG_THERMAL_TARGET) document.getElementById('cv-thermal').value = cv.CFG_THERMAL_TARGET;
-        if (cv.CFG_CAP_MAX) {
-          document.getElementById('cv-cap-max').value = cv.CFG_CAP_MAX;
+        const ufcsCap = cv.CFG_UFCS_CAP_MAX || cv.CFG_CAP_MAX;
+        if (ufcsCap) {
+          document.getElementById('cv-cap-max').value = ufcsCap;
           updateWattHint('cv-cap-max', 'cv-cap-max-range', 'cv-cap-max-watt', false);
         }
         if (cv.CFG_PPS_CAP_MAX) {
@@ -1177,6 +1395,20 @@
           updateWattHint('cv-pps-max', 'cv-pps-max-range', 'cv-pps-max-watt', false);
         }
         if (cv.CFG_SETPOINT) document.getElementById('cv-setpoint').value = cv.CFG_SETPOINT;
+        document.getElementById('cv-night-enable').checked = Number(cv.CFG_NIGHT_THERMAL_ENABLE) === 1;
+        document.getElementById('cv-night-start').value = cvFmtHhmm(cv.CFG_NIGHT_THERMAL_START, '23:00');
+        document.getElementById('cv-night-end').value = cvFmtHhmm(cv.CFG_NIGHT_THERMAL_END, '07:00');
+        if (cv.CFG_NIGHT_THERMAL_TARGET) document.getElementById('cv-night-target').value = cv.CFG_NIGHT_THERMAL_TARGET;
+        lastCvStatus = cv;
+        let adv = {};
+        if (String(cv.WIRED_ONLINE) === '1') {
+          try {
+            const advRes = await ctlKv('cvchg adv_info');
+            if (advRes && advRes.RESULT === 'ok') adv = advRes;
+          } catch (_) {}
+        }
+        lastCvAdvInfo = adv;
+        renderCvDynamicStates(cv, adv);
       }
     } catch (_) {}
   }
@@ -2044,6 +2276,7 @@
     langManual = true;
     localStorage.setItem('k618_lang', lang);
     applyI18n();
+    if (lastCvStatus) renderCvDynamicStates(lastCvStatus, lastCvAdvInfo || {});
     if (lastWakeupData) applyWakeupUI(lastWakeupData);
     if (lastGpuUvData) applyGpuUvUI(lastGpuUvData);
     if (document.getElementById('confirm-sheet').classList.contains('open')) {
@@ -2120,20 +2353,37 @@
 
   document.getElementById('btn-cv-save').addEventListener('click', async () => {
     try {
+      const nightStart = cvParseHhmm(document.getElementById('cv-night-start'));
+      const nightEnd = cvParseHhmm(document.getElementById('cv-night-end'));
+      const nightEnable = document.getElementById('cv-night-enable').checked ? 1 : 0;
+      const nightTarget = Number(document.getElementById('cv-night-target').value);
+      if (nightStart === null || nightEnd === null) { toast(t('cv_err_night_time')); return; }
+      if (nightStart === nightEnd) { toast(t('cv_err_night_same')); return; }
+      if (!Number.isInteger(nightTarget) || nightTarget < 300 || nightTarget > 495) {
+        toast(t('cv_err_night_target'));
+        return;
+      }
+      const capMax = Number(document.getElementById('cv-cap-max').value) || 9100;
       const args = [
         `UFCS_ENABLE=${document.getElementById('cv-ufcs').checked ? 1 : 0}`,
         `PPS_ENABLE=${document.getElementById('cv-pps').checked ? 1 : 0}`,
+        `PPS_55W_UNLOCK=${document.getElementById('cv-pps-55w').checked ? 1 : 0}`,
         `SHELL_TEMP_INJECT=${document.getElementById('cv-shell-inj').checked ? 1 : 0}`,
         `BYPASS_FORCE_BUCK=${document.getElementById('cv-force-buck').checked ? 1 : 0}`,
         `FULL_HOOK_ENABLE=${document.getElementById('cv-full-hook').checked ? 1 : 0}`,
         `LADDER_HOOK_ENABLE=${document.getElementById('cv-ladder-hook').checked ? 1 : 0}`,
         `THERMAL_TARGET=${Number(document.getElementById('cv-thermal').value) || 450}`,
-        `CAP_MAX=${Number(document.getElementById('cv-cap-max').value) || 9100}`,
+        `NIGHT_THERMAL_ENABLE=${nightEnable}`,
+        `NIGHT_THERMAL_START=${nightStart}`,
+        `NIGHT_THERMAL_END=${nightEnd}`,
+        `NIGHT_THERMAL_TARGET=${nightTarget}`,
+        `CAP_MAX=${capMax}`,
+        `UFCS_CAP_MAX=${capMax}`,
         `PPS_CAP_MAX=${Number(document.getElementById('cv-pps-max').value) || 5000}`,
         `SETPOINT=${Number(document.getElementById('cv-setpoint').value) || 4560}`
       ].join(' ');
       const res = await ctlKv(`cvchg set_conf ${args}`);
-      if (res.RESULT && res.RESULT !== 'ok') throw new Error(res.MSG || res.ERROR || 'Failed');
+      if (res.RESULT && res.RESULT !== 'ok') throw new Error(cvSetConfError(res));
       toast(t('saved'));
       loadCharging();
     } catch (e) { toast(e.message); }
@@ -2141,10 +2391,10 @@
 
   bindResetConfirm('btn-cv-reset', 'confirm_cv_desc', async () => {
     try {
-      const defaults = 'UFCS_ENABLE=1 PPS_ENABLE=1 SHELL_TEMP_INJECT=1 BYPASS_FORCE_BUCK=1 FULL_HOOK_ENABLE=1 LADDER_HOOK_ENABLE=1 THERMAL_TARGET=450 CAP_MAX=9100 PPS_CAP_MAX=5000 SETPOINT=4560';
+      const defaults = 'UFCS_ENABLE=1 PPS_ENABLE=1 PPS_55W_UNLOCK=0 SHELL_TEMP_INJECT=1 BYPASS_FORCE_BUCK=1 FULL_HOOK_ENABLE=1 LADDER_HOOK_ENABLE=1 THERMAL_TARGET=450 NIGHT_THERMAL_ENABLE=0 NIGHT_THERMAL_START=2300 NIGHT_THERMAL_END=700 NIGHT_THERMAL_TARGET=380 CAP_MAX=9100 UFCS_CAP_MAX=9100 PPS_CAP_MAX=5000 SETPOINT=4560';
       await ctlJson('cvchg_toggle 1');
       const res = await ctlKv(`cvchg set_conf ${defaults}`);
-      if (res.RESULT && res.RESULT !== 'ok') throw new Error(res.MSG || res.ERROR || 'Failed');
+      if (res.RESULT && res.RESULT !== 'ok') throw new Error(cvSetConfError(res));
       toast(t('restored'));
       loadCharging();
     } catch (e) { toast(e.message); }

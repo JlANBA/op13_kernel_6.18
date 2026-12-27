@@ -180,19 +180,19 @@ jobs:
           rm -rf "$STAGE_ADDON"
           cp -a addon/k618_addon "$STAGE_ADDON"
           mkdir -p "$STAGE_ADDON/cvchg/bin/ko" "$STAGE_ADDON/uvctl/bin"
-          # Fetch pinned open-source cvchg v2.4.4-beta.2 release (same pin as scripts/build_cvchg.sh)
-          CV_URL="https://github.com/aapplle/op13-cvchg/releases/download/v2.4.4-beta.2/cvchg-universal-v2.4.4-beta.2.zip"
+          # Fetch pinned open-source cvchg v2.5.0 release (same pin as scripts/build_cvchg.sh)
+          CV_URL="https://github.com/aapplle/op13-cvchg/releases/download/v2.5.0/cvchg-universal-v2.5.0.zip"
           if [ -n "$CV_URL" ]; then
             curl -fsSL "$CV_URL" -o /tmp/cvchg.zip
-            echo "a54a1b884e3f57af6df6f506db34064960d1fff657df67eee4393f3be257abcd  /tmp/cvchg.zip" | sha256sum -c -
+            echo "97d676bd7dfc9db19c31cc5ebcd87f71bf352c9b2142660b3071e940f8f2fc1b  /tmp/cvchg.zip" | sha256sum -c -
             rm -rf /tmp/cvchg_ext && unzip -qo /tmp/cvchg.zip -d /tmp/cvchg_ext
             cp -f /tmp/cvchg_ext/bin/cvchg "$STAGE_ADDON/cvchg/bin/cvchg"
             chmod 755 "$STAGE_ADDON/cvchg/bin/cvchg"
             [ -f /tmp/cvchg_ext/cvchg.conf ] && cp -f /tmp/cvchg_ext/cvchg.conf "$STAGE_ADDON/cvchg/cvchg.conf"
           fi
           # Build native cvchg.ko against this exact kernel's out/gki (avoids module_layout CRC mismatch)
-          if git clone -q --depth 1 --branch v2.4.4-beta.2 https://github.com/aapplle/op13-cvchg.git /tmp/op13-cvchg-src \
-              && git -C /tmp/op13-cvchg-src rev-parse HEAD | grep -q '^7e4163df05a2ac3bc50ec8f35c2919163d47cc21$' \
+          if git clone -q --depth 1 --branch v2.5.0 https://github.com/aapplle/op13-cvchg.git /tmp/op13-cvchg-src \
+              && git -C /tmp/op13-cvchg-src rev-parse HEAD | grep -q '^70e50ee0ba27ff36c0907ee7fad1d74084311d8f$' \
               && [ -f /tmp/op13-cvchg-src/src/cvchg.c ]; then
             rm -rf /tmp/cvchg_ko_build
             . scripts/env.sh

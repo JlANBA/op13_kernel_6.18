@@ -1435,8 +1435,9 @@ static void wakeup_main(void)
 		sample_game();
 		sample_cpu();
 		sample_gpu();
-		int want = (g_lpm_enable && g_game == 0 && g_busy_x100 < (u64)g_busy_thresh && g_gpu_busy < 35) ? 1 : 0;
-		(void)lpm_set(want);
+		/* Keep qcom_lpm shallow-idle prediction active on bright screen to avoid 120Hz frame wakeup jank;
+		 * only suppress LPM prediction during screen-off deep standby. */
+		(void)lpm_set(0);
 		g_last_scan_ms = now_ms();
 		write_status_now(1, (int)g_bg_procs, (int)g_cur_count);
 	} else {
@@ -1499,8 +1500,7 @@ static void wakeup_main(void)
 			g_last_scan_ms = now_ms();
 			write_status_now(1, (int)g_bg_procs, (int)g_cur_count);
 		} else {
-			int want = (g_lpm_enable && g_game == 0 && g_busy_x100 < (u64)g_busy_thresh && g_gpu_busy < 35) ? 1 : 0;
-			if (g_lpm_state != want) (void)lpm_set(want);
+			if (g_lpm_state != 0) (void)lpm_set(0);
 			refresh_foreground(1);
 			int scan_due = reloaded ? 1 : 0;
 			u64 now = now_ms();
