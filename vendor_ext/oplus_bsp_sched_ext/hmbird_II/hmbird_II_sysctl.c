@@ -660,7 +660,9 @@ static int cfg_busy_pct(const struct ctl_table *table,
 		ret = proc_dointvec(&tmp, write, buffer, lenp, ppos);
 	} else {
 		ret = proc_dointvec(&tmp, write, buffer, lenp, ppos);
-		if (ret || val == busy_pct || val > 100) {
+		if (!ret && val == busy_pct)
+			goto unlock;
+		if (ret || val > 100) {
 			HMBIRD_SYSCTL_WARN("cfg_busy_pct val %d not set, ret %d\n", val, ret);
 			goto unlock;
 		}
@@ -862,7 +864,7 @@ int cfg_task_sched_prop_handler(const struct ctl_table *table,
 			task = get_pid_task(find_vpid(pid_and_val[0]), PIDTYPE_PID);
 			if (!task) {
 				ret = -ESRCH;
-				HMBIRD_SYSCTL_WARN("task with pid %d not found\n", pid_and_val[0]);
+				pr_debug("task with pid %d not found\n", pid_and_val[0]);
 				goto unlock;
 			}
 		} else {

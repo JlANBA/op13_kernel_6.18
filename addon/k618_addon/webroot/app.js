@@ -7,7 +7,21 @@
       window.ksu.enableInsets(true);
     }
   } catch (_) {}
-  let lang = (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  function detectNavigatorLang() {
+    const list = (Array.isArray(navigator.languages) && navigator.languages.length)
+      ? navigator.languages
+      : [navigator.language || ''];
+    for (const item of list) {
+      if (typeof item === 'string' && item) {
+        return item.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+      }
+    }
+    return 'en';
+  }
+  const storedLang = localStorage.getItem('k618_lang');
+  let langManual = storedLang === 'zh' || storedLang === 'en';
+  let lang = langManual ? storedLang : detectNavigatorLang();
+  let localeSynced = false;
   let theme = localStorage.getItem('k618_theme') || 'auto';
   const darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
@@ -507,6 +521,14 @@
     try {
       const d = await ctlJson('overview');
       if (!d.ok) return;
+      if (!langManual && !localeSynced && typeof d.locale === 'string' && d.locale) {
+        localeSynced = true;
+        const sysLang = d.locale.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+        if (sysLang !== lang) {
+          lang = sysLang;
+          applyI18n();
+        }
+      }
       document.getElementById('ov-kver').textContent = (d.kver || '--').replace(/-ab\d+-4k$/, '');
       document.getElementById('ov-uptime').textContent = fmtUptime(d.uptime_s || 0);
       document.getElementById('ov-kstatus').textContent = t('running');
@@ -1371,6 +1393,8 @@
 
   document.getElementById('btn-lang').addEventListener('click', () => {
     lang = lang === 'zh' ? 'en' : 'zh';
+    langManual = true;
+    localStorage.setItem('k618_lang', lang);
     applyI18n();
     loadOverview();
   });

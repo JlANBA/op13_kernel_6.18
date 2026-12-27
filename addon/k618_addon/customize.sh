@@ -1,13 +1,16 @@
 #!/system/bin/sh
 
 is_zh() {
-	local loc
-	loc="$(getprop persist.sys.locale 2>/dev/null)"
-	[ -z "$loc" ] && loc="$(getprop ro.product.locale 2>/dev/null)"
-	case "$loc" in
-		zh*|ZH*) return 0 ;;
-		*) return 1 ;;
-	esac
+	local loc prop
+	for prop in persist.sys.locale persist.sys.language ro.product.locale ro.product.locale.language; do
+		loc="$(getprop "$prop" 2>/dev/null)"
+		[ -n "$loc" ] || continue
+		case "$loc" in
+			zh*|ZH*) return 0 ;;
+			*) return 1 ;;
+		esac
+	done
+	return 1
 }
 
 has_metamodule() {
@@ -110,35 +113,67 @@ if [ -x "$MODPATH/cvchg/bin/cvchg" ] && [ ! -f "$MODPATH/cvchg/cvchg.conf" ]; th
 fi
 
 # Interactive volume-key feature selector (8s timeout -> safe default)
-# Uses `getevent -lqc 1` (exits after 1 event -> flushes stdout immediately without pipe buffering)
+# Streams one getevent -lq session through a FIFO with an exact 8s watchdog.
 vol_choose() {
 	local def="$1"
 	if [ "${K618_NONINTERACTIVE:-0}" = "1" ] || ! command -v getevent >/dev/null 2>&1; then
 		echo "$def"
 		return 0
 	fi
-	local now deadline rem ev
-	now="$(date +%s 2>/dev/null || echo 0)"
-	deadline=$((now + 8))
-	while :; do
-		now="$(date +%s 2>/dev/null || echo 0)"
-		rem=$((deadline - now))
-		[ "$rem" -le 0 ] && break
-		ev="$(timeout "$rem" getevent -lqc 1 2>/dev/null)" || true
+	local fifo="" ev ge_pid="" wd_pid="" result="$def" d cand
+	for d in "${TMPDIR:-}" /dev /data/local/tmp "${MODPATH:-}" /tmp; do
+		[ -n "$d" ] || continue
+		[ -d "$d" ] || continue
+		cand="$d/k618_getevent.$$"
+		rm -f "$cand" 2>/dev/null
+		if mkfifo "$cand" 2>/dev/null; then
+			fifo="$cand"
+			break
+		fi
+	done
+	if [ -z "$fifo" ]; then
+		echo "$def"
+		return 0
+	fi
+	trap 'kill "$ge_pid" 2>/dev/null; kill "$wd_pid" 2>/dev/null; rm -f "$fifo" 2>/dev/null; exit 130' INT TERM HUP
+	getevent -lq > "$fifo" 2>/dev/null &
+	ge_pid=$!
+	(
+		_wd_sleep=""
+		trap 'kill "$_wd_sleep" 2>/dev/null; exit 0' TERM INT
+		sleep 8 >/dev/null 2>&1 &
+		_wd_sleep=$!
+		wait "$_wd_sleep" 2>/dev/null
+		kill "$ge_pid" 2>/dev/null
+		sleep 0.2 >/dev/null 2>&1 &
+		_wd_sleep=$!
+		wait "$_wd_sleep" 2>/dev/null
+		kill -9 "$ge_pid" 2>/dev/null
+	) >/dev/null 2>&1 &
+	wd_pid=$!
+	while IFS= read -r ev; do
 		case "$ev" in
 			*KEY_VOLUMEUP*DOWN*)
-				sleep 0.25 2>/dev/null || true
-				echo "1"
-				return 0
+				result=1
+				break
 				;;
 			*KEY_VOLUMEDOWN*DOWN*)
-				sleep 0.25 2>/dev/null || true
-				echo "0"
-				return 0
+				result=0
+				break
 				;;
 		esac
-	done
-	echo "$def"
+	done < "$fifo"
+	[ -n "$ge_pid" ] && kill "$ge_pid" 2>/dev/null
+	[ -n "$wd_pid" ] && kill "$wd_pid" 2>/dev/null
+	sleep 0.1 >/dev/null 2>&1 || true
+	[ -n "$ge_pid" ] && kill -9 "$ge_pid" 2>/dev/null
+	[ -n "$wd_pid" ] && kill -9 "$wd_pid" 2>/dev/null
+	[ -n "$ge_pid" ] && wait "$ge_pid" 2>/dev/null
+	[ -n "$wd_pid" ] && wait "$wd_pid" 2>/dev/null
+	rm -f "$fifo" 2>/dev/null
+	trap - INT TERM HUP
+	echo "$result"
+	return 0
 }
 
 KEEP_PREV=0

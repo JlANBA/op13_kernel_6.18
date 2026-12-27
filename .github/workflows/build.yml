@@ -180,24 +180,30 @@ jobs:
           rm -rf "$STAGE_ADDON"
           cp -a addon/k618_addon "$STAGE_ADDON"
           mkdir -p "$STAGE_ADDON/cvchg/bin/ko" "$STAGE_ADDON/uvctl/bin"
-          # Fetch latest open-source cvchg release
-          CV_URL=$(curl -fsSL https://api.github.com/repos/aapplle/op13-cvchg/releases/latest | python3 -c "import sys,json; a=json.load(sys.stdin).get('assets',[]); print(next((x['browser_download_url'] for x in a if x['name'].endswith('.zip')), ''))")
+          # Fetch pinned open-source cvchg v2.4.4-beta.2 release (same pin as scripts/build_cvchg.sh)
+          CV_URL="https://github.com/aapplle/op13-cvchg/releases/download/v2.4.4-beta.2/cvchg-universal-v2.4.4-beta.2.zip"
           if [ -n "$CV_URL" ]; then
             curl -fsSL "$CV_URL" -o /tmp/cvchg.zip
+            echo "a54a1b884e3f57af6df6f506db34064960d1fff657df67eee4393f3be257abcd  /tmp/cvchg.zip" | sha256sum -c -
             rm -rf /tmp/cvchg_ext && unzip -qo /tmp/cvchg.zip -d /tmp/cvchg_ext
             cp -f /tmp/cvchg_ext/bin/cvchg "$STAGE_ADDON/cvchg/bin/cvchg"
             chmod 755 "$STAGE_ADDON/cvchg/bin/cvchg"
             [ -f /tmp/cvchg_ext/cvchg.conf ] && cp -f /tmp/cvchg_ext/cvchg.conf "$STAGE_ADDON/cvchg/cvchg.conf"
-            cp -f /tmp/cvchg_ext/bin/ko/6.18-*.ko "$STAGE_ADDON/cvchg/bin/ko/" 2>/dev/null || true
           fi
           # Build native cvchg.ko against this exact kernel's out/gki (avoids module_layout CRC mismatch)
-          if git clone -q --depth 1 https://github.com/aapplle/op13-cvchg.git /tmp/op13-cvchg-src && [ -f /tmp/op13-cvchg-src/src/cvchg.c ]; then
+          if git clone -q --depth 1 --branch v2.4.4-beta.2 https://github.com/aapplle/op13-cvchg.git /tmp/op13-cvchg-src \
+              && git -C /tmp/op13-cvchg-src rev-parse HEAD | grep -q '^7e4163df05a2ac3bc50ec8f35c2919163d47cc21$' \
+              && [ -f /tmp/op13-cvchg-src/src/cvchg.c ]; then
+            rm -rf /tmp/cvchg_ko_build
             . scripts/env.sh
             mkdir -p /tmp/cvchg_ko_build
             cp -f /tmp/op13-cvchg-src/src/cvchg.c /tmp/cvchg_ko_build/cvchg.c
             printf 'obj-m := cvchg.o\n' > /tmp/cvchg_ko_build/Kbuild
             "${KMAKE[@]}" M=/tmp/cvchg_ko_build modules && llvm-strip --strip-debug /tmp/cvchg_ko_build/cvchg.ko 2>/dev/null || true
-            [ -f /tmp/cvchg_ko_build/cvchg.ko ] && cp -f /tmp/cvchg_ko_build/cvchg.ko "$STAGE_ADDON/cvchg/bin/cvchg.ko"
+            if [ -f /tmp/cvchg_ko_build/cvchg.ko ]; then
+              cp -f /tmp/cvchg_ko_build/cvchg.ko "$STAGE_ADDON/cvchg/bin/cvchg.ko"
+              cp -f /tmp/cvchg_ko_build/cvchg.ko "$STAGE_ADDON/cvchg/bin/ko/cvchg-6.18.ko"
+            fi
           fi
           # Fetch latest open-source uvctl release
           UV_URL=$(curl -fsSL https://api.github.com/repos/aapplle/op13-battery-unlock/releases/latest | python3 -c "import sys,json; a=json.load(sys.stdin).get('assets',[]); print(next((x['browser_download_url'] for x in a if x['name'].endswith('.zip')), ''))")

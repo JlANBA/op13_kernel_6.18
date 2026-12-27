@@ -101,6 +101,18 @@ FIXES = [
         "op13: set once (scripts/vendor_fix.py)",
     ),
 
+    # display: _sde_encoder_delay_kickoff_processing() scheduled the frame with
+    # usleep_range(timeout_us - USEC_PER_MSEC, timeout_us). timeout_us is u64: with under 1 ms left
+    # the minimum underflowed and usleep_range_state() warned at sleep_timeout.c:367 (6.13+ WARNs)
+    # while sleeping for an arbitrary wrapped length. Clamp the minimum at zero.
+    (
+        "vendor/qcom/opensource/display-drivers/msm/sde/sde_encoder.c",
+        "\tusleep_range((timeout_us - USEC_PER_MSEC), timeout_us);\n",
+        "\tusleep_range((timeout_us > USEC_PER_MSEC) ? (timeout_us - USEC_PER_MSEC) : 0, timeout_us);"
+        "\t/* op13: guard u64 underflow (scripts/vendor_fix.py) */\n",
+        "op13: guard u64 underflow (scripts/vendor_fix.py)",
+    ),
+
     # ---- log floods: info-level lines logged per event or every second, at most 3 a minute per call
     # site, the rest dropped (no "callbacks suppressed" line). Occasional lines (state changes, probe
     # results) are not affected; error and warning levels are not touched. The top of an 18-minute

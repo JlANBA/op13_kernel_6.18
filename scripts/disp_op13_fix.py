@@ -106,8 +106,8 @@ EDITS = [
     # (sleep_timeout.c:367, test-70) and the sleep's length was whatever the wrapped value made it
     ("msm/sde/sde_encoder.c",
      "\tusleep_range((timeout_us - USEC_PER_MSEC), timeout_us);\n",
-     "\t/* op13: no wrap with under 1 ms left (scripts/disp_op13_fix.py) */\n"
-     "\tusleep_range(timeout_us > USEC_PER_MSEC ? timeout_us - USEC_PER_MSEC : 0, timeout_us);\n"),
+     "\tusleep_range((timeout_us > USEC_PER_MSEC) ? (timeout_us - USEC_PER_MSEC) : 0, timeout_us);"
+     "\t/* op13: guard u64 underflow (scripts/vendor_fix.py) */\n"),
     # the reference's tp_fix.py adds the eDP PLLs to the Kbuild for its tree's dp_pll.c, which calls
     # into them; the OnePlus 13's calls neither (nor does OnePlus build them: display_modules.bzl),
     # and has no edp_pll_4nm.c ("No rule to make target")

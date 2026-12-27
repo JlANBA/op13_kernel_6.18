@@ -14,13 +14,16 @@ klog() {
 }
 
 is_zh() {
-	local loc
-	loc="$(getprop persist.sys.locale 2>/dev/null)"
-	[ -z "$loc" ] && loc="$(getprop ro.product.locale 2>/dev/null)"
-	case "$loc" in
-		zh*|ZH*) return 0 ;;
-		*) return 1 ;;
-	esac
+	local loc prop
+	for prop in persist.sys.locale persist.sys.language ro.product.locale ro.product.locale.language; do
+		loc="$(getprop "$prop" 2>/dev/null)"
+		[ -n "$loc" ] || continue
+		case "$loc" in
+			zh*|ZH*) return 0 ;;
+			*) return 1 ;;
+		esac
+	done
+	return 1
 }
 
 set_status() {
@@ -78,17 +81,6 @@ case "$KVER" in
 		"$CTL" thermal_apply >/dev/null 2>&1 || true
 		# Re-apply after 25s so late-boot ColorOS urcc init never overwrites daily WALT sweet-spot
 		(sleep 25; "$CTL" apply_tuning >/dev/null 2>&1 || true) &
-		# Enable UFS SCSI LUN runtime autosuspend so idle LUNs do not keep 403MHz UFS clocks awake.
-		# Keep main LUN 0:0:0:0 at 2000ms to balance idle suspend with wake-up responsiveness.
-		for _lun in /sys/bus/scsi/devices/0:0:0:*; do
-			[ -d "$_lun/power" ] || continue
-			if [ "${_lun##*/}" = "0:0:0:0" ]; then
-				echo 2000 > "$_lun/power/autosuspend_delay_ms" 2>/dev/null || true
-			else
-				echo 1000 > "$_lun/power/autosuspend_delay_ms" 2>/dev/null || true
-			fi
-			echo auto > "$_lun/power/control" 2>/dev/null || true
-		done
 		# Boost top-app touch/gesture responsiveness after late-boot urcc/init finishes.
 		# (Boot proxy_consumer votes for safe rails, interconnects & gcc_sun are now released natively in kernel.)
 		(
@@ -96,7 +88,7 @@ case "$KVER" in
 			echo 1 > /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 2>/dev/null || true
 			echo 10 > /dev/cpuctl/top-app/cpu.uclamp.min 2>/dev/null || true
 		) &
-		klog "boot: applied VM/memcomp, thermal & UFS/uclamp config"
+		klog "boot: applied VM/memcomp, thermal & uclamp config"
 
 		# Helper: detect if a standalone module with the same role is already active (avoid dual-module conflicts)
 		standalone_active() {
@@ -135,6 +127,8 @@ case "$KVER" in
 		# 4. Launch SVOOC / PLC background thermal guard & RAM-adaptive Swap setup
 		"$CTL" svooc_daemon >/dev/null 2>&1 &
 		"$CTL" swap_apply >/dev/null 2>&1 &
+		# 4b. Launch M15 wakeup storm suppressor & background timerslack coalescer
+		"$CTL" wakeup_daemon </dev/null >/dev/null 2>&1 &
 
 		# 5. Re-apply VM tuning after late init settles + verify HMBird II if private edition
 		if [ "$HAS_PRIVATE" -eq 1 ]; then
