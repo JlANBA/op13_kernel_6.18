@@ -222,10 +222,6 @@
           <input type="number" id="cv-thermal" min="300" max="500" step="5" value="450" />
         </div>
 
-        <div class="kv-list">
-          <div class="kv"><span data-i18n="cv_night_title">夜间定时控温</span><strong id="cv-night-state">--</strong></div>
-        </div>
-
         <div class="item-row">
           <div class="item-text">
             <div class="item-title" data-i18n="cv_night_enable">启用夜间定时控温</div>
@@ -496,21 +492,6 @@
           <input type="number" id="tun-mp" min="10" max="90" value="55" />
         </div>
 
-        <div class="item-row">
-          <div class="item-text">
-            <div class="item-title" data-i18n="tun_recomp">冷数据二次深度压缩</div>
-            <div class="item-desc" data-i18n="tun_recomp_d">对很久不用的压缩内存再压一遍省空间，但会增加一点耗电，日常建议关闭。</div>
-          </div>
-          <input type="checkbox" class="toggle" id="tun-rc" />
-        </div>
-
-        <div class="item-row">
-          <div class="item-text">
-            <div class="item-title" data-i18n="tun_dedup">相同内存内容合并</div>
-            <div class="item-desc" data-i18n="tun_dedup_d">查找并合并重复内存页省空间，会带来一定 CPU 开销，日常建议关闭。</div>
-          </div>
-          <input type="checkbox" class="toggle" id="tun-dd" />
-        </div>
       </div>
 
       <div class="section-label" data-i18n="sec_vm">流畅度与读写缓冲</div>
@@ -569,7 +550,7 @@
           <h2 data-i18n="wakeup_title">后台唤醒抑制</h2>
           <span class="pill muted" id="wk-pill">--</span>
         </div>
-        <p class="card-sub" data-i18n="wakeup_sub">动态抑制 qcom_lpm 静置自唤醒，并按设定间隔聚合非关键后台进程唤醒（严格豁免前台、QQ/微信/IM、VPN、音频、蓝牙与闹钟）。</p>
+        <p class="card-sub" data-i18n="wakeup_sub">熄屏时抑制 qcom_lpm 自唤醒（亮屏全程保持原厂 0 保障 120Hz 丝滑），并按设定间隔聚合非关键后台进程唤醒（严格豁免前台、QQ/微信/IM、VPN、音频、蓝牙与闹钟）。</p>
         <div class="kv-list">
           <div class="kv"><span data-i18n="wakeup_lpm">LPM 预测抑制</span><strong id="wk-lpm">--</strong></div>
           <div class="kv"><span data-i18n="wakeup_agg">已聚合线程 / 后台进程</span><strong id="wk-agg" class="mono">--</strong></div>
@@ -577,8 +558,8 @@
         </div>
         <div class="item-row">
           <div class="item-text">
-            <div class="item-title" data-i18n="wk_lpm_enable">启用 LPM 预测抑制</div>
-            <div class="item-desc" data-i18n="wk_lpm_enable_d">关闭后不再写入 qcom_lpm 预测抑制，确保 prediction_disabled 保持原厂 0。</div>
+            <div class="item-title" data-i18n="wk_lpm_enable">熄屏启用 LPM 预测抑制</div>
+            <div class="item-desc" data-i18n="wk_lpm_enable_d">仅熄屏深睡时置 1 抑制自唤醒，亮屏自动保持原厂 0；关闭后熄屏也不再写入。</div>
           </div>
           <input type="checkbox" class="toggle" id="wk-lpm-enable" />
         </div>
@@ -598,14 +579,6 @@
             <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
         </div>
-        <div class="field-row">
-          <div class="item-title" data-i18n="wk_busy_lbl">高负载放行灵敏度</div>
-          <input type="hidden" id="wk-busy" value="135" />
-          <button type="button" class="coui-select-btn" id="wk-busy-trigger">
-            <span id="wk-busy-label">均衡 1.35 核 推荐</span>
-            <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
-        </div>
         <div class="item-row">
           <div class="item-text">
             <div class="item-title" data-i18n="wakeup_enable">启用唤醒抑制</div>
@@ -614,9 +587,9 @@
           <input type="checkbox" class="toggle" id="wk-enable" />
         </div>
         <div class="btn-row">
-          <button class="btn" id="btn-wk-refresh" style="white-space:nowrap;padding:11px 10px;" data-i18n="wakeup_refresh">刷新状态</button>
-          <button class="btn" id="btn-wk-apps" style="white-space:nowrap;padding:11px 10px;" data-i18n="wk_apps_btn">豁免应用白名单</button>
-          <button class="btn" id="btn-wk-reset" style="white-space:nowrap;padding:11px 10px;" data-i18n="wakeup_reset">恢复默认</button>
+          <button class="btn" id="btn-wk-refresh" style="white-space:nowrap;padding:11px 8px;" data-i18n="wakeup_refresh">刷新状态</button>
+          <button class="btn" id="btn-wk-apps" style="white-space:nowrap;padding:11px 8px;" data-i18n="wk_apps_btn">豁免白名单</button>
+          <button class="btn" id="btn-wk-reset" style="white-space:nowrap;padding:11px 8px;" data-i18n="wakeup_reset">恢复默认</button>
         </div>
       </div>
 

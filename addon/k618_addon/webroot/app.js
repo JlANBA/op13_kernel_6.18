@@ -261,7 +261,7 @@
       t_walt_d: '开启预测负载与毫秒级降频阻尼，提升日常滑动顺滑度并抑制锯齿变频耗电（默认开启）。',
       sec_wakeup: '唤醒抑制与后台聚合',
       wakeup_title: '后台唤醒抑制',
-      wakeup_sub: '动态抑制 qcom_lpm 静置自唤醒，并按设定间隔聚合非关键后台进程唤醒（严格豁免前台、QQ/微信/IM、VPN、音频、蓝牙与闹钟）。',
+      wakeup_sub: '熄屏时抑制 qcom_lpm 自唤醒（亮屏全程保持原厂 0 保障 120Hz 丝滑），并按设定间隔聚合非关键后台进程唤醒（严格豁免前台、QQ/微信/IM、VPN、音频、蓝牙与闹钟）。',
       wakeup_pill_running: '运行中',
       wakeup_pill_paused: '已暂停',
       wakeup_pill_off: '已关闭',
@@ -286,8 +286,8 @@
       wakeup_reset_toast: '已恢复唤醒抑制默认设置',
       wakeup_refreshed: '唤醒状态已刷新',
       wakeup_failed: '唤醒抑制操作失败',
-      wk_lpm_enable: '启用 LPM 预测抑制',
-      wk_lpm_enable_d: '关闭后不再写入 qcom_lpm 预测抑制，确保 prediction_disabled 保持原厂 0。',
+      wk_lpm_enable: '熄屏启用 LPM 预测抑制',
+      wk_lpm_enable_d: '仅熄屏深睡时置 1 抑制自唤醒，亮屏自动保持原厂 0；关闭后熄屏也不再写入。',
       wk_onms_lbl: '亮屏聚合间隔',
       wk_offms_lbl: '熄屏聚合间隔',
       wk_busy_lbl: '高负载放行灵敏度',
@@ -312,7 +312,7 @@
       wk_busy_100_d: '负载达到 1.0 核即放行高负载模式，响应更积极。',
       wk_busy_135_d: '默认平衡值，推荐大多数场景。',
       wk_busy_200_d: '仅当负载超过 2.0 核才放行，优先省电。',
-      wk_apps_btn: '豁免应用白名单',
+      wk_apps_btn: '豁免白名单',
       wk_apps_title: '豁免应用白名单',
       wk_apps_search_ph: '搜索应用名或包名…',
       wk_apps_builtin_hdr: '系统内置豁免（受保护）',
@@ -593,7 +593,7 @@
       t_walt_d: 'Enables predictive load & rate-limit damping for smoother scrolling and less DVFS sawtooth drain (default on).',
       sec_wakeup: 'Wakeup Suppression & Aggregation',
       wakeup_title: 'Wakeup Coalescer',
-      wakeup_sub: 'Dynamically suppresses qcom_lpm idle self-wakeups and coalesces non-critical background wakeups at the configured intervals (strictly exempting foreground apps, QQ/WeChat/IM, VPN, audio, Bluetooth and alarms).',
+      wakeup_sub: 'Suppresses qcom_lpm self-wakeups during screen-off deep sleep (keeps stock 0 while screen-on for 120Hz smoothness) and coalesces non-critical background wakeups (strictly exempts foreground, IM, VPN, audio, BT and alarms).',
       wakeup_pill_running: 'Running',
       wakeup_pill_paused: 'Paused',
       wakeup_pill_off: 'Off',
@@ -618,8 +618,8 @@
       wakeup_reset_toast: 'Wakeup default settings restored',
       wakeup_refreshed: 'Wakeup status refreshed',
       wakeup_failed: 'Wakeup operation failed',
-      wk_lpm_enable: 'Enable LPM Prediction Suppression',
-      wk_lpm_enable_d: 'When off, never writes qcom_lpm prediction suppression and keeps prediction_disabled at stock 0.',
+      wk_lpm_enable: 'Screen-Off LPM Suppression',
+      wk_lpm_enable_d: 'Only writes 1 during screen-off deep sleep; keeps stock 0 while screen-on. Turn off to never modify prediction_disabled.',
       wk_onms_lbl: 'Screen-On Aggregation Interval',
       wk_offms_lbl: 'Screen-Off Aggregation Interval',
       wk_busy_lbl: 'High-Load Release Sensitivity',
@@ -644,7 +644,7 @@
       wk_busy_100_d: 'Releases high-load mode at 1.0 core for faster response.',
       wk_busy_135_d: 'Balanced default, recommended for most scenarios.',
       wk_busy_200_d: 'Only releases above 2.0 cores, prioritizing power savings.',
-      wk_apps_btn: 'Exemption Whitelist',
+      wk_apps_btn: 'Exempt List',
       wk_apps_title: 'Exemption Whitelist',
       wk_apps_search_ph: 'Search app name or package…',
       wk_apps_builtin_hdr: 'Built-in Exemptions (Protected)',
@@ -918,6 +918,11 @@
     }
 
     const ppsEl = document.getElementById('cv-pps-55w-state');
+    const ppsInput = document.getElementById('cv-pps-55w');
+    const ppsRow = ppsInput ? ppsInput.closest('.item-row') : null;
+    if (ppsRow) {
+      ppsRow.style.display = cv.POLICY_PPS_55W_UNLOCKABLE === '0' ? 'none' : '';
+    }
     if (ppsEl) {
       const cfgOn = Number(cv.CFG_PPS_55W_UNLOCK) === 1;
       const unlockable = cv.POLICY_PPS_55W_UNLOCKABLE;
@@ -2000,7 +2005,8 @@
 
   document.getElementById('wk-onms-trigger').addEventListener('click', () => openWkOptSheet('onms'));
   document.getElementById('wk-offms-trigger').addEventListener('click', () => openWkOptSheet('offms'));
-  document.getElementById('wk-busy-trigger').addEventListener('click', () => openWkOptSheet('busy'));
+  const _wkBusyBtn = document.getElementById('wk-busy-trigger');
+  if (_wkBusyBtn) _wkBusyBtn.addEventListener('click', () => openWkOptSheet('busy'));
   document.getElementById('wk-opt-scrim').addEventListener('click', closeWkOptSheet);
 
   function applyWakeupUI(d) {
@@ -2179,8 +2185,10 @@
       document.getElementById('tun-ks').value = d.kswapd_swappiness;
       document.getElementById('tun-ds').value = d.direct_swappiness;
       document.getElementById('tun-mp').value = d.max_comp_pct;
-      document.getElementById('tun-rc').checked = Number(d.recomp) === 1;
-      document.getElementById('tun-dd').checked = Number(d.dedup) === 1;
+      const _tunRc = document.getElementById('tun-rc');
+      const _tunDd = document.getElementById('tun-dd');
+      if (_tunRc) _tunRc.checked = Number(d.recomp) === 1;
+      if (_tunDd) _tunDd.checked = Number(d.dedup) === 1;
       document.getElementById('tun-wm').value = d.watermark_scale_factor;
       document.getElementById('tun-vfs').value = d.vfs_cache_pressure;
       document.getElementById('tun-dr').value = d.dirty_ratio;
@@ -2464,8 +2472,8 @@
         `kswapd_swappiness=${Number(document.getElementById('tun-ks').value) || 80}`,
         `direct_swappiness=${Number(document.getElementById('tun-ds').value) || 40}`,
         `max_comp_pct=${Number(document.getElementById('tun-mp').value) || 55}`,
-        `recomp=${document.getElementById('tun-rc').checked ? 1 : 0}`,
-        `dedup=${document.getElementById('tun-dd').checked ? 1 : 0}`,
+        `recomp=${document.getElementById('tun-rc')?.checked ? 1 : 0}`,
+        `dedup=${document.getElementById('tun-dd')?.checked ? 1 : 0}`,
         `watermark_scale_factor=${Number(document.getElementById('tun-wm').value) || 50}`,
         `vfs_cache_pressure=${Number(document.getElementById('tun-vfs').value) || 60}`,
         `dirty_ratio=${Number(document.getElementById('tun-dr').value) || 20}`,
