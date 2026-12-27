@@ -1075,6 +1075,47 @@ EDITS = [
     ("waker_identify.c",
      "\tnew_node = kzalloc(sizeof(*new_node), GFP_ATOMIC);\n",
      "\tnew_node = kzalloc(sizeof(*new_node), GFP_KERNEL);\n"),
+    # ColorOS 17 SchedAssist calls CMD_SET_ASYNC_BINDER_UX ioctl on /proc/oplus_binder/async_ux_flag
+    # (added in mods8975 ipc/binder_sysfs.c, missing from mods8750 -> errno=25 ENOTTY spam).
+    ("ipc/binder_sysfs.c",
+     "static const struct proc_ops proc_binder_async_ux_flag_fops = {\n"
+     "\t.proc_write\t\t= proc_async_ux_flag_write,\n"
+     "\t.proc_read\t\t= proc_async_ux_flag_read,\n"
+     "\t.proc_lseek\t\t= default_llseek,\n"
+     "};\n",
+     "#ifndef CMD_SET_ASYNC_BINDER_UX\n"
+     "#define ASYNC_UX_MAGIC 0x7A69\n"
+     "#define CMD_SET_ASYNC_BINDER_UX _IOW(ASYNC_UX_MAGIC, 0, int[2])\n"
+     "#endif\n"
+     "static long proc_async_ux_flag_ioctl(struct file *file, unsigned int cmd, unsigned long arg)\n"
+     "{\n"
+     "\tvoid __user *uarg = (void __user *)arg;\n"
+     "\tif (cmd == CMD_SET_ASYNC_BINDER_UX) {\n"
+     "\t\tint write_param[2];\n"
+     "\t\tif (copy_from_user(write_param, uarg, sizeof(write_param)))\n"
+     "\t\t\treturn -EFAULT;\n"
+     "\t\tset_task_async_ux_enable(write_param[0], write_param[1]);\n"
+     "\t\treturn 0;\n"
+     "\t}\n"
+     "\treturn -ENOTTY;\n"
+     "}\n"
+     "#ifdef CONFIG_COMPAT\n"
+     "#include <linux/compat.h>\n"
+     "static long proc_async_ux_flag_compat_ioctl(struct file *file, unsigned int cmd, unsigned long arg)\n"
+     "{\n"
+     "\treturn proc_async_ux_flag_ioctl(file, cmd, (unsigned long)(compat_ptr(arg)));\n"
+     "}\n"
+     "#endif\n"
+     "static const struct proc_ops proc_binder_async_ux_flag_fops = {\n"
+     "\t.proc_write\t\t= proc_async_ux_flag_write,\n"
+     "\t.proc_read\t\t= proc_async_ux_flag_read,\n"
+     "\t.proc_ioctl\t\t= proc_async_ux_flag_ioctl,\n"
+     "#ifdef CONFIG_COMPAT\n"
+     "\t.proc_compat_ioctl\t= proc_async_ux_flag_compat_ioctl,\n"
+     "#endif\n"
+     "\t.proc_lseek\t\t= default_llseek,\n"
+     "};\n",
+     "proc_async_ux_flag_ioctl"),
 ]
 
 

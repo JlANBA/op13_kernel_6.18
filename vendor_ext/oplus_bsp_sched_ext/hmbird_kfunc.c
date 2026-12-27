@@ -125,7 +125,11 @@ __bpf_kfunc void hb_bpf_cpuperf_set(int cpu, u32 perf, unsigned int flags)
 	rq->scx.cpuperf_target = perf;
 
 	rcu_read_lock_sched_notrace();
-	cpufreq_update_util(rq, flags);
+	if (cpu == smp_processor_id() && raw_spin_is_locked(&rq->__lock)) {
+		if (rq->clock_update_flags < RQCF_ACT_SKIP)
+			update_rq_clock(rq);
+		cpufreq_update_util(rq, flags);
+	}
 	rcu_read_unlock_sched_notrace();
 }
 
@@ -238,6 +242,9 @@ __bpf_kfunc int hb_bpf_sched_setscheduler(struct task_struct *p, int policy, int
 
 __bpf_kfunc int hb_bpf_set_cpus_allowed_ptr(struct task_struct *p, const struct cpumask *new_mask)
 {
+	if (p == current && is_migration_disabled(p) &&
+	    !cpumask_test_cpu(task_cpu(p), new_mask))
+		return -EBUSY;
 	return set_cpus_allowed_ptr(p, new_mask);
 }
 

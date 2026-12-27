@@ -402,7 +402,9 @@ static int cfg_cpus(const struct ctl_table *table,
 		tmp.data = &val;
 		tmp.maxlen = sizeof(val);
 		ret = proc_dointvec(&tmp, write, buffer, lenp, ppos);
-		if (ret || val == old_val) {
+		if (!ret && val == old_val)
+			goto unlock;
+		if (ret) {
 			HMBIRD_SYSCTL_WARN("cfg_cpus val %lx not set, ret %d\n", val, ret);
 			goto unlock;
 		}
@@ -610,7 +612,9 @@ static int cfg_frame_per_sec(const struct ctl_table *table,
 		ret = proc_dointvec(&tmp, write, buffer, lenp, ppos);
 	} else {
 		ret = proc_dointvec(&tmp, write, buffer, lenp, ppos);
-		if (ret || val == frame_per_sec || val <= 0 || val > 480) {
+		if (!ret && val == frame_per_sec)
+			goto unlock;
+		if (ret || val <= 0 || val > 480) {
 			HMBIRD_SYSCTL_WARN("frame_per_sec val %d not set, ret %d\n", val, ret);
 			goto unlock;
 		}
@@ -731,7 +735,9 @@ static int cfg_hmbird_feat(const struct ctl_table *table,
 		ret = proc_dointvec(&tmp, write, buffer, lenp, ppos);
 	} else {
 		ret = proc_dointvec(&tmp, write, buffer, lenp, ppos);
-		if (ret || val == hmbird_feat) {
+		if (!ret && val == hmbird_feat)
+			goto unlock;
+		if (ret) {
 			HMBIRD_SYSCTL_WARN("cfg_hmbird_feat val %d not set, ret %d\n", val, ret);
 			goto unlock;
 		}
