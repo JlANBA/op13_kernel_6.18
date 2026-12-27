@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 6.18 Kernel Add-on Module v3.0
+# 6.18 Kernel Add-on Module v3.8
 # Unified service launcher: VM/memcomp tuning + HMBird II (private edition) + cvchg + uvctl + SVOOC/PLC guard.
 # Credits: palazik, walunt236, nakixii, aapplle.
 
@@ -80,15 +80,9 @@ case "$KVER" in
 		"$CTL" apply_tuning >/dev/null 2>&1 || true
 		"$CTL" gpu_uv_apply >/dev/null 2>&1 || true
 		"$CTL" thermal_apply >/dev/null 2>&1 || true
-		# Re-apply after 25s so late-boot ColorOS urcc init never overwrites daily WALT sweet-spot
+		# Re-apply after 25s so late-boot ColorOS urcc init never overwrites daily WALT/uclamp sweet-spot
+		# (ongoing drift is guarded continuously by svooc_daemon)
 		(sleep 25; "$CTL" apply_tuning >/dev/null 2>&1 || true) &
-		# Boost top-app touch/gesture responsiveness after late-boot urcc/init finishes.
-		# (Boot proxy_consumer votes for safe rails, interconnects & gcc_sun are now released natively in kernel.)
-		(
-			sleep 45
-			echo 1 > /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 2>/dev/null || true
-			echo 10 > /dev/cpuctl/top-app/cpu.uclamp.min 2>/dev/null || true
-		) &
 		klog "boot: applied VM/memcomp, thermal & uclamp config"
 
 		# Helper: detect if a standalone module with the same role is already active (avoid dual-module conflicts)

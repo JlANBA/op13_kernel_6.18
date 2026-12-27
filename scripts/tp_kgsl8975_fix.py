@@ -376,6 +376,17 @@ M16_EDITS = [
         "\t}\n\n",
         "if (READ_ONCE(chaos_gpu_perf_tbl_dirty))",
     ),
+    _ins_after(
+        "adreno_gen8_gmu.c",
+        "\t\tWARN(1, \"OOB request %s timed out\\n\", oob_to_str(req));\n"
+        "\t\tret = -ETIMEDOUT;\n",
+        "\t\t/* op13 fork: chaos M16 rollback custom GPU UV on GMU OOB stall */\n"
+        "\t\t{\n"
+        "\t\t\textern void chaos_gpu_uv_fault_rollback(struct adreno_device *adreno_dev);\n"
+        "\t\t\tchaos_gpu_uv_fault_rollback(adreno_dev);\n"
+        "\t\t}\n",
+        "chaos M16 rollback custom GPU UV on GMU OOB stall",
+    ),
     _ins_before(
         "adreno_gen8_hwsched.c",
         "\t/*\n"

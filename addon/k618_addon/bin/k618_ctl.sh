@@ -215,39 +215,50 @@ apply_tuning() {
 	for _q in /sys/block/sd*/queue; do
 		[ -d "$_q" ] && wr "$_q/read_ahead_kb" 128
 	done
-	# Daily WALT governor low-power sweet-spot (pl=0 avoids 2.2GHz periodic-load inflation on video/feeds)
+	# Daily WALT governor 8-Elite 120Hz smooth-efficiency sweet-spot (pl=0 + 500us up_rl + bg-only uclamp.max cap)
 	if [ "${WALT_OPT:-1}" -eq 1 ]; then
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 90
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 80
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1363200
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 0
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 1000
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 500
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 500
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 748800
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 90
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1152000
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 80
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1958400
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 0
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1401600
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1017600
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 2000
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 500
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 500
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1401600
 		wr /proc/sys/walt/sched_conservative_pl 0
 		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
-		wr /dev/cpuctl/top-app/cpu.uclamp.min 10
+		wr /dev/cpuctl/top-app/cpu.uclamp.min 5
 		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
+		wr /dev/cpuctl/foreground/cpu.uclamp.max max
+		wr /dev/cpuctl/background/cpu.uclamp.max 35
+		wr /dev/cpuctl/system-background/cpu.uclamp.max 45
 		# Keep slide_boost enabled for smooth 120Hz scrolling & status-bar transitions
 		wr /proc/sys/fbg/slide_boost_enabled 1
-		wr /proc/sys/walt/input_boost/input_boost_ms 40
+		wr /proc/sys/walt/input_boost/input_boost_ms 60
 	else
 		for _p in 0 6; do
 			_w="/sys/devices/system/cpu/cpufreq/policy$_p/walt"
 			[ -d "$_w" ] || continue
-			wr "$_w/hispeed_load" 90
-			wr "$_w/pl" 0
+			wr "$_w/hispeed_load" 80
+			wr "$_w/pl" 1
 			wr "$_w/up_rate_limit_us" 0
 			wr "$_w/down_rate_limit_us" 0
 		done
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1555200
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1555200
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 2246400
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1689600
 		wr /proc/sys/walt/sched_conservative_pl 0
 		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
-		wr /dev/cpuctl/top-app/cpu.uclamp.min 10
+		wr /dev/cpuctl/top-app/cpu.uclamp.min 0
 		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
+		wr /dev/cpuctl/foreground/cpu.uclamp.max max
+		wr /dev/cpuctl/background/cpu.uclamp.max max
+		wr /dev/cpuctl/system-background/cpu.uclamp.max max
 		wr /proc/sys/fbg/slide_boost_enabled 1
 		wr /proc/sys/walt/input_boost/input_boost_ms 100
 	fi
@@ -504,6 +515,7 @@ prune_old_sessions() {
 }
 
 cmd_svooc_daemon() {
+	trap '' HUP
 	if [ -f "$SVOOC_PIDFILE" ]; then
 		local oldpid
 		oldpid="$(cat "$SVOOC_PIDFILE" 2>/dev/null)"
@@ -555,22 +567,39 @@ cmd_svooc_daemon() {
 			fi
 			th_tripped=0
 		fi
-		# Guard daily WALT low-power tuning against ColorOS urcc resets
+		# Guard daily WALT smooth-efficiency tuning against ColorOS urcc resets
 		if [ "$(rd /sys/devices/system/cpu/cpufreq/policy0/scaling_governor)" = "walt" ]; then
 			load_tuning_conf
-			if [ "${WALT_OPT:-1}" -eq 1 ] && [ "$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us)" = "0" ]; then
-				wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 90
-				wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 0
-				wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 1000
-				wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 500
-				wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 748800
-				wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 90
-				wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 0
-				wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1401600
-				wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1017600
-				wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 2000
-				wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 500
-				wr /proc/sys/walt/sched_conservative_pl 0
+			if [ "${WALT_OPT:-1}" -eq 1 ]; then
+				_up0="$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us)"
+				_hf0="$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq)"
+				_hf6="$(rd /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq)"
+				if [ "$_up0" = "0" ] || [ "$_hf0" != "1363200" ] || [ "$_hf6" != "1958400" ]; then
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 80
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1363200
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 0
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 500
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 500
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1152000
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 80
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1958400
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 0
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 500
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 500
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1401600
+					wr /proc/sys/walt/sched_conservative_pl 0
+				fi
+				_fg_max="$(rd /dev/cpuctl/foreground/cpu.uclamp.max)"
+				_bg_max="$(rd /dev/cpuctl/background/cpu.uclamp.max)"
+				_ta_min="$(rd /dev/cpuctl/top-app/cpu.uclamp.min)"
+				if [ "$_fg_max" != "max" ] || [ "$_bg_max" != "35.00" ] || [ "$_ta_min" != "5.00" ]; then
+					wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
+					wr /dev/cpuctl/top-app/cpu.uclamp.min 5
+					wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
+					wr /dev/cpuctl/foreground/cpu.uclamp.max max
+					wr /dev/cpuctl/background/cpu.uclamp.max 35
+					wr /dev/cpuctl/system-background/cpu.uclamp.max 45
+				fi
 			fi
 		fi
 		now="$(date +%s 2>/dev/null || echo 0)"

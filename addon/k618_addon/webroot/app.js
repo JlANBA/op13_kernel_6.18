@@ -1924,12 +1924,6 @@
       vals: ['50', '100', '200'],
       tkeys: ['wk_offms_50', 'wk_offms_100', 'wk_offms_200'],
       dkeys: ['wk_offms_50_d', 'wk_offms_100_d', 'wk_offms_200_d']
-    },
-    busy: {
-      field: 'busy_thresh', input: 'wk-busy', label: 'wk-busy-label', title: 'wk_busy_sheet_title',
-      vals: ['100', '135', '200'],
-      tkeys: ['wk_busy_100', 'wk_busy_135', 'wk_busy_200'],
-      dkeys: ['wk_busy_100_d', 'wk_busy_135_d', 'wk_busy_200_d']
     }
   };
   let wkOptKind = null;
@@ -1939,7 +1933,6 @@
     if (!spec) return String(val);
     const idx = spec.vals.indexOf(String(val));
     if (idx >= 0) return t(spec.tkeys[idx]);
-    if (kind === 'busy') return `${(Number(val) / 100).toFixed(2)} ${t('wakeup_cores')}`;
     return `${Number(val) || 0}ms`;
   }
 
@@ -2005,8 +1998,6 @@
 
   document.getElementById('wk-onms-trigger').addEventListener('click', () => openWkOptSheet('onms'));
   document.getElementById('wk-offms-trigger').addEventListener('click', () => openWkOptSheet('offms'));
-  const _wkBusyBtn = document.getElementById('wk-busy-trigger');
-  if (_wkBusyBtn) _wkBusyBtn.addEventListener('click', () => openWkOptSheet('busy'));
   document.getElementById('wk-opt-scrim').addEventListener('click', closeWkOptSheet);
 
   function applyWakeupUI(d) {
@@ -2185,10 +2176,6 @@
       document.getElementById('tun-ks').value = d.kswapd_swappiness;
       document.getElementById('tun-ds').value = d.direct_swappiness;
       document.getElementById('tun-mp').value = d.max_comp_pct;
-      const _tunRc = document.getElementById('tun-rc');
-      const _tunDd = document.getElementById('tun-dd');
-      if (_tunRc) _tunRc.checked = Number(d.recomp) === 1;
-      if (_tunDd) _tunDd.checked = Number(d.dedup) === 1;
       document.getElementById('tun-wm').value = d.watermark_scale_factor;
       document.getElementById('tun-vfs').value = d.vfs_cache_pressure;
       document.getElementById('tun-dr').value = d.dirty_ratio;
@@ -2472,8 +2459,8 @@
         `kswapd_swappiness=${Number(document.getElementById('tun-ks').value) || 80}`,
         `direct_swappiness=${Number(document.getElementById('tun-ds').value) || 40}`,
         `max_comp_pct=${Number(document.getElementById('tun-mp').value) || 55}`,
-        `recomp=${document.getElementById('tun-rc')?.checked ? 1 : 0}`,
-        `dedup=${document.getElementById('tun-dd')?.checked ? 1 : 0}`,
+        'recomp=0',
+        'dedup=0',
         `watermark_scale_factor=${Number(document.getElementById('tun-wm').value) || 50}`,
         `vfs_cache_pressure=${Number(document.getElementById('tun-vfs').value) || 60}`,
         `dirty_ratio=${Number(document.getElementById('tun-dr').value) || 20}`,
