@@ -11,7 +11,7 @@
   <header class="topbar">
     <div class="title-wrap">
       <h1 id="app-title">6.18 内核控制台</h1>
-      <span class="badge">v3.7</span>
+      <span class="badge">v3.8</span>
     </div>
     <div class="top-actions">
       <button class="icon-btn" id="btn-theme" title="深浅主题">
@@ -517,6 +517,95 @@
         </div>
       </div>
 
+      <div class="section-label" data-i18n="sec_wakeup">唤醒抑制与后台聚合</div>
+      <div class="card" id="wk-card">
+        <div class="card-head">
+          <h2 data-i18n="wakeup_title">后台唤醒抑制</h2>
+          <span class="pill muted" id="wk-pill">--</span>
+        </div>
+        <p class="card-sub" data-i18n="wakeup_sub">动态抑制 qcom_lpm 静置自唤醒，并按设定间隔聚合非关键后台进程唤醒（严格豁免前台、QQ/微信/IM、VPN、音频、蓝牙与闹钟）。</p>
+        <div class="kv-list">
+          <div class="kv"><span data-i18n="wakeup_lpm">LPM 预测抑制</span><strong id="wk-lpm">--</strong></div>
+          <div class="kv"><span data-i18n="wakeup_agg">已聚合线程 / 后台进程</span><strong id="wk-agg" class="mono">--</strong></div>
+          <div class="kv"><span data-i18n="wakeup_load">当前负载与状态</span><strong id="wk-load">--</strong></div>
+        </div>
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="wk_lpm_enable">启用 LPM 预测抑制</div>
+            <div class="item-desc" data-i18n="wk_lpm_enable_d">关闭后不再写入 qcom_lpm 预测抑制，确保 prediction_disabled 保持原厂 0。</div>
+          </div>
+          <input type="checkbox" class="toggle" id="wk-lpm-enable" />
+        </div>
+        <div class="field-row">
+          <div class="item-title" data-i18n="wk_onms_lbl">亮屏聚合间隔</div>
+          <input type="hidden" id="wk-onms" value="25" />
+          <button type="button" class="coui-select-btn" id="wk-onms-trigger">
+            <span id="wk-onms-label">25ms 推荐</span>
+            <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+        <div class="field-row">
+          <div class="item-title" data-i18n="wk_offms_lbl">熄屏聚合间隔</div>
+          <input type="hidden" id="wk-offms" value="100" />
+          <button type="button" class="coui-select-btn" id="wk-offms-trigger">
+            <span id="wk-offms-label">100ms 推荐</span>
+            <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+        <div class="field-row">
+          <div class="item-title" data-i18n="wk_busy_lbl">高负载放行灵敏度</div>
+          <input type="hidden" id="wk-busy" value="135" />
+          <button type="button" class="coui-select-btn" id="wk-busy-trigger">
+            <span id="wk-busy-label">均衡 1.35 核 推荐</span>
+            <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="wakeup_enable">启用唤醒抑制</div>
+            <div class="item-desc" data-i18n="wakeup_enable_d">关闭后立即停止守护进程，并把 timerslack 与 qcom_lpm 预测恢复原厂。</div>
+          </div>
+          <input type="checkbox" class="toggle" id="wk-enable" />
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btn-wk-refresh" style="white-space:nowrap;padding:11px 10px;" data-i18n="wakeup_refresh">刷新状态</button>
+          <button class="btn" id="btn-wk-apps" style="white-space:nowrap;padding:11px 10px;" data-i18n="wk_apps_btn">豁免应用白名单</button>
+          <button class="btn" id="btn-wk-reset" style="white-space:nowrap;padding:11px 10px;" data-i18n="wakeup_reset">恢复默认</button>
+        </div>
+      </div>
+
+      <div class="section-label" data-i18n="sec_gpu_uv">GPU 实时安全降压</div>
+      <div class="card" id="gpu-uv-card">
+        <div class="card-head">
+          <h2 data-i18n="gpu_uv_title">GPU 实时安全降压</h2>
+          <span class="pill muted" id="gpu-uv-pill">--</span>
+        </div>
+        <p class="card-sub" data-i18n="gpu_uv_sub">基于 Adreno 830 cmd-db 合法 ARC 档位零重启热重载降压，发生异常自动 100% 回滚原厂电压（若已用 SunTuner 降过 GPU 电压请保持 0 档）。</p>
+        <div class="field-row">
+          <div class="item-title" data-i18n="gpu_uv_step">降压档位</div>
+          <input type="hidden" id="gpu-uv-step" value="0" />
+          <button type="button" class="coui-select-btn" id="gpu-uv-step-trigger">
+            <span id="gpu-uv-step-label">0（原厂默认）</span>
+            <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="gpu_uv_boot">开机自动应用</div>
+            <div class="item-desc" data-i18n="gpu_uv_boot_d">仅当开启并选择 1~6 档时，开机 6.18 分支自动热重载；默认关闭。</div>
+          </div>
+          <input type="checkbox" class="toggle" id="gpu-uv-boot" />
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" id="btn-gpu-uv-apply" data-i18n="gpu_uv_apply">立即应用</button>
+          <button class="btn danger" id="btn-gpu-uv-reset" data-i18n="gpu_uv_reset">恢复原厂</button>
+        </div>
+        <details class="uv-details">
+          <summary data-i18n="gpu_uv_table_title">当前 14 档 GPU 频点与 ARC 电压表</summary>
+          <pre class="uv-table mono" id="gpu-uv-table">--</pre>
+        </details>
+      </div>
+
       <div class="section-label" data-i18n="sec_logs">运行记录与日志</div>
       <div class="card">
         <div class="card-head">
@@ -617,6 +706,70 @@
     </button>
   </div>
 
+  <!-- COUI Bottom Sheet for GPU undervolt step picker -->
+  <div class="sheet-scrim" id="gpu-uv-scrim"></div>
+  <div class="coui-sheet" id="gpu-uv-sheet">
+    <div class="sheet-handle"></div>
+    <h3 class="sheet-title" data-i18n="gpu_uv_step_sheet_title">选择 GPU 降压档位</h3>
+    <button type="button" class="sheet-opt" data-val="0">
+      <div>
+        <div class="sheet-opt-t" data-i18n="gpu_step_0">0（原厂默认）</div>
+        <div class="sheet-opt-d" data-i18n="gpu_step_0_d">保持原厂电压曲线，零风险。</div>
+      </div>
+      <span class="sheet-check"></span>
+    </button>
+    <button type="button" class="sheet-opt" data-val="1">
+      <div>
+        <div class="sheet-opt-t" data-i18n="gpu_step_1">-1 档</div>
+        <div class="sheet-opt-d" data-i18n="gpu_step_1_d">轻度降压，风险最低。</div>
+      </div>
+      <span class="sheet-check"></span>
+    </button>
+    <button type="button" class="sheet-opt" data-val="2">
+      <div>
+        <div class="sheet-opt-t" data-i18n="gpu_step_2">-2 档</div>
+        <div class="sheet-opt-d" data-i18n="gpu_step_2_d">平衡降压，兼顾日常省电与稳定。</div>
+      </div>
+      <span class="sheet-check"></span>
+    </button>
+    <button type="button" class="sheet-opt" data-val="3">
+      <div>
+        <div class="sheet-opt-t" data-i18n="gpu_step_3">-3 档</div>
+        <div class="sheet-opt-d" data-i18n="gpu_step_3_d">推荐降压档位，进一步降低 GPU 功耗。</div>
+      </div>
+      <span class="sheet-check"></span>
+    </button>
+    <button type="button" class="sheet-opt" data-val="4">
+      <div>
+        <div class="sheet-opt-t" data-i18n="gpu_step_4">-4 档</div>
+        <div class="sheet-opt-d" data-i18n="gpu_step_4_d">深度降压，需设备体质支持。</div>
+      </div>
+      <span class="sheet-check"></span>
+    </button>
+    <button type="button" class="sheet-opt" data-val="5">
+      <div>
+        <div class="sheet-opt-t" data-i18n="gpu_step_5">-5 档</div>
+        <div class="sheet-opt-d" data-i18n="gpu_step_5_d">高阶降压，请谨慎使用并观察稳定性。</div>
+      </div>
+      <span class="sheet-check"></span>
+    </button>
+    <button type="button" class="sheet-opt" data-val="6">
+      <div>
+        <div class="sheet-opt-t" data-i18n="gpu_step_6">-6 档</div>
+        <div class="sheet-opt-d" data-i18n="gpu_step_6_d">最大降压档位，可能触发自动回滚。</div>
+      </div>
+      <span class="sheet-check"></span>
+    </button>
+  </div>
+
+  <!-- COUI Bottom Sheet for wakeup interval / sensitivity picker -->
+  <div class="sheet-scrim" id="wk-opt-scrim"></div>
+  <div class="coui-sheet" id="wk-opt-sheet">
+    <div class="sheet-handle"></div>
+    <h3 class="sheet-title" id="wk-opt-title"></h3>
+    <div id="wk-opt-list"></div>
+  </div>
+
   <!-- Full-screen subpage for unified game & daily-app HMBird rules -->
   <div class="subpage" id="subpage-hb-apps">
     <div class="subpage-bar">
@@ -632,6 +785,21 @@
     <div class="subpage-body" id="hb-apps-list"></div>
   </div>
 
+  <!-- Full-screen subpage for wakeup exemption whitelist -->
+  <div class="subpage" id="subpage-wk-apps">
+    <div class="subpage-bar">
+      <button type="button" class="subpage-back" id="btn-wk-apps-back" aria-label="Back">
+        <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <h2 class="subpage-title" data-i18n="wk_apps_title">豁免应用白名单</h2>
+      <button type="button" class="pill" id="btn-wk-apps-reset" style="border:none;cursor:pointer;" data-i18n="reset_default">恢复默认</button>
+    </div>
+    <div class="subpage-search-wrap">
+      <input type="text" class="subpage-search" id="wk-apps-search" data-i18n-placeholder="wk_apps_search_ph" placeholder="搜索应用名或包名…" />
+    </div>
+    <div class="subpage-body" id="wk-apps-list"></div>
+  </div>
+
   <!-- Anchored glass popover menu (expands directly from trigger button) -->
   <div class="pop-scrim" id="pop-scrim"></div>
   <div class="coui-popover" id="coui-popover"></div>
@@ -642,6 +810,18 @@
     <div class="sheet-handle"></div>
     <h3 class="sheet-title" data-i18n="pick_session">选择充电记录</h3>
     <div id="sess-list" style="max-height:55vh;overflow-y:auto;"></div>
+  </div>
+
+  <!-- COUI Bottom Sheet for unified destructive reset confirmation -->
+  <div class="sheet-scrim" id="confirm-scrim"></div>
+  <div class="coui-sheet" id="confirm-sheet">
+    <div class="sheet-handle"></div>
+    <h3 class="sheet-title" data-i18n="confirm_title">确认恢复默认？</h3>
+    <p class="card-sub" id="confirm-desc" style="margin:0 4px 14px;">此操作会重置当前设置为默认值，是否继续？</p>
+    <div class="btn-row" style="margin-top:8px;">
+      <button type="button" class="btn danger" id="btn-confirm-ok" data-i18n="confirm_ok">确认恢复</button>
+      <button type="button" class="btn" id="btn-confirm-cancel" data-i18n="confirm_cancel">取消</button>
+    </div>
   </div>
 
   <div id="toast" class="toast"></div>

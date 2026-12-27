@@ -116,6 +116,11 @@ static u32 rd32be(const u8 *p)
 	return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | (u32)p[3];
 }
 
+static u32 rd32le(const u8 *p)
+{
+	return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
 static u64 rd64be(const u8 *p)
 {
 	return ((u64)rd32be(p) << 32) | (u64)rd32be(p + 4);
@@ -244,6 +249,56 @@ static int pwrite_all(long fd, const void *buf, size_t n, u64 off)
 	return 0;
 }
 
+/* Android boot image v3/v4: magiskboot repacks pad the file to the partition
+ * size (96MB), so the real signed payload ends before EOF. Return 1 and the
+ * aligned payload size (page header + kernel + ramdisk + optional v4
+ * signature), or 0 to keep the file size for other formats/invalid headers. */
+static int boot_payload_size(long fd, i64 file_sz, i64 *out)
+{
+	u8 hdr[4096];
+	u64 total, limit;
+	u64 parts[3];
+	u32 ver, ssz = 0;
+	int n;
+
+	if (file_sz < (i64)sizeof(hdr))
+		return 0;
+	if (pread_all(fd, hdr, sizeof(hdr), 0) < 0)
+		return 0;
+	if (m_cmp(hdr, "ANDROID!", 8) != 0)
+		return 0;
+
+	ver = rd32le(hdr + 40);
+	if (ver != 3 && ver != 4)
+		return 0;
+
+	parts[0] = rd32le(hdr + 8);	/* kernel_size */
+	parts[1] = rd32le(hdr + 12);	/* ramdisk_size */
+	if (ver == 4) {
+		ssz = rd32le(hdr + 1580);	/* signature_size */
+		parts[2] = ssz;
+		n = 3;
+	} else {
+		n = 2;
+	}
+
+	limit = (u64)file_sz;
+	total = 4096;
+	for (int i = 0; i < n; i++) {
+		u64 aligned;
+		if (parts[i] > ~(u64)0 - 4095)
+			return 0;
+		aligned = (parts[i] + 4095) & ~(u64)4095;
+		if (aligned > limit || total > limit - aligned)
+			return 0;
+		total += aligned;
+	}
+	if (total > limit || total > (u64)0x7fffffffffffffffULL)
+		return 0;
+	*out = (i64)total;
+	return 1;
+}
+
 static u8 g_vb[65536];
 static u8 g_io[65536];
 static u8 g_descs[4096];
@@ -368,6 +423,9 @@ static int cmd_apply(const char *block_path, const char *new_img_path, const cha
 	if (ifd < 0) return 1;
 	i64 orig_sz = get_size(ifd);
 	if (orig_sz <= 0) { sys1(SYS_close, ifd); return 2; }
+	i64 payload_sz = 0;
+	if (boot_payload_size(ifd, orig_sz, &payload_sz))
+		orig_sz = payload_sz;
 
 	static const u8 salt[16] = {
 		0x91,0x5f,0xc6,0x89,0xd9,0x1c,0x5d,0x33,0x35,0x3c,0xf7,0xb8,0x94,0xad,0x1a,0xe8

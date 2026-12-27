@@ -88,6 +88,7 @@ set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/post-fs-data.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
 [ -f "$MODPATH/bin/k618_ctl.sh" ] && set_perm "$MODPATH/bin/k618_ctl.sh" 0 0 0755
+[ -f "$MODPATH/bin/k618_wakeup" ] && set_perm "$MODPATH/bin/k618_wakeup" 0 0 0755
 [ -f "$MODPATH/bin/k618_tuner" ] && set_perm "$MODPATH/bin/k618_tuner" 0 0 0755
 [ -f "$MODPATH/cvchg/bin/cvchg" ] && set_perm "$MODPATH/cvchg/bin/cvchg" 0 0 0755
 [ -f "$MODPATH/uvctl/bin/uvctl" ] && set_perm "$MODPATH/uvctl/bin/uvctl" 0 0 0755
@@ -116,7 +117,18 @@ fi
 # Streams one getevent -lq session through a FIFO with an exact 8s watchdog.
 vol_choose() {
 	local def="$1"
-	if [ "${K618_NONINTERACTIVE:-0}" = "1" ] || ! command -v getevent >/dev/null 2>&1; then
+	if [ "${K618_NONINTERACTIVE:-0}" = "1" ]; then
+		echo "$def"
+		return 0
+	fi
+	if [ -x "$MODPATH/bin/k618_wakeup" ]; then
+		local r
+		r="$("$MODPATH/bin/k618_wakeup" --vol-choose "$def" 8 2>/dev/null)" && [ -n "$r" ] && {
+			echo "$r"
+			return 0
+		}
+	fi
+	if ! command -v getevent >/dev/null 2>&1; then
 		echo "$def"
 		return 0
 	fi

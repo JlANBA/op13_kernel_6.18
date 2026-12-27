@@ -18,24 +18,20 @@ LOG_FILE="$LOG_DIR/k618.log"
 CVCHG_DIR="$MODDIR/cvchg"
 UVCTL_DIR="$MODDIR/uvctl"
 SVOOC_PIDFILE="$MODDIR/.svooc_daemon.pid"
+WAKEUP_BIN="$MODDIR/bin/k618_wakeup"
 WAKEUP_CONF="$MODDIR/k618_wakeup.conf"
+WAKEUP_CONF_DATA="$DATA_DIR/k618_wakeup.conf"
+WAKEUP_EXEMPT_LIST="$DATA_DIR/k618_wakeup_exempt.list"
+WAKEUP_EXEMPT_LEGACY="$MODDIR/k618_wakeup_exempt.list"
+WAKEUP_BUILTIN_RE='(system_server|surfaceflinger|audioserver|cameraserver|media|audio|bluetooth|nfc|telecom|phone|clock|alarm|timer|nekohasekai|sing-box|clash|v2ray|mihomo|wireguard|tencent[.]mm|tencent[.]mobile|mobileqq|wechat|telegram|whatsapp|discord|slack|chaos|cache_ext|io_prefetch|adbd|logd|k618|cvchg|uvctl|hmbird)'
 WAKEUP_PAUSE="$MODDIR/.wakeup_pause"
+WAKEUP_PAUSE_NEW="$MODDIR/.wakeup_paused"
 WAKEUP_PAUSE_ALT="/data/adb/chaos/m15.pause"
 WAKEUP_PIDFILE="$MODDIR/.wakeup_daemon.pid"
 WAKEUP_STATUS_FILE="/dev/.k618_wakeup.status"
-WAKEUP_PIDS_FILE="$DATA_DIR/m15_wakeup_pids"
 WAKEUP_LPM_PATH="/sys/devices/system/cpu/qcom_lpm/parameters/prediction_disabled"
-WAKEUP_BG_PATHS="/dev/cpuctl/background/cgroup.procs /dev/cpuctl/l-background/cgroup.procs /dev/cpuctl/restricted-background/cgroup.procs /dev/cpuctl/log/cgroup.procs"
-WAKEUP_FG_PATHS="/dev/cpuctl/top-app/cgroup.procs /dev/cpuctl/foreground/cgroup.procs /dev/cpuctl/display/cgroup.procs /dev/cpuctl/touch/cgroup.procs /dev/cpuctl/camera-daemon/cgroup.procs"
-WAKEUP_EXEMPT_COMMS="system_server surfaceflinger audioserver cameraserver media audio bluetooth nfc telecom phone clock alarm timer nekohasekai sing-box clash v2ray mihomo wireguard tencent.mm tencent.mobile mobileqq wechat telegram whatsapp discord slack chaos cache_ext io_prefetch adbd logd k618 cvchg uvctl hmbird"
-WAKEUP_BG_TMP="$DATA_DIR/.wakeup_bg"
-WAKEUP_FG_TMP="$DATA_DIR/.wakeup_fg"
-WAKEUP_PIDS_TMP="$DATA_DIR/.wakeup_pids_tmp"
-WAKEUP_RESTORE_TMP="$DATA_DIR/.wakeup_restore"
-WAKEUP_KEEP_TMP="$DATA_DIR/.wakeup_keep"
-WAKEUP_CAND_TMP="$DATA_DIR/.wakeup_cand"
-WAKEUP_UPDATED_TMP="$DATA_DIR/.wakeup_updated"
-WAKEUP_PROMOTE_TMP="$DATA_DIR/.wakeup_promote"
+GPU_UV_NODE="/sys/class/kgsl/kgsl-3d0/chaos_gpu_uv"
+GPU_UV_CONF="$DATA_DIR/k618_gpu_uv.conf"
 
 klog() {
 	mkdir -p "$LOG_DIR" 2>/dev/null
@@ -612,23 +608,71 @@ cmd_svooc_daemon() {
 	done
 }
 
-# ---- M15 Wakeup Storm Suppressor & Background Timerslack Coalescer ----
+# ---- Wakeup storm suppressor & background timerslack coalescer (C daemon) ----
 load_wakeup_defaults() {
 	WAKEUP_ENABLE=1
+	WAKEUP_LPM_ENABLE=1
+	WAKEUP_SLACK_ON_MS=25
+	WAKEUP_SLACK_OFF_MS=100
+	WAKEUP_BUSY_THRESH=135
 }
 
 load_wakeup_conf() {
 	load_wakeup_defaults
 	[ -r "$WAKEUP_CONF" ] && . "$WAKEUP_CONF" 2>/dev/null || true
+	[ -r "$WAKEUP_CONF_DATA" ] && . "$WAKEUP_CONF_DATA" 2>/dev/null || true
 	case "$WAKEUP_ENABLE" in 0|1) ;; *) WAKEUP_ENABLE=1 ;; esac
+	case "$WAKEUP_LPM_ENABLE" in 0|1) ;; *) WAKEUP_LPM_ENABLE=1 ;; esac
+	case "$WAKEUP_SLACK_ON_MS" in
+		''|*[!0-9]*) WAKEUP_SLACK_ON_MS=25 ;;
+		*) [ "$WAKEUP_SLACK_ON_MS" -lt 10 ] && WAKEUP_SLACK_ON_MS=10
+		   [ "$WAKEUP_SLACK_ON_MS" -gt 100 ] && WAKEUP_SLACK_ON_MS=100 ;;
+	esac
+	case "$WAKEUP_SLACK_OFF_MS" in
+		''|*[!0-9]*) WAKEUP_SLACK_OFF_MS=100 ;;
+		*) [ "$WAKEUP_SLACK_OFF_MS" -lt 25 ] && WAKEUP_SLACK_OFF_MS=25
+		   [ "$WAKEUP_SLACK_OFF_MS" -gt 500 ] && WAKEUP_SLACK_OFF_MS=500 ;;
+	esac
+	case "$WAKEUP_BUSY_THRESH" in
+		''|*[!0-9]*) WAKEUP_BUSY_THRESH=135 ;;
+		*) [ "$WAKEUP_BUSY_THRESH" -lt 50 ] && WAKEUP_BUSY_THRESH=50
+		   [ "$WAKEUP_BUSY_THRESH" -gt 400 ] && WAKEUP_BUSY_THRESH=400 ;;
+	esac
 }
 
 save_wakeup_conf() {
-	printf 'WAKEUP_ENABLE=%s\n' "$WAKEUP_ENABLE" > "$WAKEUP_CONF" 2>/dev/null || true
+	mkdir -p "$DATA_DIR" 2>/dev/null
+	{
+		printf 'WAKEUP_ENABLE=%s\n' "$WAKEUP_ENABLE"
+		printf 'WAKEUP_LPM_ENABLE=%s\n' "$WAKEUP_LPM_ENABLE"
+		printf 'WAKEUP_SLACK_ON_MS=%s\n' "$WAKEUP_SLACK_ON_MS"
+		printf 'WAKEUP_SLACK_OFF_MS=%s\n' "$WAKEUP_SLACK_OFF_MS"
+		printf 'WAKEUP_BUSY_THRESH=%s\n' "$WAKEUP_BUSY_THRESH"
+	} > "$WAKEUP_CONF" 2>/dev/null || true
+	{
+		printf 'WAKEUP_ENABLE=%s\n' "$WAKEUP_ENABLE"
+		printf 'WAKEUP_LPM_ENABLE=%s\n' "$WAKEUP_LPM_ENABLE"
+		printf 'WAKEUP_SLACK_ON_MS=%s\n' "$WAKEUP_SLACK_ON_MS"
+		printf 'WAKEUP_SLACK_OFF_MS=%s\n' "$WAKEUP_SLACK_OFF_MS"
+		printf 'WAKEUP_BUSY_THRESH=%s\n' "$WAKEUP_BUSY_THRESH"
+	} > "$WAKEUP_CONF_DATA" 2>/dev/null || true
+}
+
+wakeup_custom_exempt_count() {
+	if [ -r "$WAKEUP_EXEMPT_LIST" ]; then
+		awk '
+			{ line = $0; sub(/\r$/, "", line); sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line) }
+			line != "" && substr(line, 1, 1) != "#" { n++ }
+			END { print n + 0 }
+		' "$WAKEUP_EXEMPT_LIST" 2>/dev/null || echo 0
+	else
+		echo 0
+	fi
 }
 
 wakeup_paused() {
 	[ -f "$WAKEUP_PAUSE" ] && return 0
+	[ -f "$WAKEUP_PAUSE_NEW" ] && return 0
 	[ -f "$WAKEUP_PAUSE_ALT" ] && return 0
 	return 1
 }
@@ -650,344 +694,9 @@ wakeup_lpm_set() {
 	local val="$1"
 	[ -e "$WAKEUP_LPM_PATH" ] || return 1
 	if printf '%s\n' "$val" > "$WAKEUP_LPM_PATH" 2>/dev/null; then
-		W_LPM_STATE="$val"
 		return 0
 	fi
 	return 1
-}
-
-wakeup_write_pid_slack() {
-	local pid="$1" val="$2" t tid n=0
-	WAKEUP_LAST_TIDS=0
-	[ -d "/proc/$pid" ] || return 0
-	for t in "/proc/$pid/task"/*; do
-		[ -d "$t" ] || continue
-		tid="${t##*/}"
-		case "$tid" in ''|*[!0-9]*) continue ;; esac
-		if printf '%s\n' "$val" > "/proc/$tid/timerslack_ns" 2>/dev/null; then
-			n=$((n + 1))
-		fi
-	done
-	if [ "$n" -eq 0 ]; then
-		if printf '%s\n' "$val" > "/proc/$pid/timerslack_ns" 2>/dev/null; then
-			n=1
-		fi
-	fi
-	WAKEUP_LAST_TIDS="$n"
-	return 0
-}
-
-wakeup_collect_pids() {
-	local out="$1" list="$2" p
-	{
-		for p in $list; do
-			[ -r "$p" ] && cat "$p" 2>/dev/null
-		done
-	} | awk 'NF && $1 ~ /^[0-9]+$/ && $1 > 1 {print $1}' | sort -u > "$out" 2>/dev/null
-	[ -f "$out" ] || : > "$out"
-}
-
-wakeup_restore_tracked() {
-	local pid slack
-	W_RESTORED_PIDS="${W_RESTORED_PIDS:-0}"
-	if [ -r "$WAKEUP_PIDS_FILE" ]; then
-		while read -r pid slack; do
-			case "$pid" in ''|*[!0-9]*) continue ;; esac
-			if [ -d "/proc/$pid" ]; then
-				wakeup_write_pid_slack "$pid" 50000
-				W_RESTORED_PIDS=$((W_RESTORED_PIDS + 1))
-			fi
-		done < "$WAKEUP_PIDS_FILE"
-	fi
-	: > "$WAKEUP_PIDS_FILE" 2>/dev/null || true
-	W_MANAGED_COUNT=0
-	return 0
-}
-
-wakeup_restore_stock_standalone() {
-	wakeup_restore_tracked
-	wakeup_lpm_set 0 || true
-	return 0
-}
-
-wakeup_write_status() {
-	local enabled="$1" paused="$2" force="${3:-0}" slack_ms=0 pred="$W_LPM_STATE" line
-	if [ "$enabled" = "1" ]; then
-		if [ "${W_SCREEN_ON:-1}" = "1" ]; then slack_ms=25; else slack_ms=100; fi
-	fi
-	case "$pred" in 0|1) ;; *) pred="na" ;; esac
-	line="m15=$enabled paused=$paused lpm_pred_dis=$pred screen_on=${W_SCREEN_ON:-1} game=${W_GAME:-0} busy_x100=${W_BUSY_X100:-0} bg_procs=${W_MANAGED_COUNT:-0} target_slack_ms=$slack_ms coalesced_tids=${W_COALESCED_TIDS:-0} restored_pids=${W_RESTORED_PIDS:-0}"
-	if [ "$force" = "1" ] || [ "${W_LAST_STATUS_LINE:-}" != "$line" ]; then
-		if printf '%s\n' "$line" > "$WAKEUP_STATUS_FILE.tmp" 2>/dev/null && mv -f "$WAKEUP_STATUS_FILE.tmp" "$WAKEUP_STATUS_FILE" 2>/dev/null; then
-			W_LAST_STATUS_LINE="$line"
-		fi
-	fi
-}
-
-wakeup_detect_game() {
-	local v=""
-	W_GAME=0
-	[ -r /proc/sys/hmbird_II/scx_enabled ] || return 0
-	IFS= read -r v < /proc/sys/hmbird_II/scx_enabled 2>/dev/null || true
-	case "$v" in
-		1|1*) W_GAME=1 ;;
-	esac
-	return 0
-}
-
-wakeup_screen_brightness() {
-	local b v found=0 valid=0 on=0
-	for b in /sys/class/backlight/*/brightness; do
-		[ -r "$b" ] || continue
-		found=1
-		v=""
-		IFS= read -r v < "$b" 2>/dev/null || true
-		case "$v" in ''|*[!0-9]*) continue ;; esac
-		valid=1
-		if [ "$v" -gt 0 ]; then on=1; fi
-	done
-	W_BACKLIGHT_AVAIL="$found"
-	if [ "$found" -eq 1 ] && [ "$valid" -eq 1 ]; then
-		W_SCREEN_ON="$on"
-		return 0
-	fi
-	return 1
-}
-
-wakeup_detect_screen() {
-	if wakeup_screen_brightness; then
-		return 0
-	fi
-	local out
-	if [ -z "${W_DUMPSYS_ON:-}" ] || [ $((W_TICK - W_DUMPSYS_TICK)) -ge 5 ]; then
-		W_DUMPSYS_TICK="$W_TICK"
-		W_DUMPSYS_ON=1
-		if command -v dumpsys >/dev/null 2>&1; then
-			out="$(dumpsys power 2>/dev/null | sed -n 's/.*Display Power: state=\([A-Z_]*\).*/\1/p' | head -n 1)"
-			case "$out" in
-				ON) W_DUMPSYS_ON=1 ;;
-				OFF|DOZE|DOZE_SUSPEND) W_DUMPSYS_ON=0 ;;
-				*)
-					out="$(dumpsys display 2>/dev/null | sed -n 's/.*mScreenState=\([A-Z_]*\).*/\1/p' | head -n 1)"
-					case "$out" in
-						ON) W_DUMPSYS_ON=1 ;;
-						OFF|DOZE|DOZE_SUSPEND) W_DUMPSYS_ON=0 ;;
-					esac
-					;;
-			esac
-		fi
-	fi
-	W_SCREEN_ON="$W_DUMPSYS_ON"
-	return 0
-}
-
-wakeup_detect_busy() {
-	local line tok total t5 t6 idle dt di busy
-	local prev_total="${W_CPU_PREV_TOTAL:-0}" prev_idle="${W_CPU_PREV_IDLE:-0}"
-	line=""
-	IFS= read -r line < /proc/stat 2>/dev/null || true
-	[ -n "$line" ] || { W_BUSY_X100=0; return 0; }
-	set -- $line
-	total=0
-	for tok in "$@"; do
-		case "$tok" in ''|*[!0-9]*) continue ;; esac
-		total=$((total + tok))
-	done
-	t5="${5:-0}"
-	t6="${6:-0}"
-	case "$t5" in ''|*[!0-9]*) t5=0 ;; esac
-	case "$t6" in ''|*[!0-9]*) t6=0 ;; esac
-	idle=$((t5 + t6))
-	[ "$total" -gt 0 ] || { W_BUSY_X100=0; return 0; }
-	if [ "$prev_total" -gt 0 ] && [ "$total" -gt "$prev_total" ]; then
-		dt=$((total - prev_total))
-		di=$((idle - prev_idle))
-		[ "$di" -lt 0 ] && di=0
-		busy=$(( (dt - di) * W_NPROC * 100 / dt ))
-		[ "$busy" -lt 0 ] && busy=0
-		W_BUSY_X100="$busy"
-	else
-		W_BUSY_X100=0
-	fi
-	W_CPU_PREV_TOTAL="$total"
-	W_CPU_PREV_IDLE="$idle"
-	return 0
-}
-
-wakeup_detect_gpu() {
-	local v=""
-	W_GPU_BUSY=0
-	[ -r /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage ] || return 0
-	IFS= read -r v < /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage 2>/dev/null || true
-	v="${v%%\%*}"
-	set -- $v
-	v="${1:-0}"
-	case "$v" in ''|*[!0-9]*) v=0 ;; esac
-	W_GPU_BUSY="$v"
-	return 0
-}
-
-wakeup_read_topapp_sig() {
-	local line sig=""
-	if [ -r /dev/cpuctl/top-app/cgroup.procs ]; then
-		while IFS= read -r line; do
-			sig="$sig$line "
-		done < /dev/cpuctl/top-app/cgroup.procs 2>/dev/null
-	fi
-	W_TOPAPP_SIG="$sig"
-	return 0
-}
-
-wakeup_foreground_restore() {
-	local promoted=0 pid
-	[ -s "$WAKEUP_PIDS_FILE" ] || return 0
-	wakeup_collect_pids "$WAKEUP_FG_TMP" "$WAKEUP_FG_PATHS"
-	[ -s "$WAKEUP_FG_TMP" ] || return 0
-	awk -v fg="$WAKEUP_FG_TMP" '
-		BEGIN {
-			while ((getline p < fg) > 0) if (p != "") infg[p] = 1
-			close(fg)
-		}
-		($1 in infg) { print $1 }
-	' "$WAKEUP_PIDS_FILE" > "$WAKEUP_PROMOTE_TMP" 2>/dev/null
-	if [ -s "$WAKEUP_PROMOTE_TMP" ]; then
-		while read -r pid; do
-			case "$pid" in ''|*[!0-9]*) continue ;; esac
-			if [ -d "/proc/$pid" ]; then
-				wakeup_write_pid_slack "$pid" 50000
-				W_RESTORED_PIDS=$((W_RESTORED_PIDS + 1))
-			fi
-			promoted=$((promoted + 1))
-		done < "$WAKEUP_PROMOTE_TMP"
-		if [ "$promoted" -gt 0 ]; then
-			awk 'NR==FNR { rm[$1]=1; next } !($1 in rm) { print }' "$WAKEUP_PROMOTE_TMP" "$WAKEUP_PIDS_FILE" > "$WAKEUP_PIDS_TMP" 2>/dev/null && mv -f "$WAKEUP_PIDS_TMP" "$WAKEUP_PIDS_FILE"
-			W_MANAGED_COUNT=$((W_MANAGED_COUNT - promoted))
-			[ "$W_MANAGED_COUNT" -lt 0 ] && W_MANAGED_COUNT=0
-			klog "wakeup: restored $promoted foreground PID(s) to 50us timerslack"
-		fi
-	fi
-	return 0
-}
-
-wakeup_full_scan() {
-	local target target_ms pid n
-	wakeup_collect_pids "$WAKEUP_BG_TMP" "$WAKEUP_BG_PATHS"
-	wakeup_collect_pids "$WAKEUP_FG_TMP" "$WAKEUP_FG_PATHS"
-	[ -f "$WAKEUP_PIDS_FILE" ] || : > "$WAKEUP_PIDS_FILE"
-	: > "$WAKEUP_RESTORE_TMP"
-	: > "$WAKEUP_KEEP_TMP"
-	awk -v fg="$WAKEUP_FG_TMP" -v bg="$WAKEUP_BG_TMP" -v rest="$WAKEUP_RESTORE_TMP" -v keep="$WAKEUP_KEEP_TMP" '
-		BEGIN {
-			while ((getline p < fg) > 0) if (p != "") infg[p] = 1
-			close(fg)
-			while ((getline p < bg) > 0) if (p != "") inbg[p] = 1
-			close(bg)
-		}
-		{
-			if ($1 in infg || !($1 in inbg))
-				print $1 > rest
-			else
-				print $0 > keep
-		}
-		END { close(rest); close(keep) }
-	' "$WAKEUP_PIDS_FILE" 2>/dev/null
-	if [ -s "$WAKEUP_RESTORE_TMP" ]; then
-		while read -r pid; do
-			case "$pid" in ''|*[!0-9]*) continue ;; esac
-			if [ -d "/proc/$pid" ]; then
-				wakeup_write_pid_slack "$pid" 50000
-				W_RESTORED_PIDS=$((W_RESTORED_PIDS + 1))
-			fi
-		done < "$WAKEUP_RESTORE_TMP"
-	fi
-	if [ "$W_SCREEN_ON" = "1" ]; then
-		target=25000000
-		target_ms=25
-	else
-		target=100000000
-		target_ms=100
-	fi
-	: > "$WAKEUP_CAND_TMP"
-	awk -v fg="$WAKEUP_FG_TMP" -v trk="$WAKEUP_KEEP_TMP" -v target="$target" -v exempt="$WAKEUP_EXEMPT_COMMS" '
-		BEGIN {
-			n = split(exempt, ex, " ")
-			while ((getline line < trk) > 0) {
-				split(line, a, " ")
-				if (a[1] != "") tslack[a[1]] = a[2]
-			}
-			close(trk)
-			while ((getline p < fg) > 0) if (p != "") infg[p] = 1
-			close(fg)
-		}
-		{
-			pid = $1
-			if (pid in infg) next
-			if ((pid in tslack) && tslack[pid] == target) next
-			cfile = "/proc/" pid "/comm"
-			comm = ""
-			if ((getline comm < cfile) <= 0)
-				comm = ""
-			close(cfile)
-			lfile = "/proc/" pid "/cmdline"
-			cmdline = ""
-			if ((getline cmdline < lfile) <= 0)
-				cmdline = ""
-			close(lfile)
-			gsub(/\000/, " ", cmdline)
-			c = tolower(comm " " cmdline)
-			if (c == " ") next
-			bad = 0
-			for (i = 1; i <= n; i++)
-				if (index(c, ex[i]) > 0) { bad = 1; break }
-			if (bad) next
-			print pid
-		}
-	' "$WAKEUP_BG_TMP" > "$WAKEUP_CAND_TMP" 2>/dev/null
-	: > "$WAKEUP_UPDATED_TMP"
-	if [ -s "$WAKEUP_CAND_TMP" ]; then
-		while read -r pid; do
-			case "$pid" in ''|*[!0-9]*) continue ;; esac
-			printf '%s %s\n' "$pid" "$target" >> "$WAKEUP_UPDATED_TMP"
-		done < "$WAKEUP_CAND_TMP"
-	fi
-	# Persist the tracked PID list before touching any timerslack_ns, so a crash or
-	# SIGKILL can never leave an elevated PID untracked for rollback.
-	awk 'NR==FNR { upd[$1]=1; next } !($1 in upd) { print }' "$WAKEUP_UPDATED_TMP" "$WAKEUP_KEEP_TMP" > "$WAKEUP_PIDS_TMP" 2>/dev/null || : > "$WAKEUP_PIDS_TMP"
-	cat "$WAKEUP_UPDATED_TMP" >> "$WAKEUP_PIDS_TMP" 2>/dev/null
-	mv -f "$WAKEUP_PIDS_TMP" "$WAKEUP_PIDS_FILE" 2>/dev/null || true
-	W_MANAGED_COUNT="$(awk 'NF { n++ } END { print n + 0 }' "$WAKEUP_PIDS_FILE" 2>/dev/null)"
-	case "$W_MANAGED_COUNT" in ''|*[!0-9]*) W_MANAGED_COUNT=0 ;; esac
-	if [ -s "$WAKEUP_CAND_TMP" ]; then
-		while read -r pid; do
-			case "$pid" in ''|*[!0-9]*) continue ;; esac
-			[ -d "/proc/$pid" ] || continue
-			wakeup_write_pid_slack "$pid" "$target"
-			n="$WAKEUP_LAST_TIDS"
-			if [ "$n" -gt 0 ]; then
-				W_COALESCED_TIDS=$((W_COALESCED_TIDS + n))
-			fi
-		done < "$WAKEUP_CAND_TMP"
-	fi
-	W_LAST_SCAN_TICK="$W_TICK"
-	W_SCAN_DONE=1
-	return 0
-}
-
-wakeup_daemon_cleanup() {
-	[ "${W_CLEANED:-0}" = "1" ] && return 0
-	W_CLEANED=1
-	wakeup_restore_tracked
-	wakeup_lpm_set 0 || true
-	if [ -f "$WAKEUP_PIDFILE" ]; then
-		local pid
-		pid="$(rd "$WAKEUP_PIDFILE")"
-		if [ "$pid" = "$$" ]; then
-			rm -f "$WAKEUP_PIDFILE" 2>/dev/null || true
-		fi
-	fi
-	wakeup_write_status 0 1 1
-	klog "wakeup daemon stopped (pid=$$): restored prediction_disabled=0 and timerslack=50000"
-	return 0
 }
 
 wakeup_stop_daemon() {
@@ -998,198 +707,50 @@ wakeup_stop_daemon() {
 	case "$pid" in ''|*[!0-9]*) pid="" ;; esac
 	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
 		kill -TERM "$pid" 2>/dev/null || true
-		# The daemon may be inside a 10s screen-off sleep; wait past that before giving up.
-		while [ "$i" -lt 15 ] && kill -0 "$pid" 2>/dev/null; do
+		while [ "$i" -lt 50 ] && kill -0 "$pid" 2>/dev/null; do
 			i=$((i + 1))
-			sleep 1
+			sleep 0.1 2>/dev/null || sleep 1
 		done
+		kill -KILL "$pid" 2>/dev/null || true
 	fi
 	rm -f "$WAKEUP_PIDFILE" 2>/dev/null || true
 }
 
-cmd_wakeup_daemon() {
-	load_wakeup_conf
-	mkdir -p "$DATA_DIR" "$LOG_DIR" 2>/dev/null
-	if [ -f "$WAKEUP_PIDFILE" ]; then
-		local oldpid
-		oldpid="$(rd "$WAKEUP_PIDFILE")"
-		case "$oldpid" in
-			''|*[!0-9]*) ;;
-			*) kill -0 "$oldpid" 2>/dev/null && return 0 ;;
+wakeup_start_daemon_sync() {
+	local child="" i=0 pid="" line=""
+	[ -x "$WAKEUP_BIN" ] || return 1
+	K618_MODDIR="$MODDIR" "$WAKEUP_BIN" </dev/null >/dev/null 2>&1 &
+	child=$!
+	while [ "$i" -lt 50 ]; do
+		i=$((i + 1))
+		pid="$(rd "$WAKEUP_PIDFILE")"
+		case "$pid" in ''|*[!0-9]*) pid="" ;; esac
+		line="$(cat "$WAKEUP_STATUS_FILE" 2>/dev/null)"
+		case " $line " in
+			*" m15=1 "*)
+				[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && return 0
+				;;
 		esac
-		rm -f "$WAKEUP_PIDFILE" 2>/dev/null || true
-	fi
-	if [ "$WAKEUP_ENABLE" != "1" ]; then
-		W_RESTORED_PIDS=0
-		wakeup_restore_stock_standalone
-		wakeup_write_status 0 1 1
-		return 0
-	fi
-	echo $$ > "$WAKEUP_PIDFILE" 2>/dev/null || true
-	klog "wakeup daemon started (pid=$$)"
-	W_TICK=0
-	W_LAST_SCAN_TICK=-999
-	W_LPM_LAST_CHANGE_TICK=-999
-	W_WAS_PAUSED=0
-	W_SCREEN_ON=1
-	W_PREV_SCREEN_ON=""
-	W_GAME=0
-	W_BUSY_X100=0
-	W_GPU_BUSY=0
-	W_BACKLIGHT_AVAIL=0
-	W_TOPAPP_SIG=""
-	W_LAST_TOPAPP_SIG=""
-	W_CPU_PREV_TOTAL=0
-	W_CPU_PREV_IDLE=0
-	W_DUMPSYS_ON=1
-	W_DUMPSYS_TICK=-999
-	W_COALESCED_TIDS=0
-	W_RESTORED_PIDS=0
-	W_MANAGED_COUNT=0
-	W_CLEANED=0
-	W_LAST_STATUS_LINE=""
-	W_LPM_STATE="$(wakeup_lpm_read)"
-	W_NPROC="$(ls -d /sys/devices/system/cpu/cpu[0-9]* 2>/dev/null | wc -l | tr -d ' \r\n')"
-	case "$W_NPROC" in ''|*[!0-9]*) W_NPROC=1 ;; esac
-	[ "$W_NPROC" -lt 1 ] && W_NPROC=1
-	if [ -s "$WAKEUP_PIDS_FILE" ]; then
-		wakeup_restore_tracked
-	else
-		: > "$WAKEUP_PIDS_FILE" 2>/dev/null || true
-	fi
-	rm -f "$WAKEUP_BG_TMP" "$WAKEUP_FG_TMP" "$WAKEUP_PIDS_TMP" "$WAKEUP_RESTORE_TMP" \
-		"$WAKEUP_KEEP_TMP" "$WAKEUP_CAND_TMP" "$WAKEUP_UPDATED_TMP" "$WAKEUP_PROMOTE_TMP" 2>/dev/null || true
-	trap 'wakeup_daemon_cleanup; exit 0' INT TERM HUP
-	trap 'wakeup_daemon_cleanup' 0
-	wakeup_write_status 1 0 1
-	while true; do
-		load_wakeup_conf
-		if [ "$WAKEUP_ENABLE" != "1" ]; then
-			klog "wakeup daemon exiting: disabled by config"
-			break
+		if [ -n "$child" ] && ! kill -0 "$child" 2>/dev/null; then
+			wait "$child" 2>/dev/null || true
+			child=""
 		fi
-		W_TICK=$((W_TICK + 1))
-		if wakeup_paused; then
-			if [ "$W_WAS_PAUSED" != "1" ]; then
-				wakeup_restore_tracked
-				wakeup_lpm_set 0 || true
-				W_WAS_PAUSED=1
-				wakeup_write_status 0 1 1
-				klog "wakeup paused: restored prediction_disabled=0 and timerslack=50000"
-			fi
-			sleep 1
-			continue
-		fi
-		if [ "$W_WAS_PAUSED" = "1" ]; then
-			W_WAS_PAUSED=0
-			W_CPU_PREV_TOTAL=0
-			W_LAST_SCAN_TICK=-999
-			W_PREV_SCREEN_ON=""
-			W_LAST_TOPAPP_SIG=""
-			klog "wakeup resumed from paused state"
-		fi
-		wakeup_detect_screen
-		if [ "$W_SCREEN_ON" = "0" ]; then
-			# Entering screen-off: write prediction_disabled=1 and apply one 100ms scan once.
-			if [ "$W_PREV_SCREEN_ON" != "0" ]; then
-				W_BUSY_X100=0
-				W_GPU_BUSY=0
-				W_CPU_PREV_TOTAL=0
-				W_CPU_PREV_IDLE=0
-				if [ -e "$WAKEUP_LPM_PATH" ]; then
-					if wakeup_lpm_set 1; then
-						W_LPM_LAST_CHANGE_TICK="$W_TICK"
-					fi
-				fi
-				W_SCAN_DONE=0
-				wakeup_full_scan
-				wakeup_write_status 1 0 1
-				W_PREV_SCREEN_ON="0"
-			fi
-			# Screen-off steady state: sleep 10s, then only builtin checks (no cgroup
-			# scan, no /proc/stat read, no status write, no external command besides sleep).
-			while true; do
-				sleep 10
-				load_wakeup_conf
-				if [ "$WAKEUP_ENABLE" != "1" ]; then
-					break
-				fi
-				if wakeup_paused; then
-					break
-				fi
-				if [ "${W_BACKLIGHT_AVAIL:-0}" = "1" ]; then
-					if wakeup_screen_brightness; then
-						[ "$W_SCREEN_ON" = "1" ] && break
-					fi
-				else
-					break
-				fi
-			done
-			continue
-		fi
-		# Screen is on: detect game / CPU / GPU load with builtin reads (0 fork).
-		W_TRANS_ON=0
-		if [ "$W_PREV_SCREEN_ON" = "0" ]; then
-			W_TRANS_ON=1
-			W_LAST_SCAN_TICK=-999
-		fi
-		W_PREV_SCREEN_ON="1"
-		wakeup_detect_game
-		wakeup_detect_busy
-		wakeup_detect_gpu
-		# 1. Dynamic qcom_lpm prediction_disabled gate: screen-off->on first tick forces 0;
-		#    game or high CPU/GPU load forces 0 immediately; calm non-game stays 1.
-		if [ -e "$WAKEUP_LPM_PATH" ]; then
-			if [ "$W_TRANS_ON" = "1" ]; then
-				if wakeup_lpm_set 0; then
-					W_LPM_LAST_CHANGE_TICK="$W_TICK"
-				fi
-			else
-				local want=0 change_ok=0
-				if [ "$W_GAME" = "0" ] && [ "$W_BUSY_X100" -lt 135 ] && [ "$W_GPU_BUSY" -lt 35 ]; then
-					want=1
-				else
-					want=0
-				fi
-				if [ "$W_LPM_STATE" != "$want" ]; then
-					if [ "$want" = "0" ] && { [ "$W_GAME" = "1" ] || [ "$W_BUSY_X100" -ge 135 ] || [ "$W_GPU_BUSY" -ge 35 ]; }; then
-						change_ok=1
-					elif [ $((W_TICK - W_LPM_LAST_CHANGE_TICK)) -ge 1 ]; then
-						change_ok=1
-					fi
-					if [ "$change_ok" = "1" ]; then
-						if wakeup_lpm_set "$want"; then
-							W_LPM_LAST_CHANGE_TICK="$W_TICK"
-						fi
-					fi
-				fi
-			fi
-		fi
-		# 2. Screen-on: foreground comparison only when top-app cgroup changed (or scan due);
-		#    full background scan runs every 10s or after wake/resume.
-		W_SCAN_DONE=0
-		W_SCAN_DUE=0
-		if [ "$W_LAST_SCAN_TICK" -lt 0 ] || [ $((W_TICK - W_LAST_SCAN_TICK)) -ge 5 ]; then
-			W_SCAN_DUE=1
-		fi
-		wakeup_read_topapp_sig
-		if [ "$W_TOPAPP_SIG" != "$W_LAST_TOPAPP_SIG" ] && [ "$W_SCAN_DUE" = "0" ]; then
-			wakeup_foreground_restore
-		fi
-		if [ "$W_SCAN_DUE" = "1" ]; then
-			wakeup_full_scan
-		fi
-		W_LAST_TOPAPP_SIG="$W_TOPAPP_SIG"
-		wakeup_write_status 1 0 "$W_SCAN_DONE"
-		sleep 2
+		sleep 0.1 2>/dev/null || sleep 1
 	done
 	return 0
+}
+
+cmd_wakeup_daemon() {
+	load_wakeup_conf
+	[ -x "$WAKEUP_BIN" ] || return 1
+	K618_MODDIR="$MODDIR" exec "$WAKEUP_BIN"
 }
 
 cmd_wakeup_get() {
 	load_wakeup_conf
 	local running=0 paused=0 pid="" lpm="na" managed=0 lpm_avail=0
 	local st_m15=0 st_screen=1 st_game=0 st_busy=0 st_target=0 st_coalesced=0 st_restored=0
+	local custom_count=0
 	if [ -f "$WAKEUP_PIDFILE" ]; then
 		pid="$(rd "$WAKEUP_PIDFILE")"
 		case "$pid" in
@@ -1200,10 +761,6 @@ cmd_wakeup_get() {
 	wakeup_paused && paused=1
 	lpm="$(wakeup_lpm_read)"
 	[ -e "$WAKEUP_LPM_PATH" ] && lpm_avail=1
-	if [ -r "$WAKEUP_PIDS_FILE" ]; then
-		managed="$(awk 'NF { n++ } END { print n + 0 }' "$WAKEUP_PIDS_FILE" 2>/dev/null)"
-	fi
-	case "$managed" in ''|*[!0-9]*) managed=0 ;; esac
 	if [ -r "$WAKEUP_STATUS_FILE" ]; then
 		local line kv
 		line="$(cat "$WAKEUP_STATUS_FILE" 2>/dev/null)"
@@ -1213,12 +770,14 @@ cmd_wakeup_get() {
 				screen_on=*) st_screen="${kv#*=}" ;;
 				game=*) st_game="${kv#*=}" ;;
 				busy_x100=*) st_busy="${kv#*=}" ;;
+				bg_procs=*) managed="${kv#*=}" ;;
 				target_slack_ms=*) st_target="${kv#*=}" ;;
 				coalesced_tids=*) st_coalesced="${kv#*=}" ;;
 				restored_pids=*) st_restored="${kv#*=}" ;;
 			esac
 		done
 	fi
+	case "$managed" in ''|*[!0-9]*) managed=0 ;; esac
 	case "$st_m15" in 0|1) ;; *) st_m15=0 ;; esac
 	case "$st_screen" in 0|1) ;; *) st_screen=1 ;; esac
 	case "$st_game" in 0|1) ;; *) st_game=0 ;; esac
@@ -1230,61 +789,310 @@ cmd_wakeup_get() {
 		st_m15=0
 		st_target=0
 	fi
-	printf '{"ok":true,"enabled":%d,"running":%d,"paused":%d,"m15":%d,"screen_on":%d,"game":%d,"busy_x100":%d,"lpm_avail":%d,"lpm_pred_disabled":"%s","bg_procs":%d,"target_slack_ms":%d,"coalesced_tids":%d,"restored_pids":%d}\n' \
+	custom_count="$(wakeup_custom_exempt_count)"
+	case "$custom_count" in ''|*[!0-9]*) custom_count=0 ;; esac
+	printf '{"ok":true,"enabled":%d,"running":%d,"paused":%d,"m15":%d,"screen_on":%d,"game":%d,"busy_x100":%d,"lpm_avail":%d,"lpm_pred_disabled":"%s","bg_procs":%d,"target_slack_ms":%d,"coalesced_tids":%d,"restored_pids":%d,"lpm_enable":%d,"slack_on_ms":%d,"slack_off_ms":%d,"busy_thresh":%d,"custom_exempt_count":%d}\n' \
 		"$WAKEUP_ENABLE" "$running" "$paused" "$st_m15" "$st_screen" "$st_game" "$st_busy" \
-		"$lpm_avail" "$lpm" "$managed" "$st_target" "$st_coalesced" "$st_restored"
+		"$lpm_avail" "$lpm" "$managed" "$st_target" "$st_coalesced" "$st_restored" \
+		"$WAKEUP_LPM_ENABLE" "$WAKEUP_SLACK_ON_MS" "$WAKEUP_SLACK_OFF_MS" "$WAKEUP_BUSY_THRESH" "$custom_count"
 }
 
 cmd_wakeup_set() {
 	load_wakeup_conf
-	local arg k v enabled="$WAKEUP_ENABLE"
+	local arg k v enabled="$WAKEUP_ENABLE" lpm_enable="$WAKEUP_LPM_ENABLE"
+	local slack_on="$WAKEUP_SLACK_ON_MS" slack_off="$WAKEUP_SLACK_OFF_MS" busy="$WAKEUP_BUSY_THRESH"
 	if [ $# -eq 0 ]; then
 		cmd_wakeup_get
 		return 0
 	fi
 	for arg in "$@"; do
 		case "$arg" in
-			enabled=*) k=enabled; v="${arg#*=}" ;;
 			on|true) k=enabled; v=1 ;;
 			off|false) k=enabled; v=0 ;;
 			0|1) k=enabled; v="$arg" ;;
-			*) continue ;;
+			*=*) k="${arg%%=*}"; v="${arg#*=}" ;;
+			*)
+				echo '{"ok":false,"error":"invalid argument"}'
+				return 1
+				;;
 		esac
-		case "$v" in
-			0) enabled=0 ;;
-			1) enabled=1 ;;
+		case "$k" in
+			enabled)
+				case "$v" in
+					0|1) enabled="$v" ;;
+					*) echo '{"ok":false,"error":"invalid enabled"}'; return 1 ;;
+				esac
+				;;
+			lpm_enable)
+				case "$v" in
+					0|1) lpm_enable="$v" ;;
+					*) echo '{"ok":false,"error":"invalid lpm_enable"}'; return 1 ;;
+				esac
+				;;
+			slack_on_ms)
+				case "$v" in ''|*[!0-9]*) echo '{"ok":false,"error":"invalid slack_on_ms"}'; return 1 ;; esac
+				if [ "$v" -lt 10 ] || [ "$v" -gt 100 ]; then
+					echo '{"ok":false,"error":"invalid slack_on_ms"}'; return 1
+				fi
+				slack_on="$v"
+				;;
+			slack_off_ms)
+				case "$v" in ''|*[!0-9]*) echo '{"ok":false,"error":"invalid slack_off_ms"}'; return 1 ;; esac
+				if [ "$v" -lt 25 ] || [ "$v" -gt 500 ]; then
+					echo '{"ok":false,"error":"invalid slack_off_ms"}'; return 1
+				fi
+				slack_off="$v"
+				;;
+			busy_thresh)
+				case "$v" in ''|*[!0-9]*) echo '{"ok":false,"error":"invalid busy_thresh"}'; return 1 ;; esac
+				if [ "$v" -lt 50 ] || [ "$v" -gt 400 ]; then
+					echo '{"ok":false,"error":"invalid busy_thresh"}'; return 1
+				fi
+				busy="$v"
+				;;
+			*)
+				echo '{"ok":false,"error":"invalid argument"}'
+				return 1
+				;;
 		esac
 	done
 	WAKEUP_ENABLE="$enabled"
+	WAKEUP_LPM_ENABLE="$lpm_enable"
+	WAKEUP_SLACK_ON_MS="$slack_on"
+	WAKEUP_SLACK_OFF_MS="$slack_off"
+	WAKEUP_BUSY_THRESH="$busy"
 	save_wakeup_conf
 	if [ "$WAKEUP_ENABLE" = "0" ]; then
 		wakeup_stop_daemon
-		W_RESTORED_PIDS=0
-		wakeup_restore_stock_standalone
-		wakeup_write_status 0 1 1
-		klog "wakeup M15 disabled: restored prediction_disabled=0 and timerslack=50000"
+		wakeup_lpm_set 0 || true
 	else
-		rm -f "$WAKEUP_PAUSE" "$WAKEUP_PAUSE_ALT" 2>/dev/null || true
-		case "$(uname -r 2>/dev/null)" in
-			6.18.*) cmd_wakeup_daemon </dev/null >/dev/null 2>&1 & ;;
-		esac
-		klog "wakeup M15 enabled"
+		rm -f "$WAKEUP_PAUSE" "$WAKEUP_PAUSE_NEW" "$WAKEUP_PAUSE_ALT" 2>/dev/null || true
+		local running=0 pid=""
+		if [ -f "$WAKEUP_PIDFILE" ]; then
+			pid="$(rd "$WAKEUP_PIDFILE")"
+			case "$pid" in
+				''|*[!0-9]*) pid="" ;;
+				*) [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && running=1 ;;
+			esac
+		fi
+		if [ "$running" != "1" ]; then
+			case "$(uname -r 2>/dev/null)" in
+				6.18.*) wakeup_start_daemon_sync ;;
+			esac
+		fi
 	fi
 	cmd_wakeup_get
 }
 
 cmd_wakeup_reset() {
 	wakeup_stop_daemon
-	W_RESTORED_PIDS=0
-	wakeup_restore_stock_standalone
+	wakeup_lpm_set 0 || true
 	load_wakeup_defaults
 	save_wakeup_conf
-	rm -f "$WAKEUP_PAUSE" "$WAKEUP_PAUSE_ALT" 2>/dev/null || true
+	rm -f "$WAKEUP_EXEMPT_LIST" "$WAKEUP_EXEMPT_LEGACY" 2>/dev/null || true
+	rm -f "$WAKEUP_PAUSE" "$WAKEUP_PAUSE_NEW" "$WAKEUP_PAUSE_ALT" 2>/dev/null || true
 	case "$(uname -r 2>/dev/null)" in
-		6.18.*) cmd_wakeup_daemon </dev/null >/dev/null 2>&1 & ;;
+		6.18.*) wakeup_start_daemon_sync ;;
 	esac
-	klog "wakeup M15 reset to defaults (enabled=1) and restored stock state"
 	cmd_wakeup_get
+}
+
+cmd_wakeup_apps_get() {
+	mkdir -p "$DATA_DIR" 2>/dev/null
+	[ -f "$WAKEUP_EXEMPT_LIST" ] || : > "$WAKEUP_EXEMPT_LIST" 2>/dev/null || true
+	pm list packages -3 2>/dev/null | sed 's/^package://' | awk -v cfile="$WAKEUP_EXEMPT_LIST" -v builtin_re="$WAKEUP_BUILTIN_RE" '
+		BEGIN {
+			cnum = 0
+			while ((getline line < cfile) > 0) {
+				sub(/\r$/, "", line)
+				sub(/^[ \t]+/, "", line)
+				sub(/[ \t]+$/, "", line)
+				if (line == "" || substr(line, 1, 1) == "#") continue
+				if (line !~ /^[A-Za-z0-9._-]+$/) continue
+				if (!(line in custom)) cnum++
+				custom[line] = 1
+				seen_c[line] = 1
+			}
+			close(cfile)
+			printf "{\"ok\":true,\"apps\":["
+			first = 1
+		}
+		function emit(pkg,   lp, bflag, cflag) {
+			if (pkg == "" || emitted[pkg]) return
+			emitted[pkg] = 1
+			lp = tolower(pkg)
+			bflag = (lp ~ builtin_re) ? 1 : 0
+			cflag = (pkg in custom) ? 1 : 0
+			if (!first) printf ","
+			first = 0
+			printf "{\"pkg\":\"%s\",\"builtin\":%d,\"custom\":%d,\"exempt\":%d}", pkg, bflag, cflag, (bflag || cflag) ? 1 : 0
+		}
+		{ emit($1) }
+		END {
+			for (p in seen_c) emit(p)
+			printf "],\"custom_count\":%d}\n", cnum
+		}
+	'
+}
+
+cmd_wakeup_apps_set() {
+	local pkg="$1" state="$2"
+	case "$pkg" in
+		''|*[!A-Za-z0-9._-]*) echo '{"ok":false,"error":"invalid pkg"}'; return 1 ;;
+	esac
+	case "$state" in
+		0|1) ;;
+		*) echo '{"ok":false,"error":"invalid state"}'; return 1 ;;
+	esac
+	mkdir -p "$DATA_DIR" 2>/dev/null
+	[ -f "$WAKEUP_EXEMPT_LIST" ] || : > "$WAKEUP_EXEMPT_LIST" 2>/dev/null || true
+	local tmp="$WAKEUP_EXEMPT_LIST.tmp"
+	awk -v p="$pkg" '
+		{ line = $0; sub(/\r$/, "", line); t = line; sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t) }
+		t == "" || substr(t, 1, 1) == "#" || t != p { print line }
+	' "$WAKEUP_EXEMPT_LIST" > "$tmp" 2>/dev/null || : > "$tmp"
+	if [ "$state" = "1" ]; then
+		printf '%s\n' "$pkg" >> "$tmp"
+	fi
+	mv -f "$tmp" "$WAKEUP_EXEMPT_LIST" 2>/dev/null
+	local builtin=0 exempt="$state"
+	if printf '%s' "$pkg" | grep -qiE "$WAKEUP_BUILTIN_RE"; then
+		builtin=1
+		exempt=1
+	fi
+	printf '{"ok":true,"pkg":"%s","builtin":%d,"custom":%d,"exempt":%d}\n' "$(json_esc "$pkg")" "$builtin" "$state" "$exempt"
+}
+
+cmd_wakeup_apps_reset() {
+	rm -f "$WAKEUP_EXEMPT_LIST" "$WAKEUP_EXEMPT_LEGACY" "$DATA_DIR/k618_wakeup_exempt.list.tmp" 2>/dev/null || true
+	echo '{"ok":true}'
+}
+
+# ---- M16 GPU Real-Time Safe Undervolt (Adreno 830 cmd-db ARC) ----
+load_gpu_uv_defaults() {
+	GPU_UV_STEP=0
+	GPU_UV_BOOT=0
+}
+
+load_gpu_uv_conf() {
+	load_gpu_uv_defaults
+	[ -r "$GPU_UV_CONF" ] && . "$GPU_UV_CONF" 2>/dev/null || true
+	case "$GPU_UV_STEP" in 0|1|2|3|4|5|6) ;; *) GPU_UV_STEP=0 ;; esac
+	case "$GPU_UV_BOOT" in 0|1) ;; *) GPU_UV_BOOT=0 ;; esac
+}
+
+save_gpu_uv_conf() {
+	mkdir -p "$DATA_DIR" 2>/dev/null
+	printf 'GPU_UV_STEP=%s\nGPU_UV_BOOT=%s\n' "$GPU_UV_STEP" "$GPU_UV_BOOT" > "$GPU_UV_CONF" 2>/dev/null || true
+}
+
+json_esc_lines() {
+	printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | awk '{printf "%s\\n", $0}'
+}
+
+cmd_gpu_uv_get() {
+	load_gpu_uv_conf
+	local avail=0 active=0 rollbacks=0 levels=0 arc="" table="" head="" tok table_json=""
+	if [ -r "$GPU_UV_NODE" ]; then
+		avail=1
+		head="$(head -n 1 "$GPU_UV_NODE" 2>/dev/null | tr -d '\r')"
+		for tok in $head; do
+			case "$tok" in
+				active=*) active="${tok#*=}" ;;
+				rollbacks=*) rollbacks="${tok#*=}" ;;
+				levels=*) levels="${tok#*=}" ;;
+			esac
+		done
+		arc="${head#*arc_corners:}"
+		[ "$arc" = "$head" ] && arc=""
+		arc="$(printf '%s' "$arc" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+		table="$(sed -n '/^lvl@/p' "$GPU_UV_NODE" 2>/dev/null)"
+	fi
+	case "$active" in ''|*[!0-9]*) active=0 ;; esac
+	case "$rollbacks" in ''|*[!0-9]*) rollbacks=0 ;; esac
+	case "$levels" in ''|*[!0-9]*) levels=0 ;; esac
+	table_json="$(json_esc_lines "$table")"
+	printf '{"ok":true,"avail":%d,"active":%d,"rollbacks":%d,"levels":%d,"arc_corners":"%s","step":%d,"boot_apply":%d,"table_text":"%s","node":"%s"}\n' \
+		"$avail" "$active" "$rollbacks" "$levels" "$(json_esc "$arc")" "$GPU_UV_STEP" "$GPU_UV_BOOT" "$table_json" "$(json_esc "$GPU_UV_NODE")"
+}
+
+cmd_gpu_uv_set() {
+	load_gpu_uv_conf
+	local new_step="$GPU_UV_STEP" new_boot="$GPU_UV_BOOT" got_step=0 arg k v wcmd=""
+	if [ $# -eq 0 ]; then
+		printf '{"ok":false,"error":"missing step"}\n'
+		return 1
+	fi
+	for arg in "$@"; do
+		k="${arg%%=*}"
+		v="${arg#*=}"
+		case "$k" in
+			step)
+				case "$v" in
+					[0-6]) new_step="$v"; got_step=1 ;;
+					*) printf '{"ok":false,"error":"invalid step"}\n'; return 1 ;;
+				esac
+				;;
+			boot)
+				case "$v" in
+					0|1) new_boot="$v" ;;
+					*) printf '{"ok":false,"error":"invalid boot"}\n'; return 1 ;;
+				esac
+				;;
+			*)
+				printf '{"ok":false,"error":"invalid argument"}\n'
+				return 1
+				;;
+		esac
+	done
+	if [ "$got_step" != "1" ]; then
+		printf '{"ok":false,"error":"missing step"}\n'
+		return 1
+	fi
+	if [ ! -e "$GPU_UV_NODE" ]; then
+		printf '{"ok":false,"avail":0,"error":"gpu_uv node unavailable"}\n'
+		return 1
+	fi
+	if [ "$new_step" = "0" ]; then
+		wcmd="reset"
+	else
+		wcmd="step $new_step"
+	fi
+	if ! printf '%s\n' "$wcmd" > "$GPU_UV_NODE" 2>/dev/null; then
+		printf '{"ok":false,"avail":1,"error":"write failed"}\n'
+		return 1
+	fi
+	GPU_UV_STEP="$new_step"
+	GPU_UV_BOOT="$new_boot"
+	save_gpu_uv_conf
+	klog "gpu uv updated: step=$GPU_UV_STEP boot=$GPU_UV_BOOT"
+	cmd_gpu_uv_get
+}
+
+cmd_gpu_uv_reset() {
+	load_gpu_uv_conf
+	GPU_UV_STEP=0
+	GPU_UV_BOOT=0
+	save_gpu_uv_conf
+	if [ -e "$GPU_UV_NODE" ]; then
+		if ! printf 'reset\n' > "$GPU_UV_NODE" 2>/dev/null; then
+			printf '{"ok":false,"avail":1,"error":"write failed"}\n'
+			return 1
+		fi
+	fi
+	klog "gpu uv reset to stock"
+	cmd_gpu_uv_get
+}
+
+cmd_gpu_uv_apply() {
+	load_gpu_uv_conf
+	[ "$GPU_UV_BOOT" = "1" ] || return 0
+	case "$GPU_UV_STEP" in 1|2|3|4|5|6) ;; *) return 0 ;; esac
+	[ -e "$GPU_UV_NODE" ] && [ -w "$GPU_UV_NODE" ] || return 0
+	if printf 'step %s\n' "$GPU_UV_STEP" > "$GPU_UV_NODE" 2>/dev/null; then
+		klog "gpu uv boot-apply: step $GPU_UV_STEP"
+	fi
+	return 0
 }
 
 # ---- Overview JSON ----
@@ -2209,6 +2017,13 @@ case "$CMD" in
 	wakeup_set) cmd_wakeup_set "$@" ;;
 	wakeup_reset) cmd_wakeup_reset ;;
 	wakeup_daemon) cmd_wakeup_daemon ;;
+	wakeup_apps_get|wakeup_apps_list) cmd_wakeup_apps_get ;;
+	wakeup_apps_set|wakeup_app_set) cmd_wakeup_apps_set "$@" ;;
+	wakeup_apps_reset) cmd_wakeup_apps_reset ;;
+	gpu_uv_get) cmd_gpu_uv_get ;;
+	gpu_uv_set) cmd_gpu_uv_set "$@" ;;
+	gpu_uv_reset) cmd_gpu_uv_reset ;;
+	gpu_uv_apply) cmd_gpu_uv_apply ;;
 	cvchg_toggle)
 		[ -x "$CVCHG_DIR/bin/cvchg" ] || { echo '{"ok":false,"error":"cvchg binary missing"}'; exit 1; }
 		if [ "$1" = "0" ]; then

@@ -78,6 +78,7 @@ case "$KVER" in
 	6.18.*)
 		# 1. Apply VM & memcomp tuning (saved user config or recommended defaults)
 		"$CTL" apply_tuning >/dev/null 2>&1 || true
+		"$CTL" gpu_uv_apply >/dev/null 2>&1 || true
 		"$CTL" thermal_apply >/dev/null 2>&1 || true
 		# Re-apply after 25s so late-boot ColorOS urcc init never overwrites daily WALT sweet-spot
 		(sleep 25; "$CTL" apply_tuning >/dev/null 2>&1 || true) &
@@ -127,8 +128,12 @@ case "$KVER" in
 		# 4. Launch SVOOC / PLC background thermal guard & RAM-adaptive Swap setup
 		"$CTL" svooc_daemon >/dev/null 2>&1 &
 		"$CTL" swap_apply >/dev/null 2>&1 &
-		# 4b. Launch M15 wakeup storm suppressor & background timerslack coalescer
-		"$CTL" wakeup_daemon </dev/null >/dev/null 2>&1 &
+		# 4b. Launch wakeup storm suppressor & background timerslack coalescer
+		if [ -x "$MODDIR/bin/k618_wakeup" ]; then
+			K618_MODDIR="$MODDIR" "$MODDIR/bin/k618_wakeup" </dev/null >/dev/null 2>&1 &
+		else
+			"$CTL" wakeup_daemon </dev/null >/dev/null 2>&1 &
+		fi
 
 		# 5. Re-apply VM tuning after late init settles + verify HMBird II if private edition
 		if [ "$HAS_PRIVATE" -eq 1 ]; then

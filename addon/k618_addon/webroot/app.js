@@ -226,6 +226,117 @@
       t_cp_d: '设为 0 可关闭后台频繁整理碎片，降低日常待机耗电与掉帧（默认 0）。',
       t_walt: '日常 WALT 调速优化',
       t_walt_d: '开启预测负载与毫秒级降频阻尼，提升日常滑动顺滑度并抑制锯齿变频耗电（默认开启）。',
+      sec_wakeup: '唤醒抑制与后台聚合',
+      wakeup_title: '后台唤醒抑制',
+      wakeup_sub: '动态抑制 qcom_lpm 静置自唤醒，并按设定间隔聚合非关键后台进程唤醒（严格豁免前台、QQ/微信/IM、VPN、音频、蓝牙与闹钟）。',
+      wakeup_pill_running: '运行中',
+      wakeup_pill_paused: '已暂停',
+      wakeup_pill_off: '已关闭',
+      wakeup_lpm: 'LPM 预测抑制',
+      wakeup_lpm_suppressed: '已抑制',
+      wakeup_lpm_stock: '原厂',
+      wakeup_na: '不可用',
+      wakeup_agg: '已聚合线程 / 后台进程',
+      wakeup_load: '当前负载与状态',
+      wakeup_cores: '核',
+      wakeup_screen_on: '亮屏',
+      wakeup_screen_off: '熄屏',
+      wakeup_game_on: '游戏',
+      wakeup_game_off: '非游戏',
+      wakeup_target: '目标',
+      wakeup_enable: '启用唤醒抑制',
+      wakeup_enable_d: '关闭后立即停止守护进程，并把 timerslack 与 qcom_lpm 预测恢复原厂。',
+      wakeup_refresh: '刷新状态',
+      wakeup_reset: '恢复默认',
+      wakeup_enabled_toast: '已启用唤醒抑制',
+      wakeup_disabled_toast: '已关闭唤醒抑制',
+      wakeup_reset_toast: '已恢复唤醒抑制默认设置',
+      wakeup_refreshed: '唤醒状态已刷新',
+      wakeup_failed: '唤醒抑制操作失败',
+      wk_lpm_enable: '启用 LPM 预测抑制',
+      wk_lpm_enable_d: '关闭后不再写入 qcom_lpm 预测抑制，确保 prediction_disabled 保持原厂 0。',
+      wk_onms_lbl: '亮屏聚合间隔',
+      wk_offms_lbl: '熄屏聚合间隔',
+      wk_busy_lbl: '高负载放行灵敏度',
+      wk_onms_sheet_title: '选择亮屏聚合间隔',
+      wk_offms_sheet_title: '选择熄屏聚合间隔',
+      wk_busy_sheet_title: '选择高负载放行灵敏度',
+      wk_onms_10: '10ms',
+      wk_onms_25: '25ms 推荐',
+      wk_onms_50: '50ms',
+      wk_onms_10_d: '更积极聚合唤醒，进一步省电（最小间隔）。',
+      wk_onms_25_d: '默认平衡值，推荐日常使用。',
+      wk_onms_50_d: '后台响应更顺滑，略微增加唤醒次数。',
+      wk_offms_50: '50ms',
+      wk_offms_100: '100ms 推荐',
+      wk_offms_200: '200ms',
+      wk_offms_50_d: '熄屏后更积极聚合，省电优先。',
+      wk_offms_100_d: '默认值，兼顾熄屏省电与响应。',
+      wk_offms_200_d: '深度熄屏聚合，进一步降低待机唤醒。',
+      wk_busy_100: '保守 1.0 核',
+      wk_busy_135: '均衡 1.35 核 推荐',
+      wk_busy_200: '省电 2.0 核',
+      wk_busy_100_d: '负载达到 1.0 核即放行高负载模式，响应更积极。',
+      wk_busy_135_d: '默认平衡值，推荐大多数场景。',
+      wk_busy_200_d: '仅当负载超过 2.0 核才放行，优先省电。',
+      wk_apps_btn: '豁免应用白名单',
+      wk_apps_title: '豁免应用白名单',
+      wk_apps_search_ph: '搜索应用名或包名…',
+      wk_apps_builtin_hdr: '系统内置豁免（受保护）',
+      wk_apps_other_hdr: '其他应用（可自定义豁免）',
+      wk_apps_builtin_sub: '系统内置豁免 · 已保护（不可取消）',
+      wk_apps_custom_on: '自定义豁免 · 已启用',
+      wk_apps_custom_off: '默认不豁免（按后台聚合）',
+      wk_apps_empty: '未找到匹配的应用',
+      wk_apps_loading: '加载中…',
+      wk_apps_saved: '豁免白名单已更新',
+      wk_apps_failed: '豁免白名单操作失败',
+      sec_gpu_uv: 'GPU 实时安全降压',
+      gpu_uv_title: 'GPU 实时安全降压',
+      gpu_uv_sub: '基于 Adreno 830 cmd-db 合法 ARC 档位零重启热重载降压，发生异常自动 100% 回滚原厂电压（若已用 SunTuner 降过 GPU 电压请保持 0 档）。',
+      gpu_uv_pill_stock: '原厂电压',
+      gpu_uv_pill_reduced: '已降压 -{n} 档',
+      gpu_uv_pill_rollback: '已触发回滚',
+      gpu_uv_pill_unsupported: '不支持',
+      gpu_uv_step: '降压档位',
+      gpu_uv_step_sheet_title: '选择 GPU 降压档位',
+      gpu_step_0: '0（原厂默认）',
+      gpu_step_1: '-1 档',
+      gpu_step_2: '-2 档',
+      gpu_step_3: '-3 档',
+      gpu_step_4: '-4 档',
+      gpu_step_5: '-5 档',
+      gpu_step_6: '-6 档',
+      gpu_step_0_d: '保持原厂电压曲线，零风险。',
+      gpu_step_1_d: '轻度降压，风险最低。',
+      gpu_step_2_d: '平衡降压，兼顾日常省电与稳定。',
+      gpu_step_3_d: '推荐降压档位，进一步降低 GPU 功耗。',
+      gpu_step_4_d: '深度降压，需设备体质支持。',
+      gpu_step_5_d: '高阶降压，请谨慎使用并观察稳定性。',
+      gpu_step_6_d: '最大降压档位，可能触发自动回滚。',
+      gpu_uv_boot: '开机自动应用',
+      gpu_uv_boot_d: '仅当开启并选择 1~6 档时，开机 6.18 分支自动热重载；默认关闭。',
+      gpu_uv_apply: '立即应用',
+      gpu_uv_reset: '恢复原厂',
+      gpu_uv_table_title: '当前 14 档 GPU 频点与 ARC 电压表',
+      gpu_uv_table_unavailable: '未检测到 chaos_gpu_uv 节点',
+      gpu_uv_apply_toast: '已应用 GPU 降压 -{n} 档',
+      gpu_uv_stock_toast: '已保持原厂 GPU 电压',
+      gpu_uv_reset_toast: '已恢复原厂 GPU 电压',
+      gpu_uv_failed: 'GPU 降压操作失败',
+      confirm_title: '确认恢复默认？',
+      confirm_ok: '确认恢复',
+      confirm_cancel: '取消',
+      confirm_cv_desc: '将恒压快充与温控参数恢复为默认值，已保存的配置会立即重置。',
+      confirm_sv_desc: '将旁路供电、停充上限与 SVOOC 控制恢复为默认值。',
+      confirm_uv_desc: '将关机电压与解容模式恢复为原厂默认，并停止深度解容驱动。',
+      confirm_hb_desc: '将游戏调度策略恢复为自动分档。',
+      confirm_hb_apps_desc: '清空所有应用的自定义分档规则。',
+      confirm_th_desc: '将温控放宽参数恢复为默认值并撤回放宽。',
+      confirm_tun_desc: '将内存与 VM 调优参数恢复为默认值。',
+      confirm_wk_desc: '将唤醒抑制参数恢复为推荐默认值，并清空自定义豁免白名单。',
+      confirm_wk_apps_desc: '清空自定义豁免应用白名单，保留系统内置豁免。',
+      confirm_gpu_uv_desc: '恢复原厂 GPU 电压，并关闭开机自动降压。',
       save_apply: '保存并应用',
       restore_stock: '恢复默认',
       restart_svc: '重启服务',
@@ -414,6 +525,117 @@
       t_cp_d: '0 disables proactive background compaction to save power (default 0).',
       t_walt: 'Daily WALT Governor Tuning',
       t_walt_d: 'Enables predictive load & rate-limit damping for smoother scrolling and less DVFS sawtooth drain (default on).',
+      sec_wakeup: 'Wakeup Suppression & Aggregation',
+      wakeup_title: 'Wakeup Coalescer',
+      wakeup_sub: 'Dynamically suppresses qcom_lpm idle self-wakeups and coalesces non-critical background wakeups at the configured intervals (strictly exempting foreground apps, QQ/WeChat/IM, VPN, audio, Bluetooth and alarms).',
+      wakeup_pill_running: 'Running',
+      wakeup_pill_paused: 'Paused',
+      wakeup_pill_off: 'Off',
+      wakeup_lpm: 'LPM Prediction Suppression',
+      wakeup_lpm_suppressed: 'Suppressed',
+      wakeup_lpm_stock: 'Stock',
+      wakeup_na: 'N/A',
+      wakeup_agg: 'Coalesced Threads / BG Procs',
+      wakeup_load: 'Current Load & State',
+      wakeup_cores: 'cores',
+      wakeup_screen_on: 'Screen On',
+      wakeup_screen_off: 'Screen Off',
+      wakeup_game_on: 'Game',
+      wakeup_game_off: 'Non-game',
+      wakeup_target: 'Target',
+      wakeup_enable: 'Enable Wakeup Suppression',
+      wakeup_enable_d: 'Turning off stops the daemon immediately and restores stock timerslack and qcom_lpm prediction.',
+      wakeup_refresh: 'Refresh Status',
+      wakeup_reset: 'Reset Defaults',
+      wakeup_enabled_toast: 'Wakeup Suppression enabled',
+      wakeup_disabled_toast: 'Wakeup Suppression disabled',
+      wakeup_reset_toast: 'Wakeup default settings restored',
+      wakeup_refreshed: 'Wakeup status refreshed',
+      wakeup_failed: 'Wakeup operation failed',
+      wk_lpm_enable: 'Enable LPM Prediction Suppression',
+      wk_lpm_enable_d: 'When off, never writes qcom_lpm prediction suppression and keeps prediction_disabled at stock 0.',
+      wk_onms_lbl: 'Screen-On Aggregation Interval',
+      wk_offms_lbl: 'Screen-Off Aggregation Interval',
+      wk_busy_lbl: 'High-Load Release Sensitivity',
+      wk_onms_sheet_title: 'Select Screen-On Aggregation Interval',
+      wk_offms_sheet_title: 'Select Screen-Off Aggregation Interval',
+      wk_busy_sheet_title: 'Select High-Load Release Sensitivity',
+      wk_onms_10: '10ms',
+      wk_onms_25: '25ms (Recommended)',
+      wk_onms_50: '50ms',
+      wk_onms_10_d: 'Aggressive coalescing for deeper power savings (minimum interval).',
+      wk_onms_25_d: 'Balanced default, recommended for daily use.',
+      wk_onms_50_d: 'Smoother background response with slightly more wakeups.',
+      wk_offms_50: '50ms',
+      wk_offms_100: '100ms (Recommended)',
+      wk_offms_200: '200ms',
+      wk_offms_50_d: 'More aggressive coalescing while the screen is off.',
+      wk_offms_100_d: 'Default value balancing standby savings and response.',
+      wk_offms_200_d: 'Deep screen-off coalescing for lower idle wakeups.',
+      wk_busy_100: 'Conservative 1.0 core',
+      wk_busy_135: 'Balanced 1.35 cores (Recommended)',
+      wk_busy_200: 'Power Saver 2.0 cores',
+      wk_busy_100_d: 'Releases high-load mode at 1.0 core for faster response.',
+      wk_busy_135_d: 'Balanced default, recommended for most scenarios.',
+      wk_busy_200_d: 'Only releases above 2.0 cores, prioritizing power savings.',
+      wk_apps_btn: 'Exemption Whitelist',
+      wk_apps_title: 'Exemption Whitelist',
+      wk_apps_search_ph: 'Search app name or package…',
+      wk_apps_builtin_hdr: 'Built-in Exemptions (Protected)',
+      wk_apps_other_hdr: 'Other Apps (Custom Exemption)',
+      wk_apps_builtin_sub: 'Built-in exemption · Protected (cannot be disabled)',
+      wk_apps_custom_on: 'Custom exemption · Enabled',
+      wk_apps_custom_off: 'Not exempt (coalesced as background)',
+      wk_apps_empty: 'No matching apps found',
+      wk_apps_loading: 'Loading...',
+      wk_apps_saved: 'Exemption whitelist updated',
+      wk_apps_failed: 'Whitelist operation failed',
+      sec_gpu_uv: 'GPU Real-Time Safe UV',
+      gpu_uv_title: 'GPU Live Undervolt',
+      gpu_uv_sub: 'Zero-reboot hot-reload undervolting based on Adreno 830 cmd-db legal ARC steps; automatically rolls back 100% to stock voltage on any fault (keep step 0 if SunTuner already undervolted the GPU).',
+      gpu_uv_pill_stock: 'Stock Voltage',
+      gpu_uv_pill_reduced: 'UV Active -{n} Step',
+      gpu_uv_pill_rollback: 'Rolled Back',
+      gpu_uv_pill_unsupported: 'Unsupported',
+      gpu_uv_step: 'Undervolt Step',
+      gpu_uv_step_sheet_title: 'Select GPU Undervolt Step',
+      gpu_step_0: '0 (Stock Default)',
+      gpu_step_1: '-1 Step',
+      gpu_step_2: '-2 Step',
+      gpu_step_3: '-3 Step',
+      gpu_step_4: '-4 Step',
+      gpu_step_5: '-5 Step',
+      gpu_step_6: '-6 Step',
+      gpu_step_0_d: 'Keep the stock voltage curve, zero risk.',
+      gpu_step_1_d: 'Light undervolt with the lowest risk.',
+      gpu_step_2_d: 'Balanced undervolt for daily savings and stability.',
+      gpu_step_3_d: 'Recommended undervolt for lower GPU power.',
+      gpu_step_4_d: 'Deeper undervolt; depends on silicon quality.',
+      gpu_step_5_d: 'High undervolt; use with care and watch stability.',
+      gpu_step_6_d: 'Maximum undervolt; may trigger automatic rollback.',
+      gpu_uv_boot: 'Apply on Boot',
+      gpu_uv_boot_d: 'Only when enabled with step 1-6, the 6.18 boot path re-applies it; off by default.',
+      gpu_uv_apply: 'Apply Now',
+      gpu_uv_reset: 'Restore Stock',
+      gpu_uv_table_title: 'Current 14-Step GPU Frequency & ARC Voltage Table',
+      gpu_uv_table_unavailable: 'chaos_gpu_uv node unavailable',
+      gpu_uv_apply_toast: 'Applied GPU UV -{n} step',
+      gpu_uv_stock_toast: 'GPU voltage kept at stock',
+      gpu_uv_reset_toast: 'GPU voltage restored to stock',
+      gpu_uv_failed: 'GPU UV operation failed',
+      confirm_title: 'Confirm Reset?',
+      confirm_ok: 'Confirm Reset',
+      confirm_cancel: 'Cancel',
+      confirm_cv_desc: 'Restore constant-voltage charging and thermal parameters to defaults; saved config is reset immediately.',
+      confirm_sv_desc: 'Restore bypass charging, stop limit and SVOOC controls to defaults.',
+      confirm_uv_desc: 'Restore shutdown voltage and unlock mode to stock defaults, and stop the deep unlock driver.',
+      confirm_hb_desc: 'Restore game scheduling profile to Auto.',
+      confirm_hb_apps_desc: 'Clear all per-app custom scheduling rules.',
+      confirm_th_desc: 'Restore thermal relaxation parameters to defaults and withdraw the relaxation.',
+      confirm_tun_desc: 'Restore memory and VM tuning parameters to defaults.',
+      confirm_wk_desc: 'Restore wakeup suppression parameters to recommended defaults and clear the custom exemption whitelist.',
+      confirm_wk_apps_desc: 'Clear the custom exemption app whitelist while keeping built-in exemptions.',
+      confirm_gpu_uv_desc: 'Restore stock GPU voltage and disable applying undervolt on boot.',
       save_apply: 'Save & Apply',
       restore_stock: 'Reset Defaults',
       restart_svc: 'Restart Service',
@@ -445,6 +667,10 @@
       const key = el.getAttribute('data-i18n');
       if (I18N[lang][key]) el.textContent = I18N[lang][key];
     });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      const key = el.getAttribute('data-i18n-placeholder');
+      if (I18N[lang][key]) el.setAttribute('placeholder', I18N[lang][key]);
+    });
   }
 
   function toast(msg) {
@@ -454,6 +680,39 @@
     clearTimeout(el._t);
     el._t = setTimeout(() => el.classList.remove('show'), 2200);
   }
+
+  let confirmAction = null;
+  let confirmDescKey = 'confirm_title';
+
+  function openConfirm(descKey, handler) {
+    confirmAction = handler;
+    confirmDescKey = descKey;
+    document.getElementById('confirm-desc').textContent = t(descKey);
+    document.getElementById('confirm-scrim').classList.add('open');
+    document.getElementById('confirm-sheet').classList.add('open');
+  }
+
+  function closeConfirm() {
+    document.getElementById('confirm-scrim').classList.remove('open');
+    document.getElementById('confirm-sheet').classList.remove('open');
+    confirmAction = null;
+  }
+
+  function bindResetConfirm(btnId, descKey, handler) {
+    const el = document.getElementById(btnId);
+    if (!el) return;
+    el.addEventListener('click', () => openConfirm(descKey, handler));
+  }
+
+  document.getElementById('confirm-scrim').addEventListener('click', closeConfirm);
+  document.getElementById('btn-confirm-cancel').addEventListener('click', closeConfirm);
+  document.getElementById('btn-confirm-ok').addEventListener('click', async () => {
+    const fn = confirmAction;
+    closeConfirm();
+    if (fn) {
+      try { await fn(); } catch (_) {}
+    }
+  });
 
   function execCmd(cmd) {
     return new Promise((resolve, reject) => {
@@ -1076,7 +1335,7 @@
     } catch (e) { toast(e.message); }
   });
 
-  document.getElementById('btn-hb-reset').addEventListener('click', async () => {
+  bindResetConfirm('btn-hb-reset', 'confirm_hb_desc', async () => {
     try {
       await ctlJson('hmbird_set auto');
       toast(t('restored'));
@@ -1272,7 +1531,7 @@
   });
   document.getElementById('hb-apps-search').addEventListener('input', (e) => renderHbApps(e.target.value));
   document.getElementById('btn-hb-apps-back').addEventListener('click', () => closeHbAppsPage(false));
-  document.getElementById('btn-hb-apps-reset').addEventListener('click', async () => {
+  bindResetConfirm('btn-hb-apps-reset', 'confirm_hb_apps_desc', async () => {
     try {
       await ctlJson('hmbird_apps_reset');
       hbAppsCache.forEach((a) => { a.tier = 'auto'; });
@@ -1281,8 +1540,381 @@
     } catch (e) { toast(e.message); }
   });
 
+  let wkAppsCache = [];
+  function renderWkApps(filter = '') {
+    const list = document.getElementById('wk-apps-list');
+    const q = (filter || '').trim().toLowerCase();
+    list.innerHTML = '';
+    const items = wkAppsCache
+      .filter((a) => !q || (a.label || a.pkg).toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q))
+      .sort((a, b) => {
+        const ba = Number(a.builtin) === 1 ? 1 : 0;
+        const bb = Number(b.builtin) === 1 ? 1 : 0;
+        if (ba !== bb) return bb - ba;
+        const ca = Number(a.custom) === 1 ? 1 : 0;
+        const cb = Number(b.custom) === 1 ? 1 : 0;
+        if (ca !== cb) return cb - ca;
+        return (a.label || a.pkg).localeCompare(b.label || b.pkg, 'zh');
+      });
+    if (!items.length) {
+      list.innerHTML = `<div class="bar-empty" style="padding:32px 0;">${t('wk_apps_empty')}</div>`;
+      return;
+    }
+    let hdrBuiltin = false;
+    let hdrOther = false;
+    items.forEach((item) => {
+      const isBuiltin = Number(item.builtin) === 1;
+      const isCustom = Number(item.custom) === 1;
+      if (isBuiltin && !hdrBuiltin) {
+        const hdr = document.createElement('div');
+        hdr.className = 'section-label';
+        hdr.textContent = t('wk_apps_builtin_hdr');
+        list.appendChild(hdr);
+        hdrBuiltin = true;
+      } else if (!isBuiltin && !hdrOther) {
+        const hdr = document.createElement('div');
+        hdr.className = 'section-label';
+        hdr.textContent = t('wk_apps_other_hdr');
+        list.appendChild(hdr);
+        hdrOther = true;
+      }
+      const row = document.createElement('div');
+      row.className = 'app-row';
+      const iconWrap = document.createElement('div');
+      iconWrap.className = 'app-icon-wrap';
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.src = `ksu://icon/${item.pkg}`;
+      img.onerror = () => { iconWrap.textContent = (item.label || '?').slice(0, 1).toUpperCase(); };
+      iconWrap.appendChild(img);
+      const meta = document.createElement('div');
+      meta.className = 'app-meta';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'app-name';
+      nameEl.textContent = item.label || item.pkg;
+      const subEl = document.createElement('div');
+      subEl.className = 'app-sub';
+      subEl.textContent = isBuiltin ? t('wk_apps_builtin_sub') : (isCustom ? t('wk_apps_custom_on') : t('wk_apps_custom_off'));
+      meta.appendChild(nameEl);
+      meta.appendChild(subEl);
+      const toggle = document.createElement('input');
+      toggle.type = 'checkbox';
+      toggle.className = 'toggle';
+      toggle.checked = isBuiltin || isCustom;
+      toggle.disabled = isBuiltin;
+      if (!isBuiltin) {
+        toggle.addEventListener('change', async () => {
+          const want = toggle.checked ? 1 : 0;
+          toggle.disabled = true;
+          try {
+            const d = await ctlJson(`wakeup_apps_set ${item.pkg} ${want}`);
+            if (!d || !d.ok) throw new Error('failed');
+            item.custom = want;
+            item.exempt = (Number(item.builtin) === 1 || want) ? 1 : 0;
+            renderWkApps(document.getElementById('wk-apps-search').value);
+            loadWakeup();
+            toast(t('wk_apps_saved'));
+          } catch (_) {
+            toggle.checked = !toggle.checked;
+            toggle.disabled = false;
+            toast(t('wk_apps_failed'));
+          }
+        });
+      }
+      row.appendChild(iconWrap);
+      row.appendChild(meta);
+      row.appendChild(toggle);
+      list.appendChild(row);
+    });
+  }
+
+  function closeWkAppsPage(fromPop) {
+    closePopover();
+    const el = document.getElementById('subpage-wk-apps');
+    if (!el.classList.contains('open')) return;
+    el.classList.remove('open');
+    if (!fromPop && navDepth > 0 && history.state && history.state.k618Nav === 'wk-apps') {
+      navDepth--;
+      ignorePopCount++;
+      history.back();
+    }
+  }
+
+  document.getElementById('btn-wk-apps').addEventListener('click', async () => {
+    document.getElementById('wk-apps-search').value = '';
+    const el = document.getElementById('subpage-wk-apps');
+    if (!el.classList.contains('open')) {
+      el.classList.add('open');
+      pushNavState('wk-apps');
+    }
+    if (wkAppsCache.length) {
+      renderWkApps('');
+    } else {
+      document.getElementById('wk-apps-list').innerHTML = `<div class="bar-empty" style="padding:32px 0;">${t('wk_apps_loading')}</div>`;
+    }
+    try {
+      const d = await ctlJson('wakeup_apps_get');
+      wkAppsCache = (d && d.apps) || [];
+      resolveAppLabels(wkAppsCache);
+      renderWkApps(document.getElementById('wk-apps-search').value);
+    } catch (e) { toast(t('wk_apps_failed')); }
+  });
+  document.getElementById('wk-apps-search').addEventListener('input', (e) => renderWkApps(e.target.value));
+  document.getElementById('btn-wk-apps-back').addEventListener('click', () => closeWkAppsPage(false));
+  bindResetConfirm('btn-wk-apps-reset', 'confirm_wk_apps_desc', async () => {
+    try {
+      const d = await ctlJson('wakeup_apps_reset');
+      if (!d || !d.ok) throw new Error('failed');
+      wkAppsCache.forEach((a) => { a.custom = 0; a.exempt = Number(a.builtin) === 1 ? 1 : 0; });
+      renderWkApps(document.getElementById('wk-apps-search').value);
+      loadWakeup();
+      toast(t('restored'));
+    } catch (_) { toast(t('wk_apps_failed')); }
+  });
+
+  let lastWakeupData = null;
+  let lastGpuUvData = null;
+
+  const WK_OPT = {
+    onms: {
+      field: 'slack_on_ms', input: 'wk-onms', label: 'wk-onms-label', title: 'wk_onms_sheet_title',
+      vals: ['10', '25', '50'],
+      tkeys: ['wk_onms_10', 'wk_onms_25', 'wk_onms_50'],
+      dkeys: ['wk_onms_10_d', 'wk_onms_25_d', 'wk_onms_50_d']
+    },
+    offms: {
+      field: 'slack_off_ms', input: 'wk-offms', label: 'wk-offms-label', title: 'wk_offms_sheet_title',
+      vals: ['50', '100', '200'],
+      tkeys: ['wk_offms_50', 'wk_offms_100', 'wk_offms_200'],
+      dkeys: ['wk_offms_50_d', 'wk_offms_100_d', 'wk_offms_200_d']
+    },
+    busy: {
+      field: 'busy_thresh', input: 'wk-busy', label: 'wk-busy-label', title: 'wk_busy_sheet_title',
+      vals: ['100', '135', '200'],
+      tkeys: ['wk_busy_100', 'wk_busy_135', 'wk_busy_200'],
+      dkeys: ['wk_busy_100_d', 'wk_busy_135_d', 'wk_busy_200_d']
+    }
+  };
+  let wkOptKind = null;
+
+  function wkOptLabel(kind, val) {
+    const spec = WK_OPT[kind];
+    if (!spec) return String(val);
+    const idx = spec.vals.indexOf(String(val));
+    if (idx >= 0) return t(spec.tkeys[idx]);
+    if (kind === 'busy') return `${(Number(val) / 100).toFixed(2)} ${t('wakeup_cores')}`;
+    return `${Number(val) || 0}ms`;
+  }
+
+  function setWakeupOptUI(kind, val) {
+    const spec = WK_OPT[kind];
+    if (!spec) return;
+    const input = document.getElementById(spec.input);
+    if (input) input.value = String(val);
+    const label = document.getElementById(spec.label);
+    if (label) label.textContent = wkOptLabel(kind, val);
+    document.querySelectorAll('#wk-opt-list .sheet-opt').forEach((opt) => {
+      if (wkOptKind === kind) opt.classList.toggle('selected', opt.getAttribute('data-val') === String(val));
+    });
+  }
+
+  function closeWkOptSheet() {
+    document.getElementById('wk-opt-scrim').classList.remove('open');
+    document.getElementById('wk-opt-sheet').classList.remove('open');
+  }
+
+  function openWkOptSheet(kind) {
+    const spec = WK_OPT[kind];
+    if (!spec) return;
+    wkOptKind = kind;
+    document.getElementById('wk-opt-title').textContent = t(spec.title);
+    const list = document.getElementById('wk-opt-list');
+    list.innerHTML = '';
+    const cur = document.getElementById(spec.input).value;
+    spec.vals.forEach((v, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sheet-opt' + (v === cur ? ' selected' : '');
+      btn.setAttribute('data-val', v);
+      const wrap = document.createElement('div');
+      const tEl = document.createElement('div');
+      tEl.className = 'sheet-opt-t';
+      tEl.textContent = t(spec.tkeys[i]);
+      const dEl = document.createElement('div');
+      dEl.className = 'sheet-opt-d';
+      dEl.textContent = t(spec.dkeys[i]);
+      wrap.appendChild(tEl);
+      wrap.appendChild(dEl);
+      const check = document.createElement('span');
+      check.className = 'sheet-check';
+      btn.appendChild(wrap);
+      btn.appendChild(check);
+      btn.addEventListener('click', async () => {
+        closeWkOptSheet();
+        try {
+          const d = await ctlJson(`wakeup_set ${spec.field}=${v}`);
+          if (!d || !d.ok) throw new Error('failed');
+          applyWakeupUI(d);
+          toast(t('saved'));
+        } catch (_) {
+          toast(t('wakeup_failed'));
+        }
+      });
+      list.appendChild(btn);
+    });
+    document.getElementById('wk-opt-scrim').classList.add('open');
+    document.getElementById('wk-opt-sheet').classList.add('open');
+  }
+
+  document.getElementById('wk-onms-trigger').addEventListener('click', () => openWkOptSheet('onms'));
+  document.getElementById('wk-offms-trigger').addEventListener('click', () => openWkOptSheet('offms'));
+  document.getElementById('wk-busy-trigger').addEventListener('click', () => openWkOptSheet('busy'));
+  document.getElementById('wk-opt-scrim').addEventListener('click', closeWkOptSheet);
+
+  function applyWakeupUI(d) {
+    if (!d || !d.ok) return;
+    lastWakeupData = d;
+    const enabled = Number(d.enabled) === 1;
+    const running = Number(d.running) === 1;
+    const paused = Number(d.paused) === 1;
+    const toggle = document.getElementById('wk-enable');
+    if (toggle) toggle.checked = enabled;
+    const lpmToggle = document.getElementById('wk-lpm-enable');
+    if (lpmToggle) lpmToggle.checked = Number(d.lpm_enable) !== 0;
+    const pill = document.getElementById('wk-pill');
+    if (pill) {
+      let key = 'wakeup_pill_off';
+      let cls = 'pill muted';
+      if (enabled && running && !paused) {
+        key = 'wakeup_pill_running';
+        cls = 'pill ok';
+      } else if (enabled && (paused || !running)) {
+        key = 'wakeup_pill_paused';
+        cls = 'pill warn';
+      }
+      pill.className = cls;
+      pill.textContent = t(key);
+    }
+    const lpmEl = document.getElementById('wk-lpm');
+    if (lpmEl) {
+      const lpm = String(d.lpm_pred_disabled);
+      if (lpm === '1') lpmEl.textContent = t('wakeup_lpm_suppressed');
+      else if (lpm === '0') lpmEl.textContent = t('wakeup_lpm_stock');
+      else lpmEl.textContent = t('wakeup_na');
+    }
+    const aggEl = document.getElementById('wk-agg');
+    if (aggEl) aggEl.textContent = `${Number(d.coalesced_tids) || 0} / ${Number(d.bg_procs) || 0}`;
+    const loadEl = document.getElementById('wk-load');
+    if (loadEl) {
+      const busy = ((Number(d.busy_x100) || 0) / 100).toFixed(2);
+      const parts = [
+        Number(d.screen_on) === 1 ? t('wakeup_screen_on') : t('wakeup_screen_off'),
+        Number(d.game) === 1 ? t('wakeup_game_on') : t('wakeup_game_off')
+      ];
+      if (Number(d.target_slack_ms) > 0) parts.push(`${t('wakeup_target')} ${Number(d.target_slack_ms)}ms`);
+      loadEl.textContent = `${busy} ${t('wakeup_cores')} · ${parts.join(' · ')}`;
+    }
+    setWakeupOptUI('onms', Number(d.slack_on_ms) || 25);
+    setWakeupOptUI('offms', Number(d.slack_off_ms) || 100);
+    setWakeupOptUI('busy', Number(d.busy_thresh) || 135);
+    if (wkOptKind && document.getElementById('wk-opt-sheet').classList.contains('open')) {
+      openWkOptSheet(wkOptKind);
+    }
+  }
+
+  async function loadWakeup(showToast = false) {
+    try {
+      const d = await ctlJson('wakeup_get');
+      if (d && d.ok) applyWakeupUI(d);
+      if (showToast) toast(t('wakeup_refreshed'));
+    } catch (_) {
+      const pill = document.getElementById('wk-pill');
+      if (pill) { pill.className = 'pill muted'; pill.textContent = t('wakeup_na'); }
+      if (showToast) toast(t('wakeup_failed'));
+    }
+  }
+
+  function setGpuUvStepUI(val) {
+    const v = String(Math.max(0, Math.min(6, Number(val) || 0)));
+    const input = document.getElementById('gpu-uv-step');
+    if (input) input.value = v;
+    const label = document.getElementById('gpu-uv-step-label');
+    if (label) label.textContent = t('gpu_step_' + v);
+    document.querySelectorAll('#gpu-uv-sheet .sheet-opt').forEach((opt) => {
+      opt.classList.toggle('selected', opt.getAttribute('data-val') === v);
+    });
+  }
+
+  function closeGpuUvSheet() {
+    document.getElementById('gpu-uv-scrim').classList.remove('open');
+    document.getElementById('gpu-uv-sheet').classList.remove('open');
+  }
+
+  document.getElementById('gpu-uv-step-trigger').addEventListener('click', () => {
+    setGpuUvStepUI(document.getElementById('gpu-uv-step').value);
+    document.getElementById('gpu-uv-scrim').classList.add('open');
+    document.getElementById('gpu-uv-sheet').classList.add('open');
+  });
+  document.getElementById('gpu-uv-scrim').addEventListener('click', closeGpuUvSheet);
+  document.querySelectorAll('#gpu-uv-sheet .sheet-opt').forEach((opt) => {
+    opt.addEventListener('click', () => {
+      setGpuUvStepUI(opt.getAttribute('data-val'));
+      closeGpuUvSheet();
+    });
+  });
+
+  function applyGpuUvUI(d) {
+    if (!d || !d.ok) return;
+    lastGpuUvData = d;
+    const avail = Number(d.avail) === 1;
+    const step = Math.max(0, Math.min(6, Number(d.step) || 0));
+    const rollbacks = Number(d.rollbacks) || 0;
+    const pill = document.getElementById('gpu-uv-pill');
+    if (pill) {
+      let txt = t('gpu_uv_pill_stock');
+      let cls = 'pill';
+      if (!avail) {
+        txt = t('gpu_uv_pill_unsupported');
+        cls = 'pill muted';
+      } else if (rollbacks > 0) {
+        txt = t('gpu_uv_pill_rollback');
+        cls = 'pill danger';
+      } else if (step > 0) {
+        txt = t('gpu_uv_pill_reduced').replace('{n}', String(step));
+        cls = 'pill ok';
+      }
+      pill.className = cls;
+      pill.textContent = txt;
+    }
+    setGpuUvStepUI(step);
+    const boot = document.getElementById('gpu-uv-boot');
+    if (boot) boot.checked = Number(d.boot_apply) === 1;
+    const pre = document.getElementById('gpu-uv-table');
+    if (pre) {
+      const table = (typeof d.table_text === 'string') ? d.table_text.trim() : '';
+      pre.textContent = (avail && table) ? table : t('gpu_uv_table_unavailable');
+    }
+  }
+
+  async function loadGpuUv() {
+    try {
+      const d = await ctlJson('gpu_uv_get');
+      if (d && d.ok) applyGpuUvUI(d);
+    } catch (_) {
+      const pill = document.getElementById('gpu-uv-pill');
+      if (pill) { pill.className = 'pill muted'; pill.textContent = t('gpu_uv_pill_unsupported'); }
+      setGpuUvStepUI(0);
+      const boot = document.getElementById('gpu-uv-boot');
+      if (boot) boot.checked = false;
+      const pre = document.getElementById('gpu-uv-table');
+      if (pre) pre.textContent = t('gpu_uv_table_unavailable');
+    }
+  }
+
   async function loadTuning() {
     loadLogs();
+    loadWakeup();
+    loadGpuUv();
     try {
       const hb = await ctlJson('hmbird_get');
       const wrap = document.getElementById('hb-card-wrap');
@@ -1369,9 +2001,25 @@
       closeUvSheet();
       return;
     }
+    if (document.getElementById('confirm-sheet').classList.contains('open')) {
+      closeConfirm();
+      return;
+    }
+    if (document.getElementById('wk-opt-sheet').classList.contains('open')) {
+      closeWkOptSheet();
+      return;
+    }
+    if (document.getElementById('gpu-uv-sheet').classList.contains('open')) {
+      closeGpuUvSheet();
+      return;
+    }
     // 2. Close per-app subpage back to Tuning tab
     if (document.getElementById('subpage-hb-apps').classList.contains('open')) {
       closeHbAppsPage(true);
+      return;
+    }
+    if (document.getElementById('subpage-wk-apps').classList.contains('open')) {
+      closeWkAppsPage(true);
       return;
     }
     // 3. Return to Overview tab from other tabs
@@ -1396,7 +2044,19 @@
     langManual = true;
     localStorage.setItem('k618_lang', lang);
     applyI18n();
+    if (lastWakeupData) applyWakeupUI(lastWakeupData);
+    if (lastGpuUvData) applyGpuUvUI(lastGpuUvData);
+    if (document.getElementById('confirm-sheet').classList.contains('open')) {
+      document.getElementById('confirm-desc').textContent = t(confirmDescKey);
+    }
+    if (document.getElementById('subpage-hb-apps').classList.contains('open') && hbAppsCache.length) {
+      renderHbApps(document.getElementById('hb-apps-search').value);
+    }
+    if (document.getElementById('subpage-wk-apps').classList.contains('open') && wkAppsCache.length) {
+      renderWkApps(document.getElementById('wk-apps-search').value);
+    }
     loadOverview();
+    if (document.getElementById('tab-tuning').classList.contains('active')) loadTuning();
   });
 
   document.getElementById('btn-refresh').addEventListener('click', () => {
@@ -1422,7 +2082,7 @@
     } catch (e) { toast(e.message); }
   });
 
-  document.getElementById('btn-sv-reset').addEventListener('click', async () => {
+  bindResetConfirm('btn-sv-reset', 'confirm_sv_desc', async () => {
     try {
       await ctlJson('svooc_reset');
       toast(t('restored'));
@@ -1479,7 +2139,7 @@
     } catch (e) { toast(e.message); }
   });
 
-  document.getElementById('btn-cv-reset').addEventListener('click', async () => {
+  bindResetConfirm('btn-cv-reset', 'confirm_cv_desc', async () => {
     try {
       const defaults = 'UFCS_ENABLE=1 PPS_ENABLE=1 SHELL_TEMP_INJECT=1 BYPASS_FORCE_BUCK=1 FULL_HOOK_ENABLE=1 LADDER_HOOK_ENABLE=1 THERMAL_TARGET=450 CAP_MAX=9100 PPS_CAP_MAX=5000 SETPOINT=4560';
       await ctlJson('cvchg_toggle 1');
@@ -1519,7 +2179,7 @@
     } catch (e) { toast(e.message); }
   });
 
-  document.getElementById('btn-uv-restore').addEventListener('click', async () => {
+  bindResetConfirm('btn-uv-restore', 'confirm_uv_desc', async () => {
     try {
       await ctlJson('uvctl restore');
       toast(t('restored'));
@@ -1540,7 +2200,7 @@
     } catch (e) { toast(e.message); }
   });
 
-  document.getElementById('btn-th-reset').addEventListener('click', async () => {
+  bindResetConfirm('btn-th-reset', 'confirm_th_desc', async () => {
     try {
       await ctlJson('thermal_reset');
       toast(t('restored'));
@@ -1569,12 +2229,82 @@
     } catch (e) { toast(e.message); }
   });
 
-  document.getElementById('btn-tun-reset').addEventListener('click', async () => {
+  bindResetConfirm('btn-tun-reset', 'confirm_tun_desc', async () => {
     try {
       await ctlJson('tuning_reset');
       toast(t('restored'));
       loadTuning();
     } catch (e) { toast(e.message); }
+  });
+
+  document.getElementById('wk-enable').addEventListener('change', async (e) => {
+    const el = e.target;
+    const want = el.checked ? 1 : 0;
+    el.disabled = true;
+    try {
+      const d = await ctlJson(`wakeup_set enabled=${want}`);
+      if (!d || !d.ok) throw new Error('failed');
+      applyWakeupUI(d);
+      toast(want ? t('wakeup_enabled_toast') : t('wakeup_disabled_toast'));
+    } catch (_) {
+      el.checked = !el.checked;
+      toast(t('wakeup_failed'));
+    } finally {
+      el.disabled = false;
+    }
+  });
+
+  document.getElementById('wk-lpm-enable').addEventListener('change', async (e) => {
+    const el = e.target;
+    const want = el.checked ? 1 : 0;
+    el.disabled = true;
+    try {
+      const d = await ctlJson(`wakeup_set lpm_enable=${want}`);
+      if (!d || !d.ok) throw new Error('failed');
+      applyWakeupUI(d);
+      toast(t('saved'));
+    } catch (_) {
+      el.checked = !el.checked;
+      toast(t('wakeup_failed'));
+    } finally {
+      el.disabled = false;
+    }
+  });
+
+  document.getElementById('btn-wk-refresh').addEventListener('click', () => loadWakeup(true));
+
+  bindResetConfirm('btn-wk-reset', 'confirm_wk_desc', async () => {
+    try {
+      const d = await ctlJson('wakeup_reset');
+      if (!d || !d.ok) throw new Error('failed');
+      applyWakeupUI(d);
+      if (wkAppsCache.length) {
+        wkAppsCache.forEach((a) => { a.custom = 0; a.exempt = Number(a.builtin) === 1 ? 1 : 0; });
+        renderWkApps(document.getElementById('wk-apps-search').value);
+      }
+      toast(t('wakeup_reset_toast'));
+    } catch (_) { toast(t('wakeup_failed')); }
+  });
+
+  document.getElementById('btn-gpu-uv-apply').addEventListener('click', async () => {
+    const step = Number(document.getElementById('gpu-uv-step').value);
+    const boot = document.getElementById('gpu-uv-boot').checked ? 1 : 0;
+    try {
+      const d = await ctlJson(`gpu_uv_set step=${step} boot=${boot}`);
+      if (!d || !d.ok) throw new Error('failed');
+      applyGpuUvUI(d);
+      if (step > 0) toast(t('gpu_uv_apply_toast').replace('{n}', String(step)));
+      else toast(t('gpu_uv_stock_toast'));
+    } catch (_) { toast(t('gpu_uv_failed')); }
+  });
+
+  bindResetConfirm('btn-gpu-uv-reset', 'confirm_gpu_uv_desc', async () => {
+    try {
+      const d = await ctlJson('gpu_uv_reset');
+      if (!d || !d.ok) throw new Error('failed');
+      applyGpuUvUI(d);
+      toast(t('gpu_uv_reset_toast'));
+    } catch (_) { toast(t('gpu_uv_failed')); }
   });
 
   applyTheme();

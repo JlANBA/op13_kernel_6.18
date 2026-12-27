@@ -215,6 +215,8 @@ html, body {
   position: fixed;
   left: 0; right: 0; bottom: 0;
   max-width: 680px;
+  max-height: 86vh;
+  overflow-y: auto;
   margin: 0 auto;
   background: var(--coui-card);
   border-radius: 28px 28px 0 0;
@@ -323,6 +325,9 @@ html, body {
   white-space: nowrap;
 }
 .pill.ok { background: var(--coui-green-tint); color: var(--coui-green); }
+.pill.warn { background: var(--coui-amber-tint); color: var(--coui-amber); }
+.pill.danger { background: var(--coui-red-tint); color: var(--coui-red); }
+.pill.muted { background: var(--coui-card-2); color: var(--coui-text-sec); }
 
 .kv-list { display: flex; flex-direction: column; }
 .kv {
@@ -419,6 +424,7 @@ html, body {
 }
 .toggle:checked { background: var(--coui-primary); }
 .toggle:checked::after { transform: translateX(22px); }
+.toggle:disabled { opacity: 0.55; }
 
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .btn {
@@ -739,6 +745,45 @@ html, body {
   overflow-y: auto;
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+/* GPU UV frequency / ARC table */
+.uv-details {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: var(--coui-inner);
+  background: var(--coui-card-2);
+}
+.uv-details summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--coui-text-sec);
+}
+.uv-details summary::-webkit-details-marker { display: none; }
+.uv-details summary::after {
+  content: "▾";
+  color: var(--coui-text-muted);
+  font-size: 12px;
+  transition: transform 0.18s ease;
+}
+.uv-details[open] summary::after { transform: rotate(180deg); }
+.uv-table {
+  margin: 10px 0 2px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--coui-card);
+  color: var(--coui-text-sec);
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre;
+  font-size: 11px;
+  line-height: 1.55;
 }
 
 /* Full-screen ColorOS-style subpage (Per-Game HMBird Rules) */

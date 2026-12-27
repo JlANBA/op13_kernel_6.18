@@ -10,6 +10,7 @@ fi
 [ -x "$MODDIR/bin/k618_ctl.sh" ] && "$MODDIR/bin/k618_ctl.sh" svooc_reset >/dev/null 2>&1 || true
 [ -x "$MODDIR/bin/k618_ctl.sh" ] && "$MODDIR/bin/k618_ctl.sh" swap_off >/dev/null 2>&1 || true
 [ -x "$MODDIR/bin/k618_ctl.sh" ] && "$MODDIR/bin/k618_ctl.sh" wakeup_set enabled=0 >/dev/null 2>&1 || true
+[ -x "$MODDIR/bin/k618_ctl.sh" ] && "$MODDIR/bin/k618_ctl.sh" gpu_uv_reset >/dev/null 2>&1 || true
 
 # Cleanly uninstall cvchg & uvctl (stops daemons, restores hooks/votables, rmmods .ko)
 if [ -x "$MODDIR/cvchg/bin/cvchg" ]; then
