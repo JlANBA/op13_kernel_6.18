@@ -858,7 +858,10 @@ static const char *const g_exempt_substrings[] = {
 	"v2ray", "mihomo", "wireguard", "tencent.mm", "tencent.mobile",
 	"mobileqq", "wechat", "telegram", "whatsapp", "discord", "slack",
 	"chaos", "cache_ext", "io_prefetch", "adbd", "logd", "k618",
-	"cvchg", "uvctl", "hmbird", "cgr_npu"
+	"cvchg", "uvctl", "hmbird", "cgr_npu",
+	"hostapd", "dnsmasq", "tethering", "networkstack", "netd", "wpa_supplicant",
+	"heytap.mcs", "ims", "gnss", "biometrics", "fingerprint", "inputmethod",
+	"composer", "carlink", "oplus.cosa", "amap", "baidumap"
 };
 
 static struct pc_ent *pc_find(u32 pid, int create)
