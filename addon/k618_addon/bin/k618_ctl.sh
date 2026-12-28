@@ -213,31 +213,31 @@ apply_tuning() {
 	for _q in /sys/block/sd*/queue; do
 		[ -d "$_q" ] && wr "$_q/read_ahead_kb" 128
 	done
-	# Daily WALT governor: Pareto-optimal OP13 ColorOS 17 (Stock 99% Prime-parked idle + RTG 1152MHz smooth UI)
+	# Daily WALT governor: 8-Elite low-power 120Hz (pl=0 kills video/Douyin overshoot + 3ms down_rl holds 120Hz animations)
 	if [ "${WALT_OPT:-1}" -eq 1 ]; then
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 80
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1363200
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_cond_freq 748800
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 1
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 0
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 0
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 0
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 500
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 3000
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1152000
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 80
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 2246400
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 1
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 0
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 0
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 90
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1958400
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 0
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 500
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 1500
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1209600
 		wr /proc/sys/walt/sched_conservative_pl 0
-		wr /proc/sys/walt/sched_downmigrate 75
-		wr /proc/sys/walt/sched_upmigrate 85
+		wr /proc/sys/walt/sched_upmigrate 95
+		wr /proc/sys/walt/sched_downmigrate 85
 		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
 		wr /dev/cpuctl/top-app/cpu.uclamp.min 0
 		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
 		wr /dev/cpuctl/foreground/cpu.uclamp.max max
 		wr /dev/cpuctl/background/cpu.uclamp.max 35
 		wr /dev/cpuctl/system-background/cpu.uclamp.max 45
-		# Keep slide_boost enabled + 2-core Silver-only input boost (keeps Prime parked 99% like stock)
+		# Keep slide_boost enabled + 2-core Silver-only touch boost (zero Prime wakeups)
 		wr /proc/sys/fbg/slide_boost_enabled 1
 		wr /proc/sys/walt/input_boost/input_boost_ms 60
 		wr /proc/sys/walt/input_boost/input_boost_freq "1152000 1152000 0 0 0 0 0 0"
@@ -536,9 +536,8 @@ cmd_svooc_daemon() {
 		load_thermal_conf
 		local online
 		online="$(rd /sys/class/power_supply/usb/online)"
-		# Thermal relax & horae disable ONLY while charging (usb/online=1) and battery < 48.0C.
-		# On battery (gaming/daily), always keep stock thermal & horae running to prevent 10W+/54C runaway.
-		if [ "$THERMAL_ENABLE" = "1" ] && [ "$online" = "1" ]; then
+		# Thermal relax & horae disable whenever enabled and battery < 48.0C (hard safety revert at 48.0C).
+		if [ "$THERMAL_ENABLE" = "1" ]; then
 			local bt_chk
 			bt_chk="$(rd /sys/class/power_supply/battery/temp)"
 			if [ -n "$bt_chk" ] && [ "$bt_chk" -ge 480 ]; then
@@ -577,25 +576,25 @@ cmd_svooc_daemon() {
 			if [ "${WALT_OPT:-1}" -eq 1 ]; then
 				_pl0="$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/pl)"
 				_hf0="$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq)"
-				_hf6="$(rd /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq)"
+				_dn0="$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us)"
 				_upm="$(rd /proc/sys/walt/sched_upmigrate)"
-				if [ "$_pl0" != "1" ] || [ "$_hf0" != "1363200" ] || [ "$_hf6" != "2246400" ] || [ "$_upm" != "85" ]; then
+				if [ "$_pl0" != "0" ] || [ "$_hf0" != "1363200" ] || [ "$_dn0" != "3000" ] || [ "$_upm" != "95" ]; then
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 80
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1363200
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_cond_freq 748800
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 1
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 0
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 0
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 0
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 500
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 3000
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1152000
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 80
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 2246400
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 1
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 0
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 0
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 90
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1958400
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 0
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 500
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 1500
 					wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1209600
 					wr /proc/sys/walt/sched_conservative_pl 0
-					wr /proc/sys/walt/sched_downmigrate 75
-					wr /proc/sys/walt/sched_upmigrate 85
+					wr /proc/sys/walt/sched_upmigrate 95
+					wr /proc/sys/walt/sched_downmigrate 85
 					wr /proc/sys/walt/input_boost/input_boost_ms 60
 					wr /proc/sys/walt/input_boost/input_boost_freq "1152000 1152000 0 0 0 0 0 0"
 				fi
@@ -1382,7 +1381,7 @@ cmd_thermal_apply() {
 	online="$(rd /sys/class/power_supply/usb/online)"
 	[ -z "$batt_temp" ] && batt_temp=250
 
-	if [ "$THERMAL_ENABLE" = "1" ] && [ "$online" = "1" ] && [ "$batt_temp" -lt 480 ]; then
+	if [ "$THERMAL_ENABLE" = "1" ] && [ "$batt_temp" -lt 480 ]; then
 		apply_thermal_zones on
 		if [ "$THERMAL_DISABLE_HORAE" = "1" ]; then
 			setprop persist.sys.horae.enable 0 2>/dev/null || true

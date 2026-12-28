@@ -17,13 +17,17 @@
   --coui-primary-press: color-mix(in srgb, var(--coui-primary) 86%, #000000);
   --coui-primary-tint: color-mix(in srgb, var(--coui-primary) 13%, transparent);
 
-  /* Muted Semantic Dots & Restrained Alert Red */
+  /* Muted Semantic Dots & Restrained Alert / Stat Tones (matching low saturation) */
   --coui-dot-ok: #1f9d68;
   --coui-dot-warn: #c87c18;
   --coui-dot-danger: #c84646;
   --coui-red: #c84646;
   --coui-red-tint: rgba(200, 70, 70, 0.10);
   --coui-alert: #c84646;
+  --coui-stat-soc: #2d8a62;
+  --coui-stat-pwr: #3a6ea8;
+  --coui-stat-cur: #2f7f8c;
+  --coui-stat-tmp: #b87333;
 
   --coui-switch-off: #d7dae0;
   --coui-switch-on: var(--coui-primary);
@@ -76,6 +80,10 @@
     --coui-red: #e46c6c;
     --coui-red-tint: rgba(228, 108, 108, 0.14);
     --coui-alert: #e46c6c;
+    --coui-stat-soc: #6bc49c;
+    --coui-stat-pwr: #7aa8df;
+    --coui-stat-cur: #6bb8c7;
+    --coui-stat-tmp: #dfa066;
 
     --coui-switch-off: #35363c;
     --coui-switch-on: var(--coui-primary);
@@ -122,6 +130,10 @@
   --coui-red: #e46c6c;
   --coui-red-tint: rgba(228, 108, 108, 0.14);
   --coui-alert: #e46c6c;
+  --coui-stat-soc: #6bc49c;
+  --coui-stat-pwr: #7aa8df;
+  --coui-stat-cur: #6bb8c7;
+  --coui-stat-tmp: #dfa066;
 
   --coui-switch-off: #35363c;
   --coui-switch-on: var(--coui-primary);
@@ -472,10 +484,13 @@ html, body {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.2px;
 }
-/* Unified Stat Ink + Subtle Restrained Red for Negative Power / High Temp */
-.c-soc, .c-pwr, .c-cur, .c-tmp { color: var(--coui-text); }
-.val-alert { color: var(--coui-alert) !important; }
-.val-good { color: var(--coui-dot-ok) !important; }
+/* Low-Saturation Semantic Stat Colors + Restrained Alert Red */
+.stat-box strong.c-soc, .c-soc { color: var(--coui-stat-soc); }
+.stat-box strong.c-pwr, .c-pwr { color: var(--coui-stat-pwr); }
+.stat-box strong.c-cur, .c-cur { color: var(--coui-stat-cur); }
+.stat-box strong.c-tmp, .c-tmp { color: var(--coui-stat-tmp); }
+.stat-box strong.val-alert, .val-alert { color: var(--coui-alert) !important; }
+.stat-box strong.val-good, .val-good { color: var(--coui-stat-soc) !important; }
 
 .item-row {
   display: flex;

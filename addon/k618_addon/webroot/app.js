@@ -95,7 +95,6 @@
       sys_status: '内核运行状态',
       kernel_ver: '内核版本',
       uptime: '开机时长',
-      oplus_disp: '一加原生显示驱动',
       hmbird: 'hmbird 调度',
       chg_mods: '快充与解容组件',
       credits: '鸣谢：palazik · walunt236 · nakixii · aapplle',
@@ -415,7 +414,6 @@
       sys_status: 'Kernel Status',
       kernel_ver: 'Kernel Version',
       uptime: 'Uptime',
-      oplus_disp: 'OnePlus Native Display',
       hmbird: 'Game Scheduler (HMBird)',
       chg_mods: 'Charging & Battery Add-ons',
       credits: 'Credits: palazik · walunt236 · nakixii · aapplle',
@@ -986,7 +984,6 @@
       document.getElementById('ov-kver').textContent = (d.kver || '--').replace(/-ab\d+-4k$/, '');
       document.getElementById('ov-uptime').textContent = fmtUptime(d.uptime_s || 0);
       document.getElementById('ov-kstatus').textContent = t('running');
-      document.getElementById('ov-disp').textContent = d.display_ok ? t('active') : t('inactive');
       document.getElementById('ov-hmbird').textContent =
         d.hmbird_mode === 'private' ? (d.hmbird_ok ? t('running') : t('inactive')) : t('opensource');
 
