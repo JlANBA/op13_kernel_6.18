@@ -858,7 +858,7 @@ static const char *const g_exempt_substrings[] = {
 	"v2ray", "mihomo", "wireguard", "tencent.mm", "tencent.mobile",
 	"mobileqq", "wechat", "telegram", "whatsapp", "discord", "slack",
 	"chaos", "cache_ext", "io_prefetch", "adbd", "logd", "k618",
-	"cvchg", "uvctl", "hmbird"
+	"cvchg", "uvctl", "hmbird", "cgr_npu"
 };
 
 static struct pc_ent *pc_find(u32 pid, int create)

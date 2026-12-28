@@ -29,7 +29,7 @@ has_metamodule() {
 
 if is_zh; then
 	ui_print "****************************************"
-	ui_print "  6.18内核附加模块 v3.8"
+	ui_print "  6.18内核附加模块 v3.9"
 	ui_print "  基础调优 + 恒压快充 + 电池解容 + WebUI"
 	ui_print "  鸣谢：palazik、walunt236、nakixii、aapplle"
 	ui_print "****************************************"
@@ -37,7 +37,7 @@ if is_zh; then
 	sed -i "s|^description=.*|description=[等待重启] 为6.18提供基础配置、快充/解容与WebUI面板。鸣谢：palazik、walunt236、nakixii、aapplle。|" "$MODPATH/module.prop"
 else
 	ui_print "****************************************"
-	ui_print "  6.18 Kernel Add-on Module v3.8"
+	ui_print "  6.18 Kernel Add-on Module v3.9"
 	ui_print "  Tuning + CV Charging + Battery Unlock + WebUI"
 	ui_print "  Credits: palazik, walunt236, nakixii, aapplle"
 	ui_print "****************************************"

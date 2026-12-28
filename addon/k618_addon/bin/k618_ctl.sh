@@ -7,8 +7,6 @@ MODDIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 TUNING_CONF="$MODDIR/k618_tuning.conf"
 SVOOC_CONF="$MODDIR/k618_svooc.conf"
 THERMAL_CONF="$MODDIR/k618_thermal.conf"
-SWAP_CONF="$MODDIR/k618_swap.conf"
-SWAP_FILE="/data/adb/k618_swapfile"
 HMBIRD_CONF="$MODDIR/k618_hmbird.conf"
 HMBIRD_APPS_CONF="$MODDIR/k618_hmbird_apps.conf"
 DATA_DIR="$MODDIR/data"
@@ -215,30 +213,34 @@ apply_tuning() {
 	for _q in /sys/block/sd*/queue; do
 		[ -d "$_q" ] && wr "$_q/read_ahead_kb" 128
 	done
-	# Daily WALT governor 8-Elite 120Hz smooth-efficiency sweet-spot (pl=0 + 500us up_rl + bg-only uclamp.max cap)
+	# Daily WALT governor: Pareto-optimal OP13 ColorOS 17 (Stock 99% Prime-parked idle + RTG 1152MHz smooth UI)
 	if [ "${WALT_OPT:-1}" -eq 1 ]; then
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 80
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1363200
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 0
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 500
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 500
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_cond_freq 748800
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 1
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 0
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 0
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1152000
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 80
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1958400
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 0
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 500
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 500
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1401600
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 2246400
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 1
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 0
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 0
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1209600
 		wr /proc/sys/walt/sched_conservative_pl 0
+		wr /proc/sys/walt/sched_downmigrate 75
+		wr /proc/sys/walt/sched_upmigrate 85
 		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
-		wr /dev/cpuctl/top-app/cpu.uclamp.min 5
+		wr /dev/cpuctl/top-app/cpu.uclamp.min 0
 		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
 		wr /dev/cpuctl/foreground/cpu.uclamp.max max
 		wr /dev/cpuctl/background/cpu.uclamp.max 35
 		wr /dev/cpuctl/system-background/cpu.uclamp.max 45
-		# Keep slide_boost enabled for smooth 120Hz scrolling & status-bar transitions
+		# Keep slide_boost enabled + 2-core Silver-only input boost (keeps Prime parked 99% like stock)
 		wr /proc/sys/fbg/slide_boost_enabled 1
 		wr /proc/sys/walt/input_boost/input_boost_ms 60
+		wr /proc/sys/walt/input_boost/input_boost_freq "1152000 1152000 0 0 0 0 0 0"
 	else
 		for _p in 0 6; do
 			_w="/sys/devices/system/cpu/cpufreq/policy$_p/walt"
@@ -253,6 +255,8 @@ apply_tuning() {
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 2246400
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1689600
 		wr /proc/sys/walt/sched_conservative_pl 0
+		wr /proc/sys/walt/sched_upmigrate 95
+		wr /proc/sys/walt/sched_downmigrate 85
 		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
 		wr /dev/cpuctl/top-app/cpu.uclamp.min 0
 		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
@@ -571,30 +575,36 @@ cmd_svooc_daemon() {
 		if [ "$(rd /sys/devices/system/cpu/cpufreq/policy0/scaling_governor)" = "walt" ]; then
 			load_tuning_conf
 			if [ "${WALT_OPT:-1}" -eq 1 ]; then
-				_up0="$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us)"
+				_pl0="$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/pl)"
 				_hf0="$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq)"
 				_hf6="$(rd /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq)"
-				if [ "$_up0" = "0" ] || [ "$_hf0" != "1363200" ] || [ "$_hf6" != "1958400" ]; then
+				_upm="$(rd /proc/sys/walt/sched_upmigrate)"
+				if [ "$_pl0" != "1" ] || [ "$_hf0" != "1363200" ] || [ "$_hf6" != "2246400" ] || [ "$_upm" != "85" ]; then
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 80
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1363200
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 0
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 500
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 500
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_cond_freq 748800
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 1
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 0
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 0
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1152000
 					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 80
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 1958400
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 0
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 500
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 500
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1401600
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 2246400
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 1
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 0
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 0
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1209600
 					wr /proc/sys/walt/sched_conservative_pl 0
+					wr /proc/sys/walt/sched_downmigrate 75
+					wr /proc/sys/walt/sched_upmigrate 85
+					wr /proc/sys/walt/input_boost/input_boost_ms 60
+					wr /proc/sys/walt/input_boost/input_boost_freq "1152000 1152000 0 0 0 0 0 0"
 				fi
 				_fg_max="$(rd /dev/cpuctl/foreground/cpu.uclamp.max)"
 				_bg_max="$(rd /dev/cpuctl/background/cpu.uclamp.max)"
 				_ta_min="$(rd /dev/cpuctl/top-app/cpu.uclamp.min)"
-				if [ "$_fg_max" != "max" ] || [ "$_bg_max" != "35.00" ] || [ "$_ta_min" != "5.00" ]; then
+				if [ "$_fg_max" != "max" ] || [ "$_bg_max" != "35.00" ] || [ "$_ta_min" != "0.00" ]; then
 					wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
-					wr /dev/cpuctl/top-app/cpu.uclamp.min 5
+					wr /dev/cpuctl/top-app/cpu.uclamp.min 0
 					wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
 					wr /dev/cpuctl/foreground/cpu.uclamp.max max
 					wr /dev/cpuctl/background/cpu.uclamp.max 35
@@ -627,6 +637,10 @@ cmd_svooc_daemon() {
 			apply_svooc_once
 			sleep 5
 		else
+			# Guard ChronoEngine npu-daemon.log against runaway growth (in-place truncate > 512KB)
+			if [ -f /data/adb/modules/coloros_game_refresh/npu-daemon.log ]; then
+				[ "$(wc -c < /data/adb/modules/coloros_game_refresh/npu-daemon.log 2>/dev/null || echo 0)" -gt 524288 ] && : > /data/adb/modules/coloros_game_refresh/npu-daemon.log 2>/dev/null || true
+			fi
 			# Unplugged: release VOOC_CURR once and sleep 30s to minimize standby wakeups
 			if [ "$vooc_released" -eq 0 ]; then
 				vot_set VOOC_CURR 0 0
@@ -1427,266 +1441,6 @@ cmd_thermal_reset() {
 	cmd_thermal_get
 }
 
-# ---- RAM-Adaptive Disk Swap (OnePlus 13: 12GB->8GB, 16GB->8GB, 24GB->6GB) ----
-detect_ram_tier() {
-	local mem_kb mem_mb
-	mem_kb="$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)"
-	case "$mem_kb" in ''|*[!0-9]*) mem_kb=0 ;; esac
-	mem_mb=$((mem_kb / 1024))
-	if [ "$mem_mb" -le 13312 ]; then
-		RAM_TIER_GB=12
-		REC_SWAP_MB=8192
-		REC_SWAPPINESS=60
-	elif [ "$mem_mb" -le 19456 ]; then
-		RAM_TIER_GB=16
-		REC_SWAP_MB=8192
-		REC_SWAPPINESS=50
-	else
-		RAM_TIER_GB=24
-		REC_SWAP_MB=6144
-		REC_SWAPPINESS=30
-	fi
-}
-
-load_swap_defaults() {
-	SWAP_ENABLE=0
-	SWAP_SIZE_MB=0
-	SWAP_SWAPPINESS=0
-}
-
-load_swap_conf() {
-	load_swap_defaults
-	[ -r "$SWAP_CONF" ] && . "$SWAP_CONF" 2>/dev/null || true
-	case "$SWAP_ENABLE" in 0|1) ;; *) SWAP_ENABLE=1 ;; esac
-	case "$SWAP_SIZE_MB" in ''|*[!0-9]*) SWAP_SIZE_MB=0 ;; esac
-	case "$SWAP_SWAPPINESS" in ''|*[!0-9]*) SWAP_SWAPPINESS=0 ;; esac
-}
-
-save_swap_conf() {
-	cat > "$SWAP_CONF" <<EOF
-SWAP_ENABLE=$SWAP_ENABLE
-SWAP_SIZE_MB=$SWAP_SIZE_MB
-SWAP_SWAPPINESS=$SWAP_SWAPPINESS
-EOF
-}
-
-swap_busybox() {
-	if [ -x /data/adb/ksu/bin/busybox ]; then
-		echo "/data/adb/ksu/bin/busybox"
-	else
-		echo ""
-	fi
-}
-
-swap_run() {
-	local cmd="$1"
-	shift
-	local bb
-	bb="$(swap_busybox)"
-	if [ -n "$bb" ]; then
-		"$bb" "$cmd" "$@"
-	else
-		"$cmd" "$@"
-	fi
-}
-
-swap_detach_ours() {
-	local lp=""
-	[ -r "$DATA_DIR/.swap_loop" ] && lp="$(cat "$DATA_DIR/.swap_loop" 2>/dev/null | tr -d '\r\n')"
-	if [ -n "$lp" ]; then
-		swap_run swapoff "$lp" >/dev/null 2>&1 || swapoff "$lp" >/dev/null 2>&1 || true
-		swap_run losetup -d "$lp" >/dev/null 2>&1 || losetup -d "$lp" >/dev/null 2>&1 || true
-		rm -f "$DATA_DIR/.swap_loop"
-	fi
-	if grep -q "$SWAP_FILE" /proc/swaps 2>/dev/null; then
-		swap_run swapoff "$SWAP_FILE" >/dev/null 2>&1 || swapoff "$SWAP_FILE" >/dev/null 2>&1 || true
-	fi
-	# Also clean any stale loop device still backing SWAP_FILE
-	local stale
-	for stale in $(swap_run losetup -a 2>/dev/null | grep "$SWAP_FILE" | cut -d: -f1); do
-		swap_run swapoff "$stale" >/dev/null 2>&1 || true
-		swap_run losetup -d "$stale" >/dev/null 2>&1 || true
-	done
-}
-
-cmd_swap_off() {
-	swap_detach_ours
-	rm -f "$SWAP_FILE" 2>/dev/null || true
-	klog "swap disabled and swapfile removed"
-}
-
-cmd_swap_apply() {
-	mkdir -p "$DATA_DIR" 2>/dev/null
-	local lockdir="$DATA_DIR/.swap.lock"
-	if ! mkdir "$lockdir" 2>/dev/null; then
-		return 0
-	fi
-	load_swap_conf
-	detect_ram_tier
-
-	# Safety guard: CONFIG_MEMCOMP=y hooks mm/swapfile.c (swap_memcomp_transport);
-	# mounting a loop-backed disk swapfile alongside memcomp causes SIGBUS on swap-in (init panic).
-	if [ -d /sys/kernel/mm/memcomp ]; then
-		swap_detach_ours
-		rm -f "$SWAP_FILE" 2>/dev/null || true
-		rmdir "$lockdir" 2>/dev/null || true
-		return 0
-	fi
-
-	local eff_mb="$SWAP_SIZE_MB"
-	[ "$eff_mb" -le 0 ] && eff_mb="$REC_SWAP_MB"
-	local eff_sw="$SWAP_SWAPPINESS"
-	[ "$eff_sw" -le 0 ] && eff_sw="$REC_SWAPPINESS"
-
-	if [ "$SWAP_ENABLE" != "1" ]; then
-		swap_detach_ours
-		rm -f "$SWAP_FILE" 2>/dev/null || true
-		rmdir "$lockdir" 2>/dev/null || true
-		return 0
-	fi
-
-	# Check if our swap is already active with the exact requested size (compare in MB to avoid 32-bit mksh overflow >2GB)
-	local cur_lp="" cur_mb=0
-	[ -r "$DATA_DIR/.swap_loop" ] && cur_lp="$(cat "$DATA_DIR/.swap_loop" 2>/dev/null | tr -d '\r\n')"
-	if [ -f "$SWAP_FILE" ]; then
-		cur_mb="$(stat -c%s "$SWAP_FILE" 2>/dev/null | awk '{printf "%d", int($1 / 1048576)}')"
-		case "$cur_mb" in ''|*[!0-9]*) cur_mb=0 ;; esac
-	fi
-	if [ -n "$cur_lp" ] && grep -q "^${cur_lp}[[:space:]]" /proc/swaps 2>/dev/null && [ "$cur_mb" -eq "$eff_mb" ]; then
-		wr /proc/sys/vm/swappiness "$eff_sw"
-		wr /proc/sys/vm/page-cluster 0
-		rmdir "$lockdir" 2>/dev/null || true
-		return 0
-	fi
-
-	swap_detach_ours
-
-	# Verify /data has enough free space (target + 4GB safety margin, in KB)
-	local avail_kb existing_kb need_kb
-	avail_kb="$(df -k /data 2>/dev/null | awk 'NR==2 {print $4}')"
-	case "$avail_kb" in ''|*[!0-9]*) avail_kb=0 ;; esac
-	existing_kb=$((cur_mb * 1024))
-	need_kb=$(( (eff_mb + 4096) * 1024 ))
-	if [ $((avail_kb + existing_kb)) -lt "$need_kb" ]; then
-		klog "swap skipped: insufficient /data free space (avail=${avail_kb}KB need=${need_kb}KB)"
-		rmdir "$lockdir" 2>/dev/null || true
-		return 1
-	fi
-
-	if [ "$cur_mb" -ne "$eff_mb" ]; then
-		rm -f "$SWAP_FILE" 2>/dev/null || true
-		if command -v fallocate >/dev/null 2>&1; then
-			fallocate -l "${eff_mb}M" "$SWAP_FILE" 2>/dev/null || swap_run dd if=/dev/zero of="$SWAP_FILE" bs=1M count="$eff_mb" 2>/dev/null
-		else
-			swap_run dd if=/dev/zero of="$SWAP_FILE" bs=1M count="$eff_mb" 2>/dev/null
-		fi
-		chmod 0600 "$SWAP_FILE" 2>/dev/null || true
-	fi
-
-	if [ ! -f "$SWAP_FILE" ]; then
-		klog "swap error: failed to create $SWAP_FILE"
-		rmdir "$lockdir" 2>/dev/null || true
-		return 1
-	fi
-
-	# Attach via loop device (reliable on Android f2fs with inline encryption)
-	local lp=""
-	lp="$(swap_run losetup -f 2>/dev/null | tr -d '\r\n')"
-	if [ -n "$lp" ] && swap_run losetup "$lp" "$SWAP_FILE" >/dev/null 2>&1; then
-		if swap_run mkswap "$lp" >/dev/null 2>&1 && (swap_run swapon -p 10 "$lp" >/dev/null 2>&1 || swap_run swapon "$lp" >/dev/null 2>&1); then
-			printf '%s\n' "$lp" > "$DATA_DIR/.swap_loop"
-			wr /proc/sys/vm/swappiness "$eff_sw"
-			wr /proc/sys/vm/page-cluster 0
-			klog "swap enabled: ${eff_mb}MB (tier=${RAM_TIER_GB}GB, swappiness=${eff_sw}, dev=${lp})"
-			rmdir "$lockdir" 2>/dev/null || true
-			return 0
-		fi
-		swap_run losetup -d "$lp" >/dev/null 2>&1 || true
-	fi
-
-	# Fallback: direct file swapon
-	if swap_run mkswap "$SWAP_FILE" >/dev/null 2>&1 && (swap_run swapon -p 10 "$SWAP_FILE" >/dev/null 2>&1 || swap_run swapon "$SWAP_FILE" >/dev/null 2>&1); then
-		wr /proc/sys/vm/swappiness "$eff_sw"
-		wr /proc/sys/vm/page-cluster 0
-		klog "swap enabled: ${eff_mb}MB (tier=${RAM_TIER_GB}GB, swappiness=${eff_sw}, dev=file)"
-		rmdir "$lockdir" 2>/dev/null || true
-		return 0
-	fi
-
-	klog "swap error: swapon failed on $SWAP_FILE"
-	rmdir "$lockdir" 2>/dev/null || true
-	return 1
-}
-
-cmd_swap_get() {
-	load_swap_conf
-	detect_ram_tier
-
-	# Safety guard: CONFIG_MEMCOMP=y hooks mm/swapfile.c (swap_memcomp_transport);
-	# mounting a loop-backed disk swapfile alongside memcomp causes SIGBUS on swap-in (init panic).
-	if [ -d /sys/kernel/mm/memcomp ]; then
-		swap_detach_ours
-		rm -f "$SWAP_FILE" 2>/dev/null || true
-		rmdir "$lockdir" 2>/dev/null || true
-		return 0
-	fi
-	local eff_mb="$SWAP_SIZE_MB" eff_sw="$SWAP_SWAPPINESS"
-	[ "$eff_mb" -le 0 ] && eff_mb="$REC_SWAP_MB"
-	[ "$eff_sw" -le 0 ] && eff_sw="$REC_SWAPPINESS"
-
-	local active=0 total_kb=0 used_kb=0 dev=""
-	local lp=""
-	[ -r "$DATA_DIR/.swap_loop" ] && lp="$(cat "$DATA_DIR/.swap_loop" 2>/dev/null | tr -d '\r\n')"
-	if [ -r /proc/swaps ]; then
-		local line
-		line="$(awk -v lp="$lp" -v sf="$SWAP_FILE" '
-			NR>1 {
-				if ((lp != "" && $1 == lp) || $1 == sf) {
-					printf "%s %d %d", $1, $3, $4; exit
-				}
-			}
-		' /proc/swaps 2>/dev/null)"
-		if [ -n "$line" ]; then
-			active=1
-			read -r dev total_kb used_kb <<EOF
-$line
-EOF
-		fi
-	fi
-	local mc_block=0
-	[ -d /sys/kernel/mm/memcomp ] && mc_block=1
-	printf '{"ok":true,"enabled":%d,"size_mb":%d,"eff_size_mb":%d,"rec_size_mb":%d,"swappiness":%d,"eff_swappiness":%d,"rec_swappiness":%d,"ram_gb":%d,"active":%d,"total_kb":%d,"used_kb":%d,"dev":"%s","memcomp_conflict":%d}\n' \
-		"$SWAP_ENABLE" "$SWAP_SIZE_MB" "$eff_mb" "$REC_SWAP_MB" \
-		"$SWAP_SWAPPINESS" "$eff_sw" "$REC_SWAPPINESS" "$RAM_TIER_GB" \
-		"$active" "${total_kb:-0}" "${used_kb:-0}" "$(json_esc "$dev")" "$mc_block"
-}
-
-cmd_swap_set() {
-	load_swap_conf
-	local arg k v
-	for arg in "$@"; do
-		k="${arg%%=*}"
-		v="${arg#*=}"
-		case "$v" in ''|*[!0-9]*) continue ;; esac
-		case "$k" in
-			enabled) [ "$v" -le 1 ] && SWAP_ENABLE="$v" ;;
-			size_mb) [ "$v" -le 16384 ] && SWAP_SIZE_MB="$v" ;;
-			swappiness) [ "$v" -le 100 ] && SWAP_SWAPPINESS="$v" ;;
-		esac
-	done
-	save_swap_conf
-	cmd_swap_apply >/dev/null 2>&1 || true
-	cmd_swap_get
-}
-
-cmd_swap_reset() {
-	load_swap_defaults
-	save_swap_conf
-	cmd_swap_apply >/dev/null 2>&1 || true
-	klog "swap reset to RAM-adaptive defaults"
-	cmd_swap_get
-}
-
 # ---- Charge Session History & Logs API ----
 cmd_chg_sessions() {
 	mkdir -p "$SESS_DIR" 2>/dev/null
@@ -2021,11 +1775,6 @@ case "$CMD" in
 	thermal_set) cmd_thermal_set "$@" ;;
 	thermal_apply) cmd_thermal_apply ;;
 	thermal_reset) cmd_thermal_reset ;;
-	swap_get) cmd_swap_get ;;
-	swap_set) cmd_swap_set "$@" ;;
-	swap_apply) cmd_swap_apply ;;
-	swap_reset) cmd_swap_reset ;;
-	swap_off) cmd_swap_off ;;
 	hmbird_get) cmd_hmbird_get ;;
 	hmbird_set) cmd_hmbird_set "$@" ;;
 	hmbird_apps_list) cmd_hmbird_apps_list ;;

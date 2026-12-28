@@ -119,9 +119,8 @@ case "$KVER" in
 			klog "boot: uvctl skipped (disabled or missing)"
 		fi
 
-		# 4. Launch SVOOC / PLC background thermal guard & RAM-adaptive Swap setup
+		# 4. Launch SVOOC / PLC background thermal & WALT drift guard
 		"$CTL" svooc_daemon >/dev/null 2>&1 &
-		"$CTL" swap_apply >/dev/null 2>&1 &
 		# 4b. Launch wakeup storm suppressor & background timerslack coalescer
 		if [ -x "$MODDIR/bin/k618_wakeup" ]; then
 			K618_MODDIR="$MODDIR" "$MODDIR/bin/k618_wakeup" </dev/null >/dev/null 2>&1 &

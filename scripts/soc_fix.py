@@ -181,6 +181,14 @@ EDITS = [
      "\t\tif (IS_ERR(drvdata->pclk))\n"
      "\t\t\treturn -ENODEV;\n"
      "\t}\n"),
+    # Qualcomm's SCMI vendor protocol asks for a 128-byte reply. 6.18's mailbox transport carries at
+    # most 104 (SCMI_SHMEM_MAX_PAYLOAD_SIZE; 6.6: 128) and xfer_get_init() refuses more with -ERANGE,
+    # so every message to the CPUCP failed before it was sent: "qcom,memlat: Failed to configure common
+    # events: -34", and with it memlat's CPUCP monitors, c1dcvs, the LLCC heuristics, MPAM and the PMU
+    # map. 0 is the transport's own maximum (origin daea185 / walunt236 3701d34)
+    ("drivers/firmware/arm_scmi/qcom_scmi_vendor.c",
+     "#define\tSCMI_MAX_TX_RX_SIZE\t\t128\n",
+     "#define\tSCMI_MAX_TX_RX_SIZE\t\t0\t/* op13: the transport's maximum (scripts/soc_fix.py) */\n"),
     # Native rpmh-regulator sync_state (palazik e554cce, issue #5): release all safe rails'
     # boot proxy votes once sdam@7000 + regulator-ocp-notifier bind, keeping GFX/MXC/L11B
     # (releasing those three crashes with Minidump).

@@ -522,6 +522,9 @@ prepare "$P1" "$ROOT/src/mods8750"
 # fixes that are not API changes: 6.18 warnings and log floods (scripts/vendor_fix.py; the display
 # driver build_display.sh copies from this tree gets them too)
 python3 -I "$ROOT/scripts/vendor_fix.py" "$P1/tree"
+# ColorOS' data sharing driver: the published source is empty on 6.1 and later (origin 16a07c0)
+patch -d "$P1/tree" -p1 --no-backup-if-mismatch < "$ROOT/device/op13/oplus_vnet.patch" \
+	|| { echo "build_vendor: device/op13/oplus_vnet.patch does not apply"; exit 1; }
 # oplus_fix.py skips an edit whose old text it does not find, silently: a OnePlus 13 driver would
 # build without its fix, or fail and come from the OnePlus 15 tree. These must have landed:
 # <path in the tree>|<text it must contain>, or |!<text it must not> (walunt236/op13_kernel_6.18, c054cc4)
@@ -542,6 +545,9 @@ vendor/oplus/kernel/mm/mm_osvelte/lowmem-dbg.c|kill_pid(task_tgid(bad_process), 
 vendor/oplus/kernel/charger/v2/charger_ic/oplus_hal_adsp.c|op13_fw_usb_type(resp_msg->value) : resp_msg->value;	/* op13 */
 vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/inc/wlan_hdd_main.h|avoid mutex_lock(NULL) on 6.7+
 vendor/oplus/kernel/dfr/common/shutdown_detect/shutdown_detect.c|!bdev->bd_inode
+vendor/oplus/kernel/cpu/midas/v1_gki/midas_ioctl.c|task = p->group_leader;	/* op13
+vendor/oplus/kernel/charger/v2/ufcs/ufcs_policy_engine.c|wait_event_idle(class->sm_wq
+vendor/oplus/kernel/network/oplus_vnet/oplus_vnet.c|IFLA_OVNET_PEER_V6
 FIXES
 [ -z "$fixbad" ] || { echo "build_vendor: a OnePlus 13 driver fix did not land (above)"; exit 1; }
 echo "build_vendor: fix check: the OnePlus 13 tree has its driver fixes"

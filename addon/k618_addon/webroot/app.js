@@ -39,7 +39,7 @@
       meta.name = 'theme-color';
       document.head.appendChild(meta);
     }
-    meta.content = isDark ? '#000000' : '#f4f6f5';
+    meta.content = isDark ? '#000000' : '#f4f5f7';
     const ico = document.getElementById('ico-theme');
     if (ico) {
       if (theme === 'dark') {
@@ -241,10 +241,6 @@
       t_ds_d: '数值越低，前台打开大应用时越少等待压缩、跟手度更好（自动推荐：12G→50 / 16G→45 / 24G→35）。',
       t_mp: '允许压缩内存最大占比 (%)',
       t_mp_d: '限制逻辑压缩池占总内存的比例（自动推荐：12G→85% / 16G→75% / 24G→60%）。',
-      tun_recomp: '冷数据二次深度压缩',
-      tun_recomp_d: '对很久不用的压缩内存再压一遍省空间，但会增加一点耗电，日常建议关闭。',
-      tun_dedup: '相同内存内容合并',
-      tun_dedup_d: '查找并合并重复内存页省空间，会带来一定 CPU 开销，日常建议关闭。',
       sec_vm: '流畅度与读写缓冲',
       tun_vm: '系统内存与磁盘缓冲',
       t_wm: '预留空闲内存水位 (10~500)',
@@ -290,10 +286,8 @@
       wk_lpm_enable_d: '仅熄屏深睡时置 1 抑制自唤醒，亮屏自动保持原厂 0；关闭后熄屏也不再写入。',
       wk_onms_lbl: '亮屏聚合间隔',
       wk_offms_lbl: '熄屏聚合间隔',
-      wk_busy_lbl: '高负载放行灵敏度',
       wk_onms_sheet_title: '选择亮屏聚合间隔',
       wk_offms_sheet_title: '选择熄屏聚合间隔',
-      wk_busy_sheet_title: '选择高负载放行灵敏度',
       wk_onms_10: '10ms',
       wk_onms_25: '25ms 推荐',
       wk_onms_50: '50ms',
@@ -306,12 +300,6 @@
       wk_offms_50_d: '熄屏后更积极聚合，省电优先。',
       wk_offms_100_d: '默认值，兼顾熄屏省电与响应。',
       wk_offms_200_d: '深度熄屏聚合，进一步降低待机唤醒。',
-      wk_busy_100: '保守 1.0 核',
-      wk_busy_135: '均衡 1.35 核 推荐',
-      wk_busy_200: '省电 2.0 核',
-      wk_busy_100_d: '负载达到 1.0 核即放行高负载模式，响应更积极。',
-      wk_busy_135_d: '默认平衡值，推荐大多数场景。',
-      wk_busy_200_d: '仅当负载超过 2.0 核才放行，优先省电。',
       wk_apps_btn: '豁免白名单',
       wk_apps_title: '豁免应用白名单',
       wk_apps_search_ph: '搜索应用名或包名…',
@@ -573,10 +561,6 @@
       t_ds_d: 'Lower values keep foreground apps snappier (default 40).',
       t_mp: 'Max Compressed RAM Share (%)',
       t_mp_d: 'Max RAM percentage used for compression (default 55).',
-      tun_recomp: 'Re-compress Cold Pages',
-      tun_recomp_d: 'Saves slightly more RAM at a small battery cost (default off).',
-      tun_dedup: 'Merge Duplicate RAM Pages',
-      tun_dedup_d: 'Deduplicates identical pages at extra CPU cost (default off).',
       sec_vm: 'Smoothness & Storage Buffer',
       tun_vm: 'Memory & Writeback Tuning',
       t_wm: 'Free Memory Reserve Level',
@@ -622,10 +606,8 @@
       wk_lpm_enable_d: 'Only writes 1 during screen-off deep sleep; keeps stock 0 while screen-on. Turn off to never modify prediction_disabled.',
       wk_onms_lbl: 'Screen-On Aggregation Interval',
       wk_offms_lbl: 'Screen-Off Aggregation Interval',
-      wk_busy_lbl: 'High-Load Release Sensitivity',
       wk_onms_sheet_title: 'Select Screen-On Aggregation Interval',
       wk_offms_sheet_title: 'Select Screen-Off Aggregation Interval',
-      wk_busy_sheet_title: 'Select High-Load Release Sensitivity',
       wk_onms_10: '10ms',
       wk_onms_25: '25ms (Recommended)',
       wk_onms_50: '50ms',
@@ -638,12 +620,6 @@
       wk_offms_50_d: 'More aggressive coalescing while the screen is off.',
       wk_offms_100_d: 'Default value balancing standby savings and response.',
       wk_offms_200_d: 'Deep screen-off coalescing for lower idle wakeups.',
-      wk_busy_100: 'Conservative 1.0 core',
-      wk_busy_135: 'Balanced 1.35 cores (Recommended)',
-      wk_busy_200: 'Power Saver 2.0 cores',
-      wk_busy_100_d: 'Releases high-load mode at 1.0 core for faster response.',
-      wk_busy_135_d: 'Balanced default, recommended for most scenarios.',
-      wk_busy_200_d: 'Only releases above 2.0 cores, prioritizing power savings.',
       wk_apps_btn: 'Exempt List',
       wk_apps_title: 'Exemption Whitelist',
       wk_apps_search_ph: 'Search app name or package…',
@@ -1029,23 +1005,30 @@
       document.getElementById('ov-soc').textContent = `${b.soc}%`;
       const pEl = document.getElementById('ov-power');
       const pVal = (b.power_mw / 1000).toFixed(2);
+      pEl.style.color = '';
+      pEl.classList.remove('val-alert', 'val-good');
       if (b.ibat_ma < 0) {
         pEl.textContent = `+${pVal} W`;
-        pEl.style.color = 'var(--coui-green, #16a34a)';
+        pEl.classList.add('val-good');
       } else if (b.ibat_ma > 0) {
         pEl.textContent = `-${pVal} W`;
-        pEl.style.color = '';
+        pEl.classList.add('val-alert');
       } else {
         pEl.textContent = '0.00 W';
-        pEl.style.color = '';
       }
       document.getElementById('ov-ibat').textContent = `${b.ibat_ma} mA`;
       document.getElementById('ov-vcells').textContent = `${b.vbat1_mv}/${b.vbat2_mv}`;
       document.getElementById('ov-vdiff').textContent = `${b.vdiff_mv} mV`;
       document.getElementById('ov-vbus').textContent = `${b.vbus_mv} mV`;
-      document.getElementById('ov-btemp').textContent = `${(b.batt_temp_deci / 10).toFixed(1)}°C`;
-      document.getElementById('ov-btb').textContent = b.btb_temp_deci > 0 ? `${(b.btb_temp_deci / 10).toFixed(1)}°C` : '--';
-      document.getElementById('ov-stemp').textContent = (b.shell_temp_deci > 0 && b.shell_temp_deci < 1000) ? `${(b.shell_temp_deci / 10).toFixed(1)}°C` : '--';
+      const bTempEl = document.getElementById('ov-btemp');
+      bTempEl.textContent = `${(b.batt_temp_deci / 10).toFixed(1)}°C`;
+      bTempEl.classList.toggle('val-alert', b.batt_temp_deci >= 420);
+      const btbEl = document.getElementById('ov-btb');
+      btbEl.textContent = b.btb_temp_deci > 0 ? `${(b.btb_temp_deci / 10).toFixed(1)}°C` : '--';
+      btbEl.classList.toggle('val-alert', b.btb_temp_deci >= 450);
+      const sTempEl = document.getElementById('ov-stemp');
+      sTempEl.textContent = (b.shell_temp_deci > 0 && b.shell_temp_deci < 1000) ? `${(b.shell_temp_deci / 10).toFixed(1)}°C` : '--';
+      sTempEl.classList.toggle('val-alert', b.shell_temp_deci >= 420 && b.shell_temp_deci < 1000);
 
       document.getElementById('ov-soh-pill').textContent = b.soh > 0 ? `${lang === 'zh' ? '寿命 ' : 'SOH '}${b.soh}%` : '--';
       document.getElementById('ov-qmax').textContent = b.qmax > 0 ? `${b.qmax} mAh` : '--';
@@ -1053,7 +1036,9 @@
       document.getElementById('ov-rm').textContent = b.rm > 0 ? `${b.rm} mAh` : '--';
       document.getElementById('ov-cc').textContent = lang === 'zh' ? `${b.cc} 次` : `${b.cc}`;
       document.getElementById('ov-rsoc').textContent = b.real_soc_str ? `${b.real_soc_str}%` : `${b.chip_soc}%`;
-      document.getElementById('ov-hot').textContent = b.hotspot_temp_deci > 0 ? `${(b.hotspot_temp_deci / 10).toFixed(1)}°C` : '--';
+      const hotEl = document.getElementById('ov-hot');
+      hotEl.textContent = b.hotspot_temp_deci > 0 ? `${(b.hotspot_temp_deci / 10).toFixed(1)}°C` : '--';
+      hotEl.classList.toggle('val-alert', b.hotspot_temp_deci >= 480);
       document.getElementById('ov-btype').textContent = b.type || '--';
       document.getElementById('ov-manu').textContent = b.manu_date || '--';
       document.getElementById('ov-shutv').textContent = b.shutdown_mv > 0 ? `${b.shutdown_mv} mV` : '--';
@@ -2045,7 +2030,6 @@
     }
     setWakeupOptUI('onms', Number(d.slack_on_ms) || 25);
     setWakeupOptUI('offms', Number(d.slack_off_ms) || 100);
-    setWakeupOptUI('busy', Number(d.busy_thresh) || 135);
     if (wkOptKind && document.getElementById('wk-opt-sheet').classList.contains('open')) {
       openWkOptSheet(wkOptKind);
     }
@@ -2186,23 +2170,32 @@
     } catch (_) {}
   }
 
+  const tabLoadTs = { overview: 0, charging: 0, uvctl: 0, tuning: 0 };
+  let suppressDockClick = false;
+
   function switchTab(tab, pushHistory = true) {
     const prevBtn = document.querySelector('.tab-btn.active');
     const prevTab = prevBtn ? prevBtn.getAttribute('data-tab') : 'overview';
     if (prevTab === tab) return;
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === tab));
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + tab));
+    if (typeof syncDockLens === 'function') syncDockLens(tab, true);
     if (pushHistory && tab !== 'overview') {
       pushNavState('tab:' + tab);
     }
-    if (tab === 'overview') loadOverview();
-    if (tab === 'charging') { lockAllSliders(); loadCharging(); }
-    if (tab === 'uvctl') loadUvctl();
-    if (tab === 'tuning') loadTuning();
+    const now = Date.now();
+    if (now - (tabLoadTs[tab] || 0) > 3000) {
+      tabLoadTs[tab] = now;
+      if (tab === 'overview') loadOverview();
+      if (tab === 'charging') { lockAllSliders(); loadCharging(); }
+      if (tab === 'uvctl') loadUvctl();
+      if (tab === 'tuning') loadTuning();
+    }
   }
 
   document.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      if (suppressDockClick) { e.preventDefault(); e.stopPropagation(); return; }
       switchTab(btn.getAttribute('data-tab'), true);
     });
   });
@@ -2223,9 +2216,10 @@
       closeSessSheet();
       return;
     }
-    const uvSheet = document.getElementById('uv-sheet');
-    if (uvSheet && uvSheet.classList.contains('open')) {
-      closeUvSheet();
+    const modeSheet = document.getElementById('mode-sheet');
+    if (modeSheet && modeSheet.classList.contains('open')) {
+      document.getElementById('mode-scrim').classList.remove('open');
+      modeSheet.classList.remove('open');
       return;
     }
     if (document.getElementById('confirm-sheet').classList.contains('open')) {
@@ -2552,8 +2546,182 @@
     } catch (_) { toast(t('gpu_uv_failed')); }
   });
 
+  // ---- Lightweight GPU-Composited Elastic Drag & Dock Lens (Zero rAF Jank) ----
+  function rubberBand(delta, limit) {
+    if (!delta) return 0;
+    const sign = delta < 0 ? -1 : 1;
+    const abs = Math.abs(delta);
+    return sign * limit * (1 - Math.exp(-abs / (limit * 2.2)));
+  }
+
+  // Elastic drag-rebound on buttons only when actively dragged > 5px (taps stay 0ms CSS)
+  const DRAG_SEL = '.btn, .icon-btn, .coui-select-btn, .tier-btn, .subpage-back, .sheet-opt, .confirm-pill, .slider-lock-btn';
+  let dragEl = null, dragPid = -1, dragX0 = 0, dragY0 = 0, dragMoved = false;
+
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target && e.target.closest ? e.target.closest(DRAG_SEL) : null;
+    if (!el || el.disabled) return;
+    dragEl = el; dragPid = e.pointerId;
+    dragX0 = e.clientX; dragY0 = e.clientY; dragMoved = false;
+  }, { passive: true });
+
+  document.addEventListener('pointermove', (e) => {
+    if (!dragEl || e.pointerId !== dragPid) return;
+    const rawX = e.clientX - dragX0, rawY = e.clientY - dragY0;
+    if (!dragMoved && (Math.abs(rawX) > 4 || Math.abs(rawY) > 4)) {
+      dragMoved = true;
+      dragEl.style.transition = 'none';
+      if (dragEl.classList.contains('icon-btn')) {
+        try { dragEl.setPointerCapture(dragPid); } catch (_) {}
+      }
+    }
+    if (!dragMoved) return;
+    const isIcon = dragEl.classList.contains('icon-btn');
+    const dx = rubberBand(rawX, isIcon ? 28 : 18);
+    const dy = rubberBand(rawY, isIcon ? 22 : 12);
+    dragEl.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,0) scale(0.95)`;
+  }, { passive: true });
+
+  function endBtnDrag(e) {
+    if (!dragEl || (e && e.pointerId !== dragPid)) return;
+    const el = dragEl;
+    if (dragMoved && el.classList.contains('icon-btn')) {
+      try { el.releasePointerCapture(dragPid); } catch (_) {}
+    }
+    dragEl = null; dragPid = -1;
+    if (dragMoved) {
+      el.style.transition = 'transform 0.46s cubic-bezier(0.22, 1.52, 0.36, 1)';
+      el.style.transform = '';
+      setTimeout(() => { if (el) el.style.transition = ''; }, 480);
+    }
+  }
+  document.addEventListener('pointerup', endBtnDrag, { passive: true });
+  document.addEventListener('pointercancel', endBtnDrag, { passive: true });
+
+  // Draggable Floating Glass Dock Lens (Zero-Flicker GPU CSS Transition)
+  let syncDockLens = () => {};
+  (() => {
+    const dock = document.getElementById('coui-tabbar');
+    const lens = document.getElementById('tabbar-lens');
+    if (!dock || !lens) return;
+    const tabs = Array.from(dock.querySelectorAll('.tab-btn'));
+    const tabNames = tabs.map((b) => b.getAttribute('data-tab'));
+
+    function slotWidth() {
+      return Math.max(1, (dock.clientWidth - 12) / tabs.length);
+    }
+
+    syncDockLens = (tabName, animate = true) => {
+      const idx = Math.max(0, tabNames.indexOf(tabName));
+      const targetX = idx * slotWidth();
+      if (!animate) lens.classList.add('dragging');
+      lens.classList.add('visible');
+      lens.style.transform = `translate3d(${targetX.toFixed(1)}px,0,0)`;
+      if (!animate) requestAnimationFrame(() => lens.classList.remove('dragging'));
+    };
+
+    let dragging = false, moved = false, pid = -1, startX = 0;
+
+    dock.addEventListener('pointerdown', (e) => {
+      pid = e.pointerId; dragging = true; moved = false; startX = e.clientX;
+      lens.classList.add('visible');
+    });
+
+    dock.addEventListener('pointermove', (e) => {
+      if (!dragging || e.pointerId !== pid) return;
+      if (!moved && Math.abs(e.clientX - startX) > 8) {
+        moved = true;
+        lens.classList.add('dragging');
+        try { dock.setPointerCapture(pid); } catch (_) {}
+      }
+      if (!moved) return;
+      const rect = dock.getBoundingClientRect();
+      const sw = slotWidth();
+      const maxX = (tabs.length - 1) * sw;
+      const rawX = e.clientX - rect.left - 6 - sw / 2;
+      const clampedX = rawX < 0 ? rubberBand(rawX, 10) : (rawX > maxX ? maxX + rubberBand(rawX - maxX, 10) : rawX);
+      lens.style.transform = `translate3d(${clampedX.toFixed(1)}px,0,0) scale(1.05,0.96)`;
+    });
+
+    function endDockDrag(e) {
+      if (!dragging || e.pointerId !== pid) return;
+      dragging = false;
+      try { dock.releasePointerCapture(pid); } catch (_) {}
+      pid = -1;
+      lens.classList.remove('dragging');
+      if (moved) {
+        suppressDockClick = true;
+        setTimeout(() => { suppressDockClick = false; }, 120);
+        const rect = dock.getBoundingClientRect();
+        const sw = slotWidth();
+        const idx = Math.max(0, Math.min(tabs.length - 1, Math.floor((e.clientX - rect.left - 6) / sw)));
+        const targetTab = tabNames[idx];
+        const curBtn = dock.querySelector('.tab-btn.active');
+        if (curBtn && curBtn.getAttribute('data-tab') !== targetTab) {
+          switchTab(targetTab, true);
+        } else {
+          syncDockLens(targetTab, true);
+        }
+      }
+    }
+
+    dock.addEventListener('pointerup', endDockDrag);
+    dock.addEventListener('pointercancel', endDockDrag);
+    window.addEventListener('resize', () => {
+      const cur = dock.querySelector('.tab-btn.active');
+      if (cur) syncDockLens(cur.getAttribute('data-tab'), false);
+    });
+    requestAnimationFrame(() => syncDockLens('overview', false));
+  })();
+
+  // ---- System Monet Dynamic Color (NoMount-style Android overlay lookup) ----
+  function parseOverlayHex(str) {
+    const m = String(str || '').match(/#(?:[0-9a-fA-F]{2})?([0-9a-fA-F]{6})\b/);
+    return m ? ('#' + m[1].toLowerCase()) : null;
+  }
+
+  function contrastFg(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.58 ? '#141416' : '#ffffff';
+  }
+
+  function applyMonetColors(pair) {
+    if (!pair || !pair.light || !pair.dark) return;
+    const root = document.documentElement.style;
+    root.setProperty('--coui-monet-light', pair.light);
+    root.setProperty('--coui-monet-fg-light', contrastFg(pair.light));
+    root.setProperty('--coui-monet-dark', pair.dark);
+    root.setProperty('--coui-monet-fg-dark', contrastFg(pair.dark));
+  }
+
+  try {
+    const cached = JSON.parse(localStorage.getItem('k618_monet') || 'null');
+    if (cached && cached.light && cached.dark) applyMonetColors(cached);
+  } catch (_) {}
+
+  async function syncSystemMonet() {
+    try {
+      const res = await execCmd(
+        'cmd overlay lookup android android:color/system_accent1_600 2>/dev/null; echo "|"; cmd overlay lookup android android:color/system_accent1_200 2>/dev/null'
+      );
+      if (!res || !res.stdout) return;
+      const parts = res.stdout.split('|');
+      const light = parseOverlayHex(parts[0]);
+      const dark = parseOverlayHex(parts[1]);
+      if (light && dark) {
+        const pair = { light, dark };
+        applyMonetColors(pair);
+        localStorage.setItem('k618_monet', JSON.stringify(pair));
+      }
+    } catch (_) {}
+  }
+
   applyTheme();
   applyI18n();
+  syncSystemMonet();
+  tabLoadTs.overview = Date.now();
   loadOverview();
   setInterval(() => {
     if (document.getElementById('tab-overview').classList.contains('active')) {

@@ -8,7 +8,7 @@ if [ -f "$MODDIR/.svooc_daemon.pid" ]; then
 	rm -f "$MODDIR/.svooc_daemon.pid"
 fi
 [ -x "$MODDIR/bin/k618_ctl.sh" ] && "$MODDIR/bin/k618_ctl.sh" svooc_reset >/dev/null 2>&1 || true
-[ -x "$MODDIR/bin/k618_ctl.sh" ] && "$MODDIR/bin/k618_ctl.sh" swap_off >/dev/null 2>&1 || true
+[ -f /data/adb/k618_swapfile ] && { swapoff /data/adb/k618_swapfile 2>/dev/null || true; rm -f /data/adb/k618_swapfile 2>/dev/null || true; }
 [ -x "$MODDIR/bin/k618_ctl.sh" ] && "$MODDIR/bin/k618_ctl.sh" wakeup_set enabled=0 >/dev/null 2>&1 || true
 [ -x "$MODDIR/bin/k618_ctl.sh" ] && "$MODDIR/bin/k618_ctl.sh" gpu_uv_reset >/dev/null 2>&1 || true
 

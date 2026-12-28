@@ -1116,6 +1116,22 @@ EDITS = [
      "\t.proc_lseek\t\t= default_llseek,\n"
      "};\n",
      "proc_async_ux_flag_ioctl"),
+    # midas looks the process' main thread up by number and reads its name unchecked, after the RCU
+    # read section: a NULL pointer in a PID namespace or when not found (origin 16a07c0 / Goldzxcbug a48f4c1)
+    ("midas/v1_gki/midas_ioctl.c",
+     "\t\trcu_read_lock();\n"
+     "\t\ttask = find_task_by_vpid(midas_mmap_buf.entrys[i].id[ID_TGID]);\n"
+     "\t\trcu_read_unlock();\n"
+     "\t\tstrncpy(midas_mmap_buf.entrys[i].tgid_name, task->comm, TASK_COMM_LEN);\n",
+     "\t\trcu_read_lock();\n"
+     "\t\ttask = p->group_leader;\t/* op13: scripts/oplus_fix.py */\n"
+     "\t\tstrncpy(midas_mmap_buf.entrys[i].tgid_name, task->comm, TASK_COMM_LEN);\n"
+     "\t\trcu_read_unlock();\n"),
+    # UFCS' state machine thread waits for the next charger: uninterruptible counted as 1.0 load and
+    # hung task. TASK_IDLE is the same wait without either (origin 16a07c0 / Goldzxcbug)
+    ("ufcs/ufcs_policy_engine.c",
+     "\t\twait_event(class->sm_wq, class->sm_task_wakeup);\n",
+     "\t\twait_event_idle(class->sm_wq, class->sm_task_wakeup);\t/* op13: scripts/oplus_fix.py */\n"),
 ]
 
 
