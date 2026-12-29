@@ -28,7 +28,8 @@ select_memcomp() {
 select_memcomp
 
 # Session and thermal markers describe kernel state from one boot only.
-rm -f "$MODDIR/data/.active_session" "$MODDIR/data/.tz_cache" \
+rm -rf "$MODDIR/data/.walt_lock" "$MODDIR/data/.walt_lock.reclaim"
+rm -f "$MODDIR/data/.active_session" "$MODDIR/data/.tz_cache" "$MODDIR/data/.curr_unit" \
     "$MODDIR/data/.thermal_active" "$MODDIR/data/.thermal_tripped" "$MODDIR/data/.svooc_active"
 
 # Protect 7.3 kernel modules from ColorOS scripts attempting to rmmod or insmod stock 6.6 .ko

@@ -883,7 +883,7 @@ diff --git a/cpu/sched/sched_assist/sa_binder.c b/cpu/sched/sched_assist/sa_bind
 new file mode 100644
 --- /dev/null
 +++ b/cpu/sched/sched_assist/sa_binder.c
-@@ -0,0 +1,307 @@
+@@ -0,0 +1,318 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* ColorOS 17 async Binder UX for the Rust driver. */
 +#include <linux/compat.h>
@@ -1105,7 +1105,7 @@ new file mode 100644
 +	struct sa_binder_ux **slot, *ux, *new_ux = NULL;
 +	struct rq_flags flags;
 +	struct rq *rq;
-+	bool arm = false;
++	bool arm = false, retried = false;
 +
 +	if (!ots)
 +		return;
@@ -1120,6 +1120,7 @@ new file mode 100644
 +		return;
 +	}
 +
++retry:
 +	rq = task_rq_lock(p, &flags);
 +	ux = *slot;
 +	if (!start) {
@@ -1128,7 +1129,17 @@ new file mode 100644
 +			clear_async_ux(ux);
 +		goto out;
 +	}
++	if (!ux && !new_ux && !retried && !(p->flags & PF_EXITING)) {
++		task_rq_unlock(rq, p, &flags);
++		retried = true;
++		new_ux = kzalloc(sizeof(*new_ux), GFP_ATOMIC);
++		if (new_ux)
++			goto retry;
++		return;
++	}
 +	if ((ux && ux->id) || (!ux && !new_ux) || (p->flags & PF_EXITING) ||
++	    !READ_ONCE(async_ux_enable) ||
++	    !READ_ONCE(global_sched_assist_enabled) ||
 +	    !sa_binder_inherit(p, true))
 +		goto out;
 +

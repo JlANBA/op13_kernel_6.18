@@ -30,7 +30,9 @@ for f in "$old"/*.conf "$old"/.cvchg_disabled "$old"/.uvctl_disabled; do
     [ ! -e "$f" ] || copy_file "$f" "$MODPATH/${f##*/}"
 done
 copy_tree "$old/data" "$MODPATH/data"
-rm -f "$MODPATH/data/.active_session" "$MODPATH/data/.tz_cache"
+rm -rf "$MODPATH/data/.walt_lock" "$MODPATH/data/.walt_lock.reclaim"
+rm -f "$MODPATH/data/.active_session" "$MODPATH/data/.tz_cache" "$MODPATH/data/.curr_unit" \
+    "$MODPATH/data/.thermal_active" "$MODPATH/data/.thermal_tripped" "$MODPATH/data/.svooc_active" "$MODPATH/data/.walt.lock"
 mkdir -p "$MODPATH/data/logs"
 [ -f "$MODPATH/bushi_thermal.conf" ] || echo THERMAL_ENABLE=0 > "$MODPATH/bushi_thermal.conf"
 [ -f "$MODPATH/bushi_tuning.conf" ] || printf 'WALT_OPT=1\nDEEP_SLEEP_SYNC=1\nART_ISA_OPT=1\nPTSHARE_AUTO=1\n' > "$MODPATH/bushi_tuning.conf"

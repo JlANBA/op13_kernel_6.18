@@ -17,9 +17,13 @@ fi
 while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done
 enabled "$MODDIR" || exit 0
 
-sh "$CTL" apply_tuning
-sh "$CTL" thermal_apply
-(sleep 25; enabled "$MODDIR" && sh "$CTL" apply_tuning) &
+sh "$CTL" apply_tuning || klog "service: 首次应用调优失败"
+sh "$CTL" thermal_apply || klog "service: 首次应用温控失败"
+(
+    sleep 25
+    enabled "$MODDIR" || exit 0
+    sh "$CTL" apply_tuning || klog "service: 延迟应用调优失败"
+) &
 
 for lun in /sys/bus/scsi/devices/0:0:0:*; do
     [ -w "$lun/power/autosuspend_delay_ms" ] && [ -w "$lun/power/control" ] || continue

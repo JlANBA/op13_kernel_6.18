@@ -14,6 +14,11 @@ CVCHG_DIR="$MODDIR/cvchg"
 WALT_STATE="$DATA_DIR/.walt_state"
 WALT_RESTORE_INFO="$DATA_DIR/.walt_last_restore"
 WALT_LOCK_DIR="$DATA_DIR/.walt_lock"
+WALT_LOCK_FILE="$DATA_DIR/.walt.lock"
+WALT_LOCK_MODE=""
+WALT_LOCK_OWNER=""
+CURR_UNIT_CACHE="$DATA_DIR/.curr_unit"
+SVOOC_DAEMON_CLEANED=0
 
 # Migrated files are data, never shell programs.
 read_settings() {
@@ -135,6 +140,41 @@ psy_batt_temp_deci() {
 	fi
 	echo "$raw"
 	return 0
+}
+
+# Read /sys/class/power_supply/battery/current_now and normalize to mA.
+# Latch uA mode for this boot once a value outside [-25000, 25000] is seen,
+# so subsequent low trickle/bypass currents are still converted from uA to mA.
+psy_batt_current_ma() {
+	local raw bid cache_bid="" cache_unit="" unit="ma" tmp
+	raw="$(rd /sys/class/power_supply/battery/current_now)"
+	is_signed_int "$raw" || { echo 0; return 0; }
+	bid="$(sys_boot_id)"
+	if [ -r "$CURR_UNIT_CACHE" ]; then
+		read -r cache_bid cache_unit < "$CURR_UNIT_CACHE" 2>/dev/null || true
+		[ "$cache_bid" = "$bid" ] && [ "$cache_unit" = "ua" ] && unit="ua"
+	fi
+	if [ "$raw" -gt 25000 ] || [ "$raw" -lt -25000 ]; then
+		if [ "$unit" != "ua" ]; then
+			unit="ua"
+			mkdir -p "$DATA_DIR" 2>/dev/null || true
+			tmp="$CURR_UNIT_CACHE.tmp.$$"
+			if printf '%s %s\n' "$bid" "ua" > "$tmp" 2>/dev/null; then
+				mv -f "$tmp" "$CURR_UNIT_CACHE" 2>/dev/null || rm -f "$tmp" 2>/dev/null
+			else
+				rm -f "$tmp" 2>/dev/null
+			fi
+		fi
+	fi
+	if [ "$unit" = "ua" ]; then
+		if [ "$raw" -ge 0 ]; then
+			echo $(( (raw + 500) / 1000 ))
+		else
+			echo $(( (raw - 500) / 1000 ))
+		fi
+	else
+		echo "$raw"
+	fi
 }
 
 # On-demand display fallback for skin/shell temperature when horae shell_front/frame/back
@@ -566,15 +606,15 @@ cmd_sleep_get() {
 }
 
 vot_set() {
-	local name="$1" active="$2" val="$3"
+	local name="$1" active="$2" val="$3" rc=0
 	local dir="/proc/oplus-votable/$name"
 	[ -d "$dir" ] || return 1
 	if [ "$active" = "1" ]; then
-		wr "$dir/force_val" "$val"
-		wr "$dir/force_active" "1"
+		wr "$dir/force_val" "$val" && wr "$dir/force_active" "1"
 	else
-		wr "$dir/force_active" "0"
-		wr "$dir/force_val" "0"
+		wr "$dir/force_active" "0" || rc=1
+		wr "$dir/force_val" "0" || rc=1
+		return "$rc"
 	fi
 }
 
@@ -884,10 +924,11 @@ apply_vm_tuning() {
 }
 
 apply_tuning() {
+	local rc=0
 	load_tuning_conf
 	apply_vm_tuning
-	apply_walt
-	return 0
+	apply_walt || rc=$?
+	return "$rc"
 }
 
 # ---- WALT Daily Scheduling (system / powersave / balanced / performance) ----
@@ -902,44 +943,127 @@ walt_boot_id() {
 	printf '%s' "${bid:-unknown}"
 }
 
+walt_flock_bin() {
+	if [ -x /system/bin/flock ]; then
+		printf '%s' /system/bin/flock
+		return 0
+	fi
+	command -v flock 2>/dev/null || return 1
+}
+
+walt_pid_start() {
+	local pid="$1" stat_line rest state st
+	[ -r "/proc/$pid/stat" ] || return 1
+	stat_line="$(cat "/proc/$pid/stat" 2>/dev/null)" || return 1
+	case "$stat_line" in
+		*') '*) rest="${stat_line##*) }" ;;
+		*) return 1 ;;
+	esac
+	set -- $rest
+	state="$1"
+	st="${20}"
+	[ -n "$state" ] && [ "$state" != "Z" ] && is_uint "$st" || return 1
+	printf '%s' "$st"
+}
+
+walt_owner_is_stale() {
+	local owner="$1" bid pid start cur_bid cur_start
+	[ -n "$owner" ] || return 1
+	IFS=':' read -r bid pid start <<EOF
+$owner
+EOF
+	is_uint "$pid" && is_uint "$start" && [ -n "$bid" ] || return 0
+	cur_bid="$(walt_boot_id)"
+	[ "$bid" = "$cur_bid" ] || return 0
+	[ -d "/proc/$pid" ] || return 0
+	cur_start="$(walt_pid_start "$pid")" || return 0
+	[ "$cur_start" = "$start" ] || return 0
+	return 1
+}
+
 walt_lock() {
-	mkdir -p "$DATA_DIR" 2>/dev/null
-	local tries=0 lpid
+	mkdir -p "$DATA_DIR" 2>/dev/null || return 1
+	WALT_LOCK_MODE=""
+	WALT_LOCK_OWNER=""
+	local flock_bin tries=0 owner="" cur_owner="" my_start="" my_owner="" tmp_owner=""
+	local reclaim_dir="$WALT_LOCK_DIR.reclaim" stale_dir=""
+
+	if flock_bin="$(walt_flock_bin)"; then
+		( : >> "$WALT_LOCK_FILE" ) 2>/dev/null || return 1
+		exec 9>>"$WALT_LOCK_FILE" || return 1
+		while ! "$flock_bin" -n 9 2>/dev/null; do
+			tries=$((tries + 1))
+			if [ "$tries" -ge 30 ]; then
+				exec 9>&-
+				return 1
+			fi
+			if ! sleep 0.1 2>/dev/null; then
+				sleep 1
+				tries=$((tries + 4))
+			fi
+		done
+		WALT_LOCK_MODE="flock"
+		return 0
+	fi
+
+	my_start="$(walt_pid_start "$$")" || my_start="0"
+	my_owner="$(walt_boot_id):$$:$my_start"
 	while ! mkdir "$WALT_LOCK_DIR" 2>/dev/null; do
 		tries=$((tries + 1))
-		lpid="$(cat "$WALT_LOCK_DIR/pid" 2>/dev/null | tr -d '\r\n')"
-		case "$lpid" in
-			''|*[!0-9]*)
-				if [ "$tries" -ge 10 ]; then
-					rm -rf "$WALT_LOCK_DIR" 2>/dev/null
+		owner="$(rd "$WALT_LOCK_DIR/owner")"
+		if { [ -n "$owner" ] && walt_owner_is_stale "$owner"; } ||
+		   { [ -z "$owner" ] && [ "$tries" -ge 10 ]; }; then
+			if mkdir "$reclaim_dir" 2>/dev/null; then
+				cur_owner="$(rd "$WALT_LOCK_DIR/owner")"
+				stale_dir=""
+				if { [ -n "$owner" ] && [ "$cur_owner" = "$owner" ]; } ||
+				   { [ -z "$owner" ] && [ -z "$cur_owner" ]; }; then
+					stale_dir="$WALT_LOCK_DIR.stale.$$"
+					if mv "$WALT_LOCK_DIR" "$stale_dir" 2>/dev/null; then
+						rm -rf "$stale_dir" 2>/dev/null
+					else
+						stale_dir=""
+					fi
 				fi
-				;;
-			*)
-				if [ ! -d "/proc/$lpid" ]; then
-					rm -rf "$WALT_LOCK_DIR" 2>/dev/null
+				rmdir "$reclaim_dir" 2>/dev/null || true
+				if [ -n "$stale_dir" ] && [ "$tries" -lt 30 ]; then
 					continue
 				fi
-				;;
-		esac
+			fi
+		fi
 		[ "$tries" -ge 30 ] && return 1
 		if ! sleep 0.1 2>/dev/null; then
 			sleep 1
 			tries=$((tries + 4))
 		fi
 	done
-	if ! printf '%s\n' "$$" > "$WALT_LOCK_DIR/pid" 2>/dev/null; then
-		rm -rf "$WALT_LOCK_DIR" 2>/dev/null
+	tmp_owner="$WALT_LOCK_DIR/.owner.$$"
+	if ! printf '%s\n' "$my_owner" > "$tmp_owner" 2>/dev/null ||
+	   ! mv -f "$tmp_owner" "$WALT_LOCK_DIR/owner" 2>/dev/null; then
+		rm -f "$tmp_owner" 2>/dev/null
+		rmdir "$WALT_LOCK_DIR" 2>/dev/null || true
 		return 1
 	fi
+	WALT_LOCK_MODE="mkdir"
+	WALT_LOCK_OWNER="$my_owner"
 	return 0
 }
 
 walt_unlock() {
-	local lpid
-	lpid="$(cat "$WALT_LOCK_DIR/pid" 2>/dev/null | tr -d '\r\n')"
-	if [ "$lpid" = "$$" ] || [ -z "$lpid" ]; then
-		rm -rf "$WALT_LOCK_DIR" 2>/dev/null
+	local flock_bin cur_owner
+	if [ "$WALT_LOCK_MODE" = "flock" ]; then
+		flock_bin="$(walt_flock_bin)" || flock_bin="flock"
+		"$flock_bin" -u 9 2>/dev/null || true
+		exec 9>&-
+	elif [ "$WALT_LOCK_MODE" = "mkdir" ] && [ -n "$WALT_LOCK_OWNER" ]; then
+		cur_owner="$(rd "$WALT_LOCK_DIR/owner")"
+		if [ "$cur_owner" = "$WALT_LOCK_OWNER" ]; then
+			rm -f "$WALT_LOCK_DIR/owner" "$WALT_LOCK_DIR/.owner.$$" 2>/dev/null
+			rmdir "$WALT_LOCK_DIR" 2>/dev/null || true
+		fi
 	fi
+	WALT_LOCK_MODE=""
+	WALT_LOCK_OWNER=""
 }
 
 walt_state_is_current_boot() {
@@ -1038,26 +1162,51 @@ apply_walt_locked() {
 
 	if [ "$WALT_MODE" = "system" ]; then
 		if walt_state_is_current_boot; then
-			local tag path orig last cur restored=0 skipped=0 failed=0
+			local tag path orig last cur restored=0 skipped=0 failed=0 keep_err=0
 			local keep_tmp="$WALT_STATE.keep.$$"
-			: > "$keep_tmp" 2>/dev/null || keep_tmp=""
+			if ! : > "$keep_tmp" 2>/dev/null; then
+				keep_tmp=""
+				keep_err=1
+			fi
 			while IFS="$tab" read -r tag path orig last; do
 				[ "$tag" = "NODE" ] || continue
-				[ -n "$path" ] && [ -r "$path" ] && [ -w "$path" ] || continue
+				[ -n "$path" ] || continue
+				if [ ! -r "$path" ] || [ ! -w "$path" ]; then
+					failed=$((failed + 1))
+					if [ -n "$keep_tmp" ]; then
+						printf 'NODE\t%s\t%s\t%s\n' "$path" "$orig" "$last" >> "$keep_tmp" 2>/dev/null || keep_err=1
+					else
+						keep_err=1
+					fi
+					continue
+				fi
 				cur="$(rd "$path")"
+				if [ -z "$cur" ]; then
+					failed=$((failed + 1))
+					if [ -n "$keep_tmp" ]; then
+						printf 'NODE\t%s\t%s\t%s\n' "$path" "$orig" "$last" >> "$keep_tmp" 2>/dev/null || keep_err=1
+					else
+						keep_err=1
+					fi
+					continue
+				fi
 				if [ "$cur" = "$last" ]; then
 					if [ "$cur" = "$orig" ] || wr "$path" "$orig"; then
 						restored=$((restored + 1))
 					else
 						failed=$((failed + 1))
-						[ -n "$keep_tmp" ] && printf 'NODE\t%s\t%s\t%s\n' "$path" "$orig" "$last" >> "$keep_tmp" 2>/dev/null
+						if [ -n "$keep_tmp" ]; then
+							printf 'NODE\t%s\t%s\t%s\n' "$path" "$orig" "$last" >> "$keep_tmp" 2>/dev/null || keep_err=1
+						else
+							keep_err=1
+						fi
 					fi
 				else
 					skipped=$((skipped + 1))
 				fi
 			done < "$WALT_STATE"
-			if [ "$failed" -gt 0 ]; then
-				if [ -n "$keep_tmp" ] && [ -s "$keep_tmp" ]; then
+			if [ "$failed" -gt 0 ] || [ "$keep_err" -ne 0 ]; then
+				if [ "$keep_err" -eq 0 ] && [ -n "$keep_tmp" ] && [ -s "$keep_tmp" ]; then
 					local rem_tmp="$WALT_STATE.tmp.$$"
 					if { printf 'BOOT_ID\t%s\nPROFILE\t%s\nAPPLIED_AT\t%s\n' "$bid" "system" "$(date +%s 2>/dev/null || echo 0)" && cat "$keep_tmp"; } > "$rem_tmp" 2>/dev/null; then
 						mv -f "$rem_tmp" "$WALT_STATE" 2>/dev/null || rm -f "$rem_tmp" 2>/dev/null
@@ -1066,7 +1215,7 @@ apply_walt_locked() {
 					fi
 				fi
 				[ -n "$keep_tmp" ] && rm -f "$keep_tmp" 2>/dev/null
-				klog "walt -> system partial failure: restored=$restored skipped=$skipped failed=$failed"
+				klog "walt -> system partial failure: restored=$restored skipped=$skipped failed=$failed keep_err=$keep_err"
 				return 1
 			fi
 			[ -n "$keep_tmp" ] && rm -f "$keep_tmp" 2>/dev/null
@@ -1106,9 +1255,7 @@ apply_walt_locked() {
 
 	local path target cur after prev old_orig old_last eff_orig
 	while IFS="$tab" read -r path target; do
-		[ -n "$path" ] && [ -r "$path" ] && [ -w "$path" ] || continue
-		cur="$(rd "$path")"
-		[ -n "$cur" ] || continue
+		[ -n "$path" ] || continue
 		old_orig=""; old_last=""
 		if [ "$has_prev" -eq 1 ]; then
 			prev="$(walt_state_lookup "$path" 2>/dev/null)" || prev=""
@@ -1117,6 +1264,21 @@ apply_walt_locked() {
 $prev
 EOF
 			fi
+		fi
+		if [ ! -r "$path" ] || [ ! -w "$path" ]; then
+			if [ -n "$old_last" ] && [ "$old_last" != "$old_orig" ]; then
+				write_err=$((write_err + 1))
+				printf 'NODE\t%s\t%s\t%s\n' "$path" "$old_orig" "$old_last" >> "$tmp_state" 2>/dev/null || state_err=1
+			fi
+			continue
+		fi
+		cur="$(rd "$path")"
+		if [ -z "$cur" ]; then
+			if [ -n "$old_last" ] && [ "$old_last" != "$old_orig" ]; then
+				write_err=$((write_err + 1))
+				printf 'NODE\t%s\t%s\t%s\n' "$path" "$old_orig" "$old_last" >> "$tmp_state" 2>/dev/null || state_err=1
+			fi
+			continue
 		fi
 		if [ -n "$old_last" ] && [ "$cur" = "$old_last" ]; then
 			eff_orig="$old_orig"
@@ -1134,7 +1296,13 @@ EOF
 				continue
 			fi
 			after="$(rd "$path")"
-			[ -n "$after" ] || { write_err=$((write_err + 1)); continue; }
+			if [ -z "$after" ]; then
+				write_err=$((write_err + 1))
+				if [ -n "$old_last" ] && [ "$cur" = "$old_last" ] && [ "$cur" != "$old_orig" ]; then
+					printf 'NODE\t%s\t%s\t%s\n' "$path" "$old_orig" "$old_last" >> "$tmp_state" 2>/dev/null || state_err=1
+				fi
+				continue
+			fi
 		fi
 		if [ "$after" != "$eff_orig" ]; then
 			printf 'NODE\t%s\t%s\t%s\n' "$path" "$eff_orig" "$after" >> "$tmp_state" 2>/dev/null || state_err=1
@@ -1147,8 +1315,17 @@ EOF
 		while IFS="$tab" read -r tag p_path p_orig p_last; do
 			[ "$tag" = "NODE" ] || continue
 			awk -F'\t' -v p="$p_path" '$1==p{found=1;exit} END{exit !found}' "$prof_file" 2>/dev/null && continue
-			[ -r "$p_path" ] && [ -w "$p_path" ] || continue
+			if [ ! -r "$p_path" ] || [ ! -w "$p_path" ]; then
+				write_err=$((write_err + 1))
+				printf 'NODE\t%s\t%s\t%s\n' "$p_path" "$p_orig" "$p_last" >> "$tmp_state" 2>/dev/null || state_err=1
+				continue
+			fi
 			cur="$(rd "$p_path")"
+			if [ -z "$cur" ]; then
+				write_err=$((write_err + 1))
+				printf 'NODE\t%s\t%s\t%s\n' "$p_path" "$p_orig" "$p_last" >> "$tmp_state" 2>/dev/null || state_err=1
+				continue
+			fi
 			if [ "$cur" = "$p_last" ] && [ "$cur" != "$p_orig" ]; then
 				if ! wr "$p_path" "$p_orig"; then
 					write_err=$((write_err + 1))
@@ -1234,8 +1411,9 @@ walt_collect_status() {
 				PROFILE) WALT_LAST_PROFILE="$f1" ;;
 				NODE)
 					[ -r "$f1" ] || continue
-					WALT_TRACKED=$((WALT_TRACKED + 1))
 					cur="$(rd "$f1")"
+					[ -n "$cur" ] || continue
+					WALT_TRACKED=$((WALT_TRACKED + 1))
 					if [ "$cur" = "$f3" ]; then
 						WALT_OWNED=$((WALT_OWNED + 1))
 					else
@@ -1513,13 +1691,55 @@ load_svooc_conf() {
 }
 
 save_svooc_conf() {
-	cat > "$SVOOC_CONF" <<EOF
+	local tmp="$SVOOC_CONF.tmp.$$"
+	rm -f "$tmp" 2>/dev/null
+	if ! cat > "$tmp" 2>/dev/null <<EOF
 SVOOC_MAX_MA=$SVOOC_MAX_MA
 SVOOC_SHELL_EMUL_C=$SVOOC_SHELL_EMUL_C
 CHG_UP_LIMIT=$CHG_UP_LIMIT
 PLC_BYPASS=$PLC_BYPASS
 VOOC_DISABLE=$VOOC_DISABLE
 EOF
+	then
+		rm -f "$tmp" 2>/dev/null
+		return 1
+	fi
+	chmod 0644 "$tmp" 2>/dev/null || true
+	if ! mv -f "$tmp" "$SVOOC_CONF" 2>/dev/null; then
+		rm -f "$tmp" 2>/dev/null
+		return 1
+	fi
+	return 0
+}
+
+release_svooc_overrides() {
+	local force="${1:-0}" err=0 emul_path
+	if [ "$force" != "1" ] && [ ! -e "$DATA_DIR/.svooc_active" ]; then
+		return 0
+	fi
+	if [ -d /proc/oplus-votable/VOOC_DISABLE ]; then
+		vot_set VOOC_DISABLE 0 0 || err=1
+	fi
+	if [ -w /sys/class/oplus_chg/common/chg_up_limit ]; then
+		wr /sys/class/oplus_chg/common/chg_up_limit 100 || err=1
+	fi
+	if [ -d /proc/oplus-votable/CHG_DISABLE ]; then
+		vot_set CHG_DISABLE 0 0 || err=1
+	fi
+	if [ -w /sys/class/oplus_chg/common/plc ]; then
+		wr /sys/class/oplus_chg/common/plc 0 || err=1
+	fi
+	if [ -d /proc/oplus-votable/VOOC_CURR ]; then
+		vot_set VOOC_CURR 0 0 || err=1
+	fi
+	emul_path="$(find_shell_back_emul 2>/dev/null)"
+	if [ -n "$emul_path" ] && [ -w "$emul_path" ]; then
+		wr "$emul_path" 0 || err=1
+	fi
+	if [ "$err" -eq 0 ]; then
+		rm -f "$DATA_DIR/.svooc_active" 2>/dev/null || err=1
+	fi
+	return "$err"
 }
 
 apply_svooc_once() {
@@ -1535,11 +1755,10 @@ apply_svooc_once() {
 	# cvchg 2.4.3 owns SVOOC by default. Release our overrides once on reset.
 	local settings="$SVOOC_MAX_MA $SVOOC_SHELL_EMUL_C $CHG_UP_LIMIT $PLC_BYPASS $VOOC_DISABLE"
 	if [ "$settings" = "0 0 0 0 0" ]; then
-		[ -e "$DATA_DIR/.svooc_active" ] || return 0
-		rm -f "$DATA_DIR/.svooc_active"
-	else
-		[ -e "$DATA_DIR/.svooc_active" ] || { mkdir -p "$DATA_DIR" && touch "$DATA_DIR/.svooc_active"; }
+		release_svooc_overrides 0
+		return $?
 	fi
+	[ -e "$DATA_DIR/.svooc_active" ] || { mkdir -p "$DATA_DIR" && touch "$DATA_DIR/.svooc_active"; }
 
 	emul_path="$(find_shell_back_emul 2>/dev/null)"
 	# VOOC protocol disable toggle
@@ -1626,16 +1845,19 @@ cmd_svooc_set() {
 			vooc_disable) [ "$v" -le 1 ] && VOOC_DISABLE="$v" ;;
 		esac
 	done
-	save_svooc_conf
-	apply_svooc_once
+	save_svooc_conf || fail "写入 SVOOC 配置失败"
+	apply_svooc_once || true
 	klog "svooc/plc updated: max_ma=$SVOOC_MAX_MA shell=$SVOOC_SHELL_EMUL_C limit=$CHG_UP_LIMIT plc=$PLC_BYPASS vooc_dis=$VOOC_DISABLE"
 	cmd_svooc_get
 }
 
 cmd_svooc_reset() {
 	load_svooc_defaults
-	save_svooc_conf
-	apply_svooc_once
+	if ! save_svooc_conf; then
+		release_svooc_overrides 0 || true
+		fail "写入 SVOOC 默认配置失败"
+	fi
+	apply_svooc_once || true
 	klog "svooc/plc reset to defaults"
 	local emul_path
 	emul_path="$(find_shell_back_emul 2>/dev/null)"
@@ -1645,16 +1867,14 @@ cmd_svooc_reset() {
 
 record_charge_sample() {
 	local sess_file="$1"
-	local now soc vbat_uv ibat_ua batt_temp proto vbat_mv ibat_ma cell_mult abs_ma p_w10
+	local now soc vbat_uv batt_temp proto vbat_mv ibat_ma cell_mult abs_ma p_w10
 	now="$(date +%s 2>/dev/null || echo 0)"
 	soc="$(rd /sys/class/power_supply/battery/capacity)"
 	vbat_uv="$(rd /sys/class/power_supply/battery/voltage_now)"
-	ibat_ua="$(rd /sys/class/power_supply/battery/current_now)"
 	proto="$(rd /sys/class/oplus_chg/common/protocol_type)"
 	is_uint "$now" || now=0
 	is_uint "$soc" || soc=0
 	is_uint "$vbat_uv" || vbat_uv=0
-	is_signed_int "$ibat_ua" || ibat_ua=0
 	is_uint "$proto" || proto=0
 
 	batt_temp=""
@@ -1668,10 +1888,7 @@ record_charge_sample() {
 
 	vbat_mv="$vbat_uv"
 	[ "$vbat_mv" -gt 20000 ] && vbat_mv=$((vbat_mv / 1000))
-	ibat_ma="$ibat_ua"
-	if [ "$ibat_ma" -gt 25000 ] || [ "$ibat_ma" -lt -25000 ]; then
-		ibat_ma=$((ibat_ma / 1000))
-	fi
+	ibat_ma="$(psy_batt_current_ma)"
 	cell_mult=2
 	[ "$vbat_mv" -gt 6000 ] && cell_mult=1
 	# On OP13, negative current_now = net charging into battery; positive = net discharging.
@@ -1693,21 +1910,39 @@ prune_old_sessions() {
 	done
 }
 
+svooc_daemon_cleanup() {
+	[ "$SVOOC_DAEMON_CLEANED" = "1" ] && return 0
+	SVOOC_DAEMON_CLEANED=1
+	release_thermal || true
+	release_svooc_overrides 0 || true
+	rm -f "$DATA_DIR/.active_session" "$DATA_DIR/.thermal_tripped" 2>/dev/null
+	if [ "$(rd "$SVOOC_PIDFILE")" = "$$" ]; then
+		rm -f "$SVOOC_PIDFILE" 2>/dev/null
+	fi
+}
+
 cmd_svooc_daemon() {
 	daemon_running >/dev/null && return 0
-	echo $$ > "$SVOOC_PIDFILE"
-	trap 'rm -f "$SVOOC_PIDFILE" "$DATA_DIR/.active_session"; exit 0' TERM INT
-	mkdir -p "$SESS_DIR" "$LOG_DIR"
+	mkdir -p "$SESS_DIR" "$LOG_DIR" 2>/dev/null || true
+	local pid_tmp="$SVOOC_PIDFILE.tmp.$$"
+	if ! printf '%s\n' "$$" > "$pid_tmp" 2>/dev/null || ! mv -f "$pid_tmp" "$SVOOC_PIDFILE" 2>/dev/null; then
+		rm -f "$pid_tmp" 2>/dev/null
+		return 1
+	fi
+	SVOOC_DAEMON_CLEANED=0
+	trap 'svooc_daemon_cleanup; exit 0' TERM INT HUP
+	trap 'svooc_daemon_cleanup' EXIT
 	klog "daemon started (pid=$$)"
 	local cur_sess="" last_rec=0 now online
 	while enabled "$MODDIR"; do
 		online="$(rd /sys/class/power_supply/usb/online)"
-		cmd_thermal_apply
+		cmd_thermal_apply || true
 		# WALT is applied at boot (+25s settle) and on explicit user changes only;
 		# never poll/overwrite ColorOS urcc scene transitions in the background loop.
-		now="$(date +%s)"
+		now="$(date +%s 2>/dev/null || echo 0)"
+		is_uint "$now" || now=0
 		if [ "$online" = 1 ]; then
-			apply_svooc_once
+			apply_svooc_once || true
 			if [ -z "$cur_sess" ]; then
 				cur_sess="$SESS_DIR/$(date '+%Y%m%d_%H%M%S' 2>/dev/null).csv"
 				printf '%s' "$(basename "$cur_sess" .csv)" > "$DATA_DIR/.active_session" 2>/dev/null
@@ -1722,7 +1957,7 @@ cmd_svooc_daemon() {
 		else
 			if [ -n "$cur_sess" ]; then
 				klog "charge session ended: $(basename "$cur_sess")"
-				apply_svooc_once
+				apply_svooc_once || true
 				cur_sess=""
 				rm -f "$DATA_DIR/.active_session" 2>/dev/null
 			fi
@@ -1730,10 +1965,7 @@ cmd_svooc_daemon() {
 		if [ "$online" = 1 ]; then sleep 5; else sleep 30; fi
 	done
 	# Disable/remove can be marked while the phone is still charging.
-	if [ -d "$MODDIR" ]; then
-		release_thermal
-		rm -f "$SVOOC_PIDFILE" "$DATA_DIR/.active_session"
-	fi
+	svooc_daemon_cleanup
 }
 
 # ---- Overview JSON ----
@@ -1762,17 +1994,15 @@ cmd_overview() {
 	case "$mc_comp" in ''|*[!0-9]*) mc_comp=0 ;; esac
 
 	# battery & charging telemetry
-	local soc vbat_uv ibat_ua batt_temp="" batt_temp_src="none" usb_online proto plc_st chg_status
+	local soc vbat_uv batt_temp="" batt_temp_src="none" usb_online proto plc_st chg_status
 	soc="$(rd /sys/class/power_supply/battery/capacity)"
 	vbat_uv="$(rd /sys/class/power_supply/battery/voltage_now)"
-	ibat_ua="$(rd /sys/class/power_supply/battery/current_now)"
 	usb_online="$(rd /sys/class/power_supply/usb/online)"
 	proto="$(rd /sys/class/oplus_chg/common/protocol_type)"
 	plc_st="$(rd /sys/class/oplus_chg/common/plc)"
 	chg_status="$(rd /sys/class/power_supply/battery/status)"
 	is_uint "$soc" || soc=0
 	is_uint "$vbat_uv" || vbat_uv=0
-	is_signed_int "$ibat_ua" || ibat_ua=0
 	is_uint "$usb_online" || usb_online=0
 	is_uint "$proto" || proto=0
 	[ -z "$plc_st" ] && plc_st="0"
@@ -1797,10 +2027,8 @@ cmd_overview() {
 	vbus_mv="$vbus_uv"
 	[ "$vbus_mv" -gt 20000 ] && vbus_mv=$((vbus_mv / 1000))
 
-	local ibat_ma="$ibat_ua"
-	if [ "$ibat_ma" -gt 25000 ] || [ "$ibat_ma" -lt -25000 ]; then
-		ibat_ma=$((ibat_ma / 1000))
-	fi
+	local ibat_ma
+	ibat_ma="$(psy_batt_current_ma)"
 	# OnePlus 13 is 2S dual-cell; voltage_now is usually single-cell (~4200mV) or pack (~8400mV)
 	local cell_mult=2
 	[ "$vbat_mv" -gt 6000 ] && cell_mult=1
@@ -1931,50 +2159,83 @@ load_thermal_conf() {
 }
 
 save_thermal_conf() {
-	cat > "$THERMAL_CONF" <<EOF
+	local tmp="$THERMAL_CONF.tmp.$$"
+	rm -f "$tmp" 2>/dev/null
+	if ! cat > "$tmp" 2>/dev/null <<EOF
 THERMAL_ENABLE=$THERMAL_ENABLE
 THERMAL_DISABLE_HORAE=$THERMAL_DISABLE_HORAE
 THERMAL_GAUGE_FAST=$THERMAL_GAUGE_FAST
 THERMAL_SHELL_MC=$THERMAL_SHELL_MC
 THERMAL_BOARD_MC=$THERMAL_BOARD_MC
 EOF
+	then
+		rm -f "$tmp" 2>/dev/null
+		return 1
+	fi
+	chmod 0644 "$tmp" 2>/dev/null || true
+	if ! mv -f "$tmp" "$THERMAL_CONF" 2>/dev/null; then
+		rm -f "$tmp" 2>/dev/null
+		return 1
+	fi
+	return 0
 }
 
 apply_thermal_zones() {
-	local mode="$1" tz t val
+	local mode="$1" tz t err=0 touched=0 st_ok=0
 	for tz in /sys/class/thermal/thermal_zone*; do
 		[ -r "$tz/type" ] && [ -w "$tz/emul_temp" ] || continue
 		t="$(cat "$tz/type" 2>/dev/null)"
 		case "$t" in
 			# SAFETY: Never mask usb-therm or batt-therm to preserve port & battery hardware protection
 			pm8550_gpio03_usr|pm8550vs_g_tz|pm8550b_tz|pm8550vs_c_tz|pa-therm2-sys3|rear-tof-therm|cam-flash-therm|wlan-therm|xo-therm|oplus_thermal_ipa|board_temp|ap_ntc|ltepa_ntc|nrpa_ntc|wcn_temp)
+				touched=1
 				if [ "$mode" = "on" ]; then
-					wr "$tz/emul_temp" "$THERMAL_BOARD_MC"
+					wr "$tz/emul_temp" "$THERMAL_BOARD_MC" || err=1
 				else
-					wr "$tz/emul_temp" 0
+					wr "$tz/emul_temp" 0 || err=1
 				fi
 				;;
 			shell*)
+				touched=1
 				if [ "$mode" = "on" ]; then
-					wr "$tz/emul_temp" "$THERMAL_SHELL_MC"
+					wr "$tz/emul_temp" "$THERMAL_SHELL_MC" || err=1
 				else
-					wr "$tz/emul_temp" 0
+					wr "$tz/emul_temp" 0 || err=1
 				fi
 				;;
 		esac
 	done
 	if [ -w /proc/shell-temp ]; then
 		local i
+		touched=1
 		for i in 0 1 2 3 4 5 6 7 8 9; do
 			if [ "$mode" = "on" ]; then
-				printf '%d %d\n' "$i" "$THERMAL_BOARD_MC" > /proc/shell-temp 2>/dev/null || true
+				if printf '%d %d\n' "$i" "$THERMAL_BOARD_MC" > /proc/shell-temp 2>/dev/null; then
+					st_ok=$((st_ok + 1))
+				fi
 			else
-				printf '%d 0\n' "$i" > /proc/shell-temp 2>/dev/null || true
+				if printf '%d 0\n' "$i" > /proc/shell-temp 2>/dev/null; then
+					st_ok=$((st_ok + 1))
+				fi
 			fi
 		done
+		[ "$st_ok" -gt 0 ] || err=1
 	fi
+	if [ "$mode" = "on" ] && [ "$touched" -eq 0 ]; then
+		return 1
+	fi
+	return "$err"
 }
 
+thermal_write_state() {
+	local val="$1" state="$DATA_DIR/.thermal_active" tmp="$DATA_DIR/.thermal_active.tmp.$$"
+	mkdir -p "$DATA_DIR" 2>/dev/null || return 1
+	if ! printf '%s\n' "$val" > "$tmp" 2>/dev/null || ! mv -f "$tmp" "$state" 2>/dev/null; then
+		rm -f "$tmp" 2>/dev/null
+		return 1
+	fi
+	return 0
+}
 
 cmd_thermal_apply() {
 	load_thermal_conf
@@ -1991,16 +2252,39 @@ cmd_thermal_apply() {
 		fi
 		if [ "$temp" -lt 480 ] && [ ! -e "$tripped" ]; then
 			local settings="$THERMAL_DISABLE_HORAE $THERMAL_GAUGE_FAST $THERMAL_BOARD_MC $THERMAL_SHELL_MC"
+			local apply_err=0
 			[ "$(rd "$state")" = "$settings" ] && return 0
-			mkdir -p "$DATA_DIR"
-			echo "$settings" > "$state" || return 1
-			apply_thermal_zones on
-			if [ "$THERMAL_DISABLE_HORAE" = 1 ]; then
-				stop horae 2>/dev/null
-			else
-				start horae 2>/dev/null
+			if ! thermal_write_state "pending"; then
+				release_thermal || true
+				return 1
 			fi
-			vot_set GAUGE_UPDATE "$THERMAL_GAUGE_FAST" 1000
+			if ! apply_thermal_zones on; then
+				apply_err=1
+			fi
+			if [ "$apply_err" -eq 0 ]; then
+				if [ "$THERMAL_DISABLE_HORAE" = 1 ]; then
+					stop horae 2>/dev/null || apply_err=1
+				else
+					start horae 2>/dev/null || apply_err=1
+				fi
+			fi
+			if [ "$apply_err" -eq 0 ]; then
+				if [ "$THERMAL_GAUGE_FAST" = "1" ]; then
+					vot_set GAUGE_UPDATE 1 1000 || apply_err=1
+				elif [ -d /proc/oplus-votable/GAUGE_UPDATE ]; then
+					vot_set GAUGE_UPDATE 0 0 || apply_err=1
+				fi
+			fi
+			if [ "$apply_err" -ne 0 ]; then
+				klog "thermal apply failed, rolling back to stock"
+				release_thermal || true
+				return 1
+			fi
+			if ! thermal_write_state "$settings"; then
+				klog "thermal state commit failed, rolling back to stock"
+				release_thermal || true
+				return 1
+			fi
 			return 0
 		fi
 	else
@@ -2010,13 +2294,21 @@ cmd_thermal_apply() {
 }
 
 release_thermal() {
-	local state="$DATA_DIR/.thermal_active"
+	local state="$DATA_DIR/.thermal_active" err=0
 	if [ -e "$state" ]; then
-		apply_thermal_zones off
-		start horae 2>/dev/null
-		vot_set GAUGE_UPDATE 0 0
-		rm -f "$state"
+		apply_thermal_zones off || err=1
+		start horae 2>/dev/null || err=1
+		if [ -d /proc/oplus-votable/GAUGE_UPDATE ]; then
+			vot_set GAUGE_UPDATE 0 0 || err=1
+		fi
+		if [ "$err" -eq 0 ]; then
+			rm -f "$state" 2>/dev/null || err=1
+		else
+			thermal_write_state "release_pending" || true
+			klog "thermal release incomplete, will retry"
+		fi
 	fi
+	return "$err"
 }
 
 cmd_thermal_get() {
@@ -2040,16 +2332,20 @@ cmd_thermal_set() {
 			board_mc) [ "$v" -ge 25000 ] && [ "$v" -le 42000 ] && THERMAL_BOARD_MC="$v" ;;
 		esac
 	done
-	save_thermal_conf
-	cmd_thermal_apply
+	save_thermal_conf || fail "写入温控配置失败"
+	cmd_thermal_apply || fail "应用温控设置失败"
 	klog "thermal relax updated: enable=$THERMAL_ENABLE horae_off=$THERMAL_DISABLE_HORAE gauge_fast=$THERMAL_GAUGE_FAST"
 	cmd_thermal_get
 }
 
 cmd_thermal_reset() {
 	load_thermal_defaults
-	save_thermal_conf
-	cmd_thermal_apply
+	if ! save_thermal_conf; then
+		rm -f "$DATA_DIR/.thermal_tripped" 2>/dev/null
+		release_thermal || true
+		fail "写入温控默认配置失败"
+	fi
+	cmd_thermal_apply || fail "恢复原厂温控失败"
 	klog "thermal relax reset to stock"
 	cmd_thermal_get
 }
@@ -2113,21 +2409,18 @@ cmd_chg_session_data() {
 		[ "$req" = "$active_id" ] && is_live=1
 	fi
 
-	local online soc fcc rm ibat_ua ibat_ma eta_min=-1
+	local online soc fcc rm ibat_ma eta_min=-1
 	online="$(rd /sys/class/power_supply/usb/online)"
 	soc="$(rd /sys/class/power_supply/battery/capacity)"
 	fcc="$(rd /sys/class/oplus_chg/battery/battery_fcc)"
 	rm="$(rd /sys/class/oplus_chg/battery/battery_rm)"
-	ibat_ua="$(rd /sys/class/power_supply/battery/current_now)"
-	[ -z "$online" ] && online=0
-	[ -z "$soc" ] && soc=0
-	[ -z "$fcc" ] && fcc=5800
-	[ -z "$rm" ] && rm=$((fcc * soc / 100))
-	[ -z "$ibat_ua" ] && ibat_ua=0
-	ibat_ma="$ibat_ua"
-	if [ "$ibat_ma" -gt 25000 ] || [ "$ibat_ma" -lt -25000 ]; then
-		ibat_ma=$((ibat_ma / 1000))
+	is_uint "$online" || online=0
+	is_uint "$soc" || soc=0
+	if ! is_uint "$fcc" || [ "$fcc" -le 0 ]; then
+		fcc=5800
 	fi
+	is_uint "$rm" || rm=$((fcc * soc / 100))
+	ibat_ma="$(psy_batt_current_ma)"
 	if [ "$online" = "1" ] && [ "$soc" -lt 100 ]; then
 		# Only estimate ETA when net charging into battery (ibat_ma < -150 mA)
 		if [ "$ibat_ma" -lt -150 ]; then
