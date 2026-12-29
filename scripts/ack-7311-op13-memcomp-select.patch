@@ -1,0 +1,258 @@
+diff --git a/Documentation/admin-guide/kernel-parameters.txt b/Documentation/admin-guide/kernel-parameters.txt
+--- a/Documentation/admin-guide/kernel-parameters.txt
++++ b/Documentation/admin-guide/kernel-parameters.txt
+@@ -3991,9 +3991,10 @@ Kernel parameters
+ 
+ 	memcomp.compressor=
+ 			[KNL] Set the crypto compression algorithm used by
+-			CONFIG_MEMCOMP. The default is
+-			CONFIG_MEMCOMP_DEFAULT_COMPRESSOR. memcomp
++			CONFIG_MEMCOMP. This overrides the one-time choice
++			in /sys/kernel/mm/memcomp/boot_compressor and skips
++			the early userspace selection window. memcomp
+ 			waits up to ten seconds for an algorithm that is not
+ 			registered by late_initcall; if it does not appear,
+ 			or memcomp cannot be set up on it, memcomp
+ 			falls back to "zstd", and is disabled if that
+diff --git a/mm/Kconfig b/mm/Kconfig
+--- a/mm/Kconfig
++++ b/mm/Kconfig
+@@ -159,13 +159,15 @@ config MEMCOMP
+ config MEMCOMP_DEFAULT_COMPRESSOR
+ 	string "Default memcomp compressor"
+ 	depends on MEMCOMP
+-	default "zstd"
++	default "lz4"
+ 	help
+-	  The crypto compression algorithm memcomp uses unless
+-	  memcomp.compressor= names another. If the selected algorithm is
+-	  unavailable, memcomp waits up to 10 seconds from initialization
+-	  for registration before trying zstd. Setup failures also fall back
+-	  to zstd. Memcomp stays disabled if neither can be set up.
++	  Unless memcomp.compressor= is specified, early userspace can
++	  write lz4 or zstd once to /sys/kernel/mm/memcomp/boot_compressor.
++	  After 15 seconds without a choice, use this default. Boot proceeds
++	  while memcomp waits. Without sysfs the default applies immediately.
++	  An unavailable command-line algorithm gets up to 10 seconds to
++	  register. If the selected algorithm is unavailable or setup fails,
++	  try zstd. Memcomp stays disabled if neither can be set up.
+ 
+ 	  The synchronous algorithm choice is final. A matching asynchronous
+ 	  implementation registered later can enable batched compression
+diff --git a/mm/memcomp.c b/mm/memcomp.c
+--- a/mm/memcomp.c
++++ b/mm/memcomp.c
+@@ -23,6 +23,7 @@
+ #include <linux/atomic.h>
+ #include <linux/bitmap.h>
+ #include <linux/cacheflush.h>
++#include <linux/capability.h>
+ #include <linux/cpumask.h>
+ #include <linux/crypto.h>
+ #include <linux/errno.h>
+@@ -456,6 +457,8 @@ static DEFINE_STATIC_KEY_FALSE(memcomp_direct_lz4);
+ #endif
+ 
+ static bool memcomp_enabled;
++static bool memcomp_cmdline __initdata;
++static bool memcomp_sysfs_ready __initdata;
+ static char memcomp_compressor[MEMCOMP_COMPRESSOR_NAME_LEN] =
+ 	MEMCOMP_DEFAULT_COMPRESSOR;
+ /* Serializes compressor selection and publication of an async pool. */
+@@ -473,6 +476,7 @@ static int __init memcomp_compressor_setup(char *str)
+ 		return 0;
+ 
+ 	strscpy(memcomp_compressor, str, sizeof(memcomp_compressor));
++	memcomp_cmdline = true;
+ 	return 1;
+ }
+ __setup("memcomp.compressor=", memcomp_compressor_setup);
+@@ -3396,6 +3400,7 @@
+ #define MEMCOMP_FALLBACK_COMPRESSOR	"zstd"
+ /* As long as the driver core waits for the modules a device's probe needs. */
+ #define MEMCOMP_COMPRESSOR_WAIT	(10 * HZ)
++#define MEMCOMP_BOOT_WAIT	(15 * HZ)
+ 
+ /* The startup decision and late async work share memcomp_select_lock. */
+ struct memcomp_compressor_select {
+@@ -3404,6 +3409,7 @@ struct memcomp_compressor_select {
+ 	struct memcomp_async_pool *pool;
+ 	char *compressor;
+ 	unsigned long deadline;
++	bool boot_pending;
+ 	bool decided;
+ 	bool started;
+ };
+@@ -3443,7 +3449,7 @@ static int memcomp_crypto_notify(struct notifier_block *nb,
+ static void memcomp_select_worker(struct work_struct *work)
+ {
+ 	struct memcomp_compressor_select *select;
+-	unsigned long now = jiffies;
++	unsigned long now;
+ 
+ 	select = container_of(to_delayed_work(work),
+ 			      struct memcomp_compressor_select, work);
+@@ -3454,7 +3460,17 @@ static void memcomp_select_worker(struct work_struct *work)
+ 		goto out;
+ 	}
+ 
++	/* An early crypto notification must not preempt the boot choice. */
++	now = jiffies;
++	if (select->boot_pending && time_before(now, select->deadline)) {
++		queue_delayed_work(system_unbound_wq, &select->work,
++				   select->deadline - now);
++		goto out;
++	}
++	select->boot_pending = false;
++
+ 	if (crypto_has_acomp(select->compressor, 0, CRYPTO_ALG_ASYNC) != 1) {
++		now = jiffies;
+ 		if (time_before(now, select->deadline)) {
+ 			/* Not mod_: a registration may have asked for sooner. */
+ 			queue_delayed_work(system_unbound_wq, &select->work,
+@@ -3493,13 +3509,17 @@ static int __init memcomp_init(void)
+ 	BUILD_BUG_ON(MAX_NUMNODES > U16_MAX);
+ 	BUILD_BUG_ON(MEMCOMP_MAX_COMP_CTXS > BITS_PER_LONG);
+ 
++	mutex_lock(&memcomp_select_lock);
++	memcomp_select.boot_pending = memcomp_sysfs_ready && !memcomp_cmdline;
++	memcomp_select.deadline = jiffies + (memcomp_select.boot_pending ?
++					     MEMCOMP_BOOT_WAIT : MEMCOMP_COMPRESSOR_WAIT);
++	mutex_unlock(&memcomp_select_lock);
++
+ 	/* Listen first, so a registration racing the check is not missed. */
+-	memcomp_select.deadline = jiffies + MEMCOMP_COMPRESSOR_WAIT;
+ 	ret = crypto_register_notifier(&memcomp_select.nb);
+ 	if (ret)
+-		return ret;
+-	/* A compressor that is already there is set up before this returns. */
+-	memcomp_select_worker(&memcomp_select.work.work);
++		pr_warn("crypto notifier unavailable: %d, using timed selection\n", ret);
++	queue_delayed_work(system_unbound_wq, &memcomp_select.work, 0);
+ 	return 0;
+ }
+ late_initcall(memcomp_init);
+@@ -3573,6 +3593,54 @@ static ssize_t compressor_show(struct kobject *kobj,
+ 	return len;
+ }
+ 
++static ssize_t boot_compressor_show(struct kobject *kobj,
++				    struct kobj_attribute *attr, char *buf)
++{
++	struct memcomp_compressor_select *select = &memcomp_select;
++	const char *state;
++	ssize_t len;
++
++	mutex_lock(&memcomp_select_lock);
++	if (select->started)
++		state = select->compressor;
++	else
++		state = select->decided ? "disabled" : "pending";
++	len = sysfs_emit(buf, "%s\n", state);
++	mutex_unlock(&memcomp_select_lock);
++	return len;
++}
++
++static ssize_t boot_compressor_store(struct kobject *kobj,
++				     struct kobj_attribute *attr,
++				     const char *buf, size_t count)
++{
++	struct memcomp_compressor_select *select = &memcomp_select;
++	const char *name;
++
++	if (!capable(CAP_SYS_ADMIN))
++		return -EPERM;
++	if (memchr(buf, '\0', count))
++		return -EINVAL;
++	if (sysfs_streq(buf, "lz4"))
++		name = "lz4";
++	else if (sysfs_streq(buf, "zstd"))
++		name = "zstd";
++	else
++		return -EINVAL;
++
++	mutex_lock(&memcomp_select_lock);
++	if (!select->boot_pending || time_after_eq(jiffies, select->deadline)) {
++		mutex_unlock(&memcomp_select_lock);
++		return -EBUSY;
++	}
++	strscpy(select->compressor, name, sizeof(memcomp_compressor));
++	select->boot_pending = false;
++	select->deadline = jiffies + MEMCOMP_COMPRESSOR_WAIT;
++	mod_delayed_work(system_unbound_wq, &select->work, 0);
++	mutex_unlock(&memcomp_select_lock);
++	return count;
++}
++
+ #ifdef CONFIG_MEMCOMP_DEBUG_STATS
+ /* The span upkeep part of execution_events, appended at @len. */
+ static ssize_t memcomp_span_events_show(char *buf, ssize_t len)
+@@ -4150,6 +4218,7 @@ static ssize_t admission_events_show(struct kobject *kobj,
+ 
+ static struct kobj_attribute stat_attr = __ATTR_RO(stat);
+ static struct kobj_attribute compressor_attr = __ATTR_RO(compressor);
++static struct kobj_attribute boot_compressor_attr = __ATTR_RW(boot_compressor);
+ #ifdef CONFIG_MEMCOMP_DEBUG_STATS
+ static struct kobj_attribute placement_events_attr =
+ 	__ATTR_RO(placement_events);
+@@ -4165,6 +4234,7 @@ static struct kobj_attribute execution_events_attr =
+ static struct attribute *memcomp_attrs[] = {
+ 	&stat_attr.attr,
+ 	&compressor_attr.attr,
++	&boot_compressor_attr.attr,
+ 	MEMCOMP_RECOMP_ATTRS
+ #ifdef CONFIG_MEMCOMP_DEBUG_STATS
+ 	&placement_events_attr.attr,
+@@ -4184,10 +4254,15 @@ static const struct attribute_group memcomp_attr_group = {
+ 
+ static int __init memcomp_sysfs_init(void)
+ {
++	int ret;
++
+ 	if (!mm_kobj)
+ 		return -EINVAL;
+ 
+-	return sysfs_create_group(mm_kobj, &memcomp_attr_group);
++	ret = sysfs_create_group(mm_kobj, &memcomp_attr_group);
++	if (!ret)
++		memcomp_sysfs_ready = true;
++	return ret;
+ }
+ subsys_initcall(memcomp_sysfs_init);
+ #endif
+diff --git a/mm/memcomp/recomp.h b/mm/memcomp/recomp.h
+--- a/mm/memcomp/recomp.h
++++ b/mm/memcomp/recomp.h
+@@ -66,7 +66,7 @@ static struct memcomp_recomp memcomp_recomp = {
+ 
+ static inline bool memcomp_recomp_active(void)
+ {
+-	return READ_ONCE(memcomp_recomp.ready) &&
++	return smp_load_acquire(&memcomp_recomp.ready) &&
+ 	       (READ_ONCE(memcomp_recomp.enabled) || mc16_dedup_active()) &&
+ 	       static_branch_likely(&memcomp_direct_lz4);
+ }
+@@ -452,12 +452,12 @@ static void memcomp_recomp_start(void)
+ 	memcpy(rc->cont_buf, mc16_lz4_dict, sizeof(mc16_lz4_dict));
+ 	rc->plain_buf = rc->cont_buf + sizeof(mc16_lz4_dict);
+ 	rc->verify_buf = rc->plain_buf + PAGE_SIZE;
+-	memcomp_recomp_dict_refresh(rc->level);
++	memcomp_recomp_dict_refresh(READ_ONCE(rc->level));
+ 	rc->hc_buf = kvmalloc(MEMCOMP_MAX_COMPRESSED_SIZE, GFP_KERNEL);
+ 	if (!rc->hc_buf)
+ 		goto fail;
+ 	INIT_DELAYED_WORK(&rc->work, memcomp_recomp_workfn);
+-	/* Pairs with the workfn's active() check before it touches any of it. */
++	/* Publish the workspace and initialized work to both sysfs and the worker. */
+ 	smp_store_release(&rc->ready, true);
+ 	queue_delayed_work(system_power_efficient_wq, &rc->work,
+ 			   MC16_RECOMP_PERIOD);
+@@ -480,7 +480,7 @@ static void memcomp_recomp_start(void)
+ #ifdef CONFIG_SYSFS
+ static void memcomp_recomp_kick(void)
+ {
+-	if (!READ_ONCE(memcomp_recomp.ready))
++	if (!smp_load_acquire(&memcomp_recomp.ready))
+ 		return;
+ 	mod_delayed_work(system_power_efficient_wq, &memcomp_recomp.work, 0);
+ }

@@ -25,6 +25,7 @@ PATCHES=(
     ack-7311-op13-ucsi.patch
     ack-7311-op13-memcomp.patch
     ack-7311-op13-memcomp-fix.patch
+    ack-7311-op13-memcomp-select.patch
     ack-7311-op13-rust-binder.patch
     ack-7311-op13-bore.patch
     ack-7311-op13-f2fs-ptshare.patch

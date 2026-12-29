@@ -42,7 +42,7 @@
           <div class="stat-box"><span data-i18n="vbus">总线电压</span><strong id="ov-vbus">--</strong></div>
           <div class="stat-box"><span data-i18n="batt_temp">电池温度</span><strong id="ov-btemp" class="c-tmp">--</strong></div>
           <div class="stat-box"><span data-i18n="btb_temp">排线座温度</span><strong id="ov-btb">--</strong></div>
-          <div class="stat-box"><span data-i18n="shell_temp">机身壳温</span><strong id="ov-stemp">--</strong></div>
+          <div class="stat-box"><span id="ov-stemp-label" data-i18n="shell_temp">机身壳温</span><strong id="ov-stemp">--</strong></div>
         </div>
       </div>
 
@@ -77,6 +77,10 @@
           <div class="stat-box"><span data-i18n="mc_comp">压缩后</span><strong id="ov-mc-comp">--</strong></div>
           <div class="stat-box"><span data-i18n="mc_ratio">压缩比</span><strong id="ov-mc-ratio" class="c-pwr">--</strong></div>
         </div>
+        <div class="kv-list" style="margin-top:10px;">
+          <div class="kv"><span data-i18n="mc_cur_algo">当前实际算法</span><strong id="ov-mc-cur">--</strong></div>
+          <div class="kv"><span data-i18n="mc_next_algo">下次启动选择</span><strong id="ov-mc-next">--</strong></div>
+        </div>
       </div>
 
       <div class="card">
@@ -88,7 +92,9 @@
           <div class="kv"><span data-i18n="kernel_ver">内核版本</span><strong id="ov-kver" class="mono">--</strong></div>
           <div class="kv"><span data-i18n="uptime">开机时长</span><strong id="ov-uptime">--</strong></div>
           <div class="kv"><span data-i18n="oplus_disp">一加原生显示驱动</span><strong id="ov-disp">--</strong></div>
+          <div class="kv"><span data-i18n="ov_walt_label">WALT 日用调度</span><strong id="ov-walt">--</strong></div>
           <div class="kv"><span data-i18n="ptshare_stat">PTShare 页表共享</span><strong id="ov-ptshare">--</strong></div>
+          <div class="kv"><span data-i18n="ov_sleep_label">休眠同步与深睡</span><strong id="ov-sleep">--</strong></div>
           <div class="kv"><span data-i18n="chg_mods">快充与解容组件</span><strong id="ov-mods">--</strong></div>
         </div>
       </div>
@@ -363,6 +369,46 @@
 
     <!-- TAB 4: 调优 -->
     <section class="tab-panel" id="tab-tuning">
+      <div class="section-label" data-i18n="sec_walt">日用调度策略</div>
+      <div class="card">
+        <div class="card-head">
+          <h2 data-i18n="walt_title">WALT 日用调度</h2>
+          <span class="pill" id="walt-eff-pill">--</span>
+        </div>
+        <p class="card-sub" data-i18n="walt_sub">四档温和日用调度（立即生效，不锁频、不强限后台、不改动温控和充电）；切换档位不会重置其他调优项，切回系统接管仅恢复本次启动由模块修改且未被系统覆盖的参数。</p>
+
+        <div class="mode-grid" id="walt-mode-grid" role="radiogroup">
+          <button type="button" class="mode-opt" data-walt-mode="system">
+            <span class="mode-opt-t" data-i18n="walt_m_system">系统接管</span>
+            <span class="mode-opt-d" data-i18n="walt_m_system_d">停止模块干预，完全交由 ColorOS 策略</span>
+          </button>
+          <button type="button" class="mode-opt" data-walt-mode="powersave">
+            <span class="mode-opt-t" data-i18n="walt_m_powersave">续航</span>
+            <span class="mode-opt-d" data-i18n="walt_m_powersave_d">关预测负载、快降频，降低日常刷流功耗</span>
+          </button>
+          <button type="button" class="mode-opt" data-walt-mode="balanced">
+            <span class="mode-opt-t" data-i18n="walt_m_balanced">均衡（推荐）</span>
+            <span class="mode-opt-d" data-i18n="walt_m_balanced_d">120Hz 温和跟手，保守预测负载与平滑驻留</span>
+          </button>
+          <button type="button" class="mode-opt" data-walt-mode="performance">
+            <span class="mode-opt-t" data-i18n="walt_m_performance">性能</span>
+            <span class="mode-opt-d" data-i18n="walt_m_performance_d">更积极提频与前台保底，保持动态调频</span>
+          </button>
+        </div>
+
+        <div class="kv-list" style="margin-top:10px;">
+          <div class="kv"><span data-i18n="walt_cfg_label">已选策略</span><strong id="walt-cfg-val">--</strong></div>
+          <div class="kv"><span data-i18n="walt_eff_label">实际生效情况</span><strong id="walt-eff-val">--</strong></div>
+          <div class="kv"><span data-i18n="walt_gov_label">当前调频器 (簇0 / 簇6)</span><strong id="walt-gov-val" class="mono">--</strong></div>
+        </div>
+        <div class="live-meta mono" id="walt-live-box">--</div>
+
+        <div class="btn-row">
+          <button class="btn primary" id="btn-walt-apply" data-i18n="walt_apply">应用调度策略</button>
+          <button class="btn" id="btn-walt-refresh" data-i18n="walt_refresh">刷新状态</button>
+        </div>
+      </div>
+
       <div class="section-label" data-i18n="sec_th">温控与性能释放</div>
       <div class="card">
         <div class="card-head">
@@ -407,7 +453,35 @@
           <h2 data-i18n="tun_mc">memcomp 策略</h2>
           <span class="pill ok" id="tun-mc-tier">--</span>
         </div>
-        <p class="card-sub" data-i18n="tun_mc_sub">按内存规格自动分档（12GB→85% · 16GB→75% · 24GB→60%），可按需手动微调。</p>
+        <p class="card-sub" data-i18n="tun_mc_sub">按内存规格自动分档（12GB→85% · 16GB→75% · 24GB→60%），可按需手动微调；以下压缩参数立即生效，算法切换需重启生效。</p>
+
+        <div class="sub-block">
+          <div class="sub-head">
+            <span class="item-title" data-i18n="mc_algo_title">启动压缩算法（重启生效）</span>
+            <span class="pill" id="mc-boot-pill">--</span>
+          </div>
+          <div class="item-desc" data-i18n="mc_algo_desc">仅保存下次启动所选算法，不会在线切换或自动重启；保存算法不影响调度与其他调优参数。</div>
+          <div class="mode-grid" id="mc-algo-grid" role="radiogroup">
+            <button type="button" class="mode-opt" data-mc-algo="lz4">
+              <span class="mode-opt-t" data-i18n="mc_opt_lz4">LZ4（默认）</span>
+              <span class="mode-opt-d" data-i18n="mc_opt_lz4_d">速度优先，低延迟响应，支持重压缩与去重</span>
+            </button>
+            <button type="button" class="mode-opt" data-mc-algo="zstd">
+              <span class="mode-opt-t" data-i18n="mc_opt_zstd">Zstd</span>
+              <span class="mode-opt-d" data-i18n="mc_opt_zstd_d">压缩率优先，更高后台留存空间</span>
+            </button>
+          </div>
+          <div class="kv-list" style="margin-top:8px;">
+            <div class="kv"><span data-i18n="mc_cur_algo">当前实际算法</span><strong id="mc-cur-algo">--</strong></div>
+            <div class="kv"><span data-i18n="mc_next_algo">下次启动选择</span><strong id="mc-next-algo">--</strong></div>
+          </div>
+          <p id="mc-unsupported-note" class="notice" data-i18n="mc_unsupported_note" hidden>当前内核未提供 boot_compressor 节点，仅显示当前算法，暂不支持切换。</p>
+          <p id="mc-state-note" class="notice" hidden></p>
+          <p id="mc-reboot-note" class="notice" data-i18n="mc_reboot_note" hidden>已保存的下次启动算法与当前已启用算法不同；手动重启后将按此配置提交，若存在显式启动参数或内核回退仍以实际启动结果为准（不会在线切换或自动重启）。</p>
+          <div class="btn-row">
+            <button class="btn primary" id="btn-mc-algo-save" data-i18n="mc_algo_save">保存算法选择（重启生效）</button>
+          </div>
+        </div>
 
         <div class="field-row">
           <div class="item-title" data-i18n="t_ks">后台内存压缩积极度 (0~200)</div>
@@ -482,16 +556,8 @@
         </div>
 
         <div class="item-row">
-          <div class="item-text">
-            <div class="item-title" data-i18n="t_walt">日常 WALT 调速优化</div>
-            <div class="item-desc" data-i18n="t_walt_d">关闭预测负载，限制提频速度并加快降频，降低日常功耗。</div>
-          </div>
-          <input type="checkbox" class="toggle" id="tun-walt" checked />
-        </div>
-
-        <div class="item-row">
           <label class="item-text" for="tun-sync">
-            <div class="item-title" data-i18n="deep_sleep_sync">深度休眠投票释放</div>
+            <div class="item-title" data-i18n="deep_sleep_sync">深度休眠投票释放（重启生效）</div>
             <div class="item-desc" data-i18n="deep_sleep_sync_d">开机完成 45 秒后，通过 state_synced 释放选定设备的启动投票。重启生效。</div>
           </label>
           <input type="checkbox" class="toggle" id="tun-sync" checked />
@@ -499,7 +565,7 @@
 
         <div class="item-row">
           <label class="item-text" for="tun-art">
-            <div class="item-title" data-i18n="art_isa_opt">Oryon ART 指令集加速</div>
+            <div class="item-title" data-i18n="art_isa_opt">Oryon ART 指令集加速（重启生效）</div>
             <div class="item-desc" data-i18n="art_isa_opt_d">为 ART 启用 LSE、CRC、FP16 和 DotProd。重启生效。</div>
           </label>
           <input type="checkbox" class="toggle" id="tun-art" checked />
@@ -507,15 +573,36 @@
 
         <div class="item-row">
           <label class="item-text" for="tun-ptshare">
-            <div class="item-title" data-i18n="ptshare_auto">PTShare 自动页表共享</div>
+            <div class="item-title" data-i18n="ptshare_auto">PTShare 自动页表共享（立即生效）</div>
             <div class="item-desc" data-i18n="ptshare_auto_d">自动共享跨进程只读映射的末级页表，节省内存并降低缺页开销。</div>
           </label>
           <input type="checkbox" class="toggle" id="tun-ptshare" checked />
         </div>
 
+        <p class="card-sub" style="margin:10px 0 0;" data-i18n="tun_scope_note">“保存并应用”立即应用 memcomp 数值、VM 与 PTShare（深度休眠与 ART 需重启生效），不影响 WALT 档位或 memcomp 算法；“恢复默认”会重置上述调优与 WALT 为默认，不影响启动压缩算法选择。</p>
+
         <div class="btn-row">
           <button class="btn primary" id="btn-tun-save" data-i18n="save_apply">保存并应用</button>
           <button class="btn" id="btn-tun-reset" data-i18n="reset_default">恢复默认</button>
+        </div>
+      </div>
+
+      <div class="section-label" data-i18n="sec_sleep">休眠同步与深睡实测</div>
+      <div class="card">
+        <div class="card-head">
+          <h2 data-i18n="sleep_title">休眠同步与深睡状态</h2>
+          <span class="pill muted" id="sleep-eff-pill">--</span>
+        </div>
+        <p class="card-sub" data-i18n="sleep_sub">state_synced 13 项同步仅代表启动代理投票释放前提，不代表已进入硬件深睡；AOSD 为开机累计硬件深睡记录（不代表本次息屏），内核挂起 (suspend) 与 CXSD 均独立展示。</p>
+        <div class="kv-list">
+          <div class="kv"><span data-i18n="sleep_sync_label">投票同步 (state_synced)</span><strong id="sleep-sync-val">--</strong></div>
+          <div class="kv"><span data-i18n="sleep_aosd_label">硬件深睡累计 (AOSD)</span><strong id="sleep-aosd-val" class="mono">--</strong></div>
+          <div class="kv"><span data-i18n="sleep_cxsd_label">CX 休眠累计 (CXSD)</span><strong id="sleep-cxsd-val" class="mono">--</strong></div>
+          <div class="kv"><span data-i18n="sleep_susp_label">内核挂起 (suspend)</span><strong id="sleep-susp-val" class="mono">--</strong></div>
+        </div>
+        <div class="live-meta mono" id="sleep-detail-box">--</div>
+        <div class="btn-row">
+          <button class="btn" id="btn-sleep-refresh" data-i18n="sleep_refresh">刷新休眠状态</button>
         </div>
       </div>
 

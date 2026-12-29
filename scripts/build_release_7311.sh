@@ -38,7 +38,7 @@ for repo in mods8750 msm8750 hmbird; do
         exit 1
     }
 done
-for patch in autofdo ptshare hans sched; do
+for patch in memcomp-select autofdo ptshare hans sched; do
     git -C "$C" apply --reverse --check "$ROOT/scripts/ack-7311-op13-$patch.patch" || {
         echo "build_release_7311: check the prepared GKI tree ($patch)" >&2
         exit 1
@@ -61,12 +61,17 @@ check_release_config() {
     for opt in PTSHARE PER_VMA_LOCK SPLIT_PTE_PTLOCKS AUTOFDO_CLANG SCHED_BORE \
                SCHED_CLASS_EXT ANDROID_BINDER_IPC_RUST ANDROID_VENDOR_HOOKS \
                ANDROID_VENDOR_OEM_DATA CGROUP_FREEZER CFS_BANDWIDTH NETFILTER IPV6 \
+               MEMCOMP CRYPTO_LZ4 CRYPTO_LZ4HC CRYPTO_ZSTD \
                DEBUG_INFO_BTF_MODULES MODULE_SIG MODVERSIONS; do
         grep -qx "CONFIG_$opt=y" "$O/.config" || {
             echo "build_release_7311: need CONFIG_$opt=y" >&2
             exit 1
         }
     done
+    grep -qx 'CONFIG_MEMCOMP_DEFAULT_COMPRESSOR="lz4"' "$O/.config" || {
+        echo 'build_release_7311: need CONFIG_MEMCOMP_DEFAULT_COMPRESSOR="lz4"' >&2
+        exit 1
+    }
     if grep -qx 'CONFIG_HUGETLB_PAGE=y' "$O/.config"; then
         echo 'build_release_7311: PTShare requires HugeTLB off' >&2
         exit 1
@@ -82,7 +87,7 @@ GKI_CMDLINE=$(sed -n 's/^CONFIG_CMDLINE="\(.*\)"$/\1/p' "$C/arch/arm64/configs/g
     --set-str LOCALVERSION "-bushi.love" \
     -d LOCALVERSION_AUTO \
     -d ZRAM -d ZSWAP \
-    -e MEMCOMP --set-str MEMCOMP_DEFAULT_COMPRESSOR zstd -d MEMCOMP_DEBUG_STATS \
+    -e MEMCOMP --set-str MEMCOMP_DEFAULT_COMPRESSOR lz4 -d MEMCOMP_DEBUG_STATS \
     -e ZSMALLOC --set-val ZSMALLOC_CHAIN_SIZE 16 -d ZSMALLOC_STAT \
     -e CRYPTO_LZ4 -e CRYPTO_LZ4HC -e CRYPTO_ZSTD \
     -e SCHED_BORE -e SCHED_CLASS_EXT -e AUTOFDO_CLANG \
@@ -111,7 +116,7 @@ AUDCAM_WORK=$(sed -n 's/^Audcam work: //p' "$ROOT/out/release-audcam.log" | tail
 MOD_SRC=$AUDCAM_WORK/stage/lib/modules/$REL
 
 # 3. Build helpers & stage module layer
-PROD_CMDLINE="op13_modload_tolerate=1 driver_async_probe=synaptics_tcm_spi,synaptics_tcm_hbp oplus_bsp_synaptics_tcm2.async_probe=1 msm_drm.k618_bl_level=1433 printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 initcall_blacklist=qcom_geni_serial_init android_arch_task_struct_size=512 sched_proxy_exec=0 erofs.reserved_pages=64 restrict_cma_redirect=false sysctl.kernel.sched_util_clamp_min_rt_default=0 fw_devlink=on"
+PROD_CMDLINE="op13_modload_tolerate=1 driver_async_probe=synaptics_tcm_spi,synaptics_tcm_hbp oplus_bsp_synaptics_tcm2.async_probe=1 msm_drm.k618_bl_level=1433 printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 android_arch_task_struct_size=512 sched_proxy_exec=0 erofs.reserved_pages=64 restrict_cma_redirect=false sysctl.kernel.sched_util_clamp_min_rt_default=0 fw_devlink=on"
 
 rm -rf "$B" && mkdir -p "$T/rd/lib/modules" "$T/mods/lib/modules/$REL/kernel" "$B/helpers" "$B/tango32"
 cp "$ROOT/modules/k618_load.c" "$B/helpers/"

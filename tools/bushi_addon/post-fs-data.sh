@@ -4,6 +4,29 @@ MODDIR="${0%/*}"
 
 enabled "$MODDIR" && supported || exit 0
 mkdir -p "$LOG_DIR"
+
+# Submit one boot choice before the other callbacks. The kernel owns startup
+# and the timeout. Only an exact, single zstd entry overrides the lz4 default.
+select_memcomp() {
+    local node=/sys/kernel/mm/memcomp/boot_compressor
+    local conf="$MODDIR/bushi_memcomp.conf" algo=lz4 state
+
+    [ -e "$node" ] || return 0
+    if [ -f "$conf" ] && [ ! -L "$conf" ] && [ -r "$conf" ] && {
+        printf 'COMPRESSOR=zstd\n' | cmp -s - "$conf" ||
+        printf 'COMPRESSOR=zstd' | cmp -s - "$conf"
+    }; then
+        algo=zstd
+    fi
+    if printf '%s\n' "$algo" | tee "$node" >/dev/null 2>&1; then
+        klog "post-fs-data: 已提交 memcomp 启动选择 $algo"
+    else
+        state="$(cat "$node" 2>/dev/null)" || state=unknown
+        klog "post-fs-data: memcomp 启动选择 $algo 写入失败，当前状态 $state"
+    fi
+}
+select_memcomp
+
 # Session and thermal markers describe kernel state from one boot only.
 rm -f "$MODDIR/data/.active_session" "$MODDIR/data/.tz_cache" \
     "$MODDIR/data/.thermal_active" "$MODDIR/data/.thermal_tripped" "$MODDIR/data/.svooc_active"

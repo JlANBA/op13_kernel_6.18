@@ -46,15 +46,63 @@
   const I18N = {
     zh: {
       app_title: 'bushi.love 7.3',
-      mc_note: '二次压缩与去重仅在 LZ4 直压模式下生效。',
+      mc_note: '二次压缩与去重仅在实际运行于 LZ4 直压模式时生效（不会仅因预选下次启动算法而开放）。',
       paused: '已暂停',
       ptshare_stat: 'PTShare 页表共享',
-      ptshare_auto: 'PTShare 自动页表共享',
+      ptshare_auto: 'PTShare 自动页表共享（立即生效）',
       ptshare_auto_d: '自动共享跨进程只读映射的末级页表，节省内存并降低缺页开销。',
-      deep_sleep_sync: '深度休眠投票释放',
-      deep_sleep_sync_d: '开机完成 45 秒后，通过 state_synced 释放选定设备的启动投票。重启生效。',
-      art_isa_opt: 'Oryon ART 指令集加速',
+      deep_sleep_sync: '深度休眠投票释放（重启生效）',
+      deep_sleep_sync_d: '开机完成 45 秒后，通过 state_synced 释放选定设备的启动投票（仅释放前提，不等同于硬件深睡）。重启生效。',
+      ov_sleep_label: '休眠同步与深睡',
+      sec_sleep: '休眠同步与深睡实测',
+      sleep_title: '休眠同步与深睡状态',
+      sleep_sub: 'state_synced 13 项同步仅代表启动代理投票释放前提，不代表已进入硬件深睡；AOSD 为开机累计硬件深睡记录（不代表本次息屏），内核挂起 (suspend) 与 CXSD 均独立展示。',
+      sleep_sync_label: '投票同步 (state_synced)',
+      sleep_aosd_label: '硬件深睡累计 (AOSD)',
+      sleep_cxsd_label: 'CX 休眠累计 (CXSD)',
+      sleep_susp_label: '内核挂起 (suspend)',
+      sleep_refresh: '刷新休眠状态',
+      shell_temp_hal: '机身壳温 (HAL)',
+      art_isa_opt: 'Oryon ART 指令集加速（重启生效）',
       art_isa_opt_d: '为 ART 启用 LSE、CRC、FP16 和 DotProd。重启生效。',
+      ov_walt_label: 'WALT 日用调度',
+      sec_walt: '日用调度策略',
+      walt_title: 'WALT 日用调度',
+      walt_sub: '四档温和日用调度（立即生效，不锁频、不强限后台、不改动温控和充电）；切换档位不会重置其他调优项，切回系统接管仅恢复本次启动由模块修改且未被系统覆盖的参数。',
+      walt_m_system: '系统接管',
+      walt_m_system_d: '停止模块干预，完全交由 ColorOS 策略',
+      walt_m_powersave: '续航',
+      walt_m_powersave_d: '关预测负载、快降频，降低日常刷流功耗',
+      walt_m_balanced: '均衡（推荐）',
+      walt_m_balanced_d: '120Hz 温和跟手，保守预测负载与平滑驻留',
+      walt_m_performance: '性能',
+      walt_m_performance_d: '更积极提频与前台保底，保持动态调频',
+      walt_cfg_label: '已选策略',
+      walt_eff_label: '实际生效情况',
+      walt_gov_label: '当前调频器 (簇0 / 簇6)',
+      walt_apply: '应用调度策略',
+      walt_reapply: '重新应用当前策略',
+      walt_refresh: '刷新状态',
+      walt_pending: '待应用',
+      walt_saved: '调度策略已应用（不影响其他调优项）',
+      walt_sys_done: '已交由系统接管',
+      mc_cur_algo: '当前实际算法',
+      mc_next_algo: '下次启动选择',
+      mc_algo_title: '启动压缩算法（重启生效）',
+      mc_algo_desc: '仅保存下次启动所选算法，不会在线切换或自动重启；保存算法不影响调度与其他调优参数。',
+      mc_opt_lz4: 'LZ4（默认）',
+      mc_opt_lz4_d: '速度优先，低延迟响应，支持重压缩与去重',
+      mc_opt_zstd: 'Zstd',
+      mc_opt_zstd_d: '压缩率优先，更高后台留存空间',
+      mc_unsupported_note: '当前内核未提供 boot_compressor 节点，仅显示当前算法，暂不支持切换。',
+      mc_reboot_note: '已保存的下次启动算法与当前已启用算法不同；手动重启后将按此配置提交，若存在显式启动参数或内核回退仍以实际启动结果为准（不会在线切换或自动重启）。',
+      mc_algo_save: '保存算法选择（重启生效）',
+      mc_algo_saved_reboot: '已保存下次启动配置，手动重启后将按此提交（受显式启动参数或内核回退约束）',
+      mc_algo_saved_same: '已保存下次启动配置（与当前已启用算法一致）',
+      mc_algo_saved_pending: '已保存下次启动配置；当前 memcomp 仍在启动初始化中，请稍后刷新查看实际状态',
+      mc_algo_saved_disabled: '已保存下次启动配置；当前 memcomp 未启用，受启动参数或回退影响重启后仍可能保持未启用',
+      mc_algo_saved_unreadable: '已保存下次启动配置；当前内核状态不可读，无法确认重启后是否切换成功',
+      tun_scope_note: '“保存并应用”立即应用 memcomp 数值、VM 与 PTShare（深度休眠与 ART 需重启生效），不影响 WALT 档位或 memcomp 算法；“恢复默认”会重置上述调优与 WALT 为默认，不影响启动压缩算法选择。',
       batt_live: '实时电池与充电',
       soc: '电量',
       power: '实时功率',
@@ -181,7 +229,7 @@
       th_gauge_d: '将电量计轮询周期设为 1000ms，提升功耗与电量读数实时性。',
       sec_mc: '后台留存与 memcomp',
       tun_mc: 'memcomp 策略',
-      tun_mc_sub: '按内存规格自动分档（12GB→85% · 16GB→75% · 24GB→60%），可按需手动微调。',
+      tun_mc_sub: '按内存规格自动分档（12GB→85% · 16GB→75% · 24GB→60%），可按需手动微调；以下压缩参数立即生效，算法切换需重启生效。',
       t_ks: '后台内存压缩积极度 (0~200)',
       t_ks_d: '数值越高，系统越积极把不常用的后台内存压小腾出空间（自动推荐：12G→140 / 16G→120 / 24G→90）。',
       t_ds: '前台吃紧时压缩倾向 (0~200)',
@@ -227,15 +275,63 @@
     },
     en: {
       app_title: 'bushi.love 7.3',
-      mc_note: 'Recompression and deduplication require LZ4 direct mode.',
+      mc_note: 'Recompression and deduplication are only enabled when the kernel is actually running LZ4 direct mode (not merely selected for next boot).',
       paused: 'Paused',
       ptshare_stat: 'PTShare Page Table Sharing',
-      ptshare_auto: 'PTShare Auto Sharing',
+      ptshare_auto: 'PTShare Auto Sharing (Immediate)',
       ptshare_auto_d: 'Automatically share read-only leaf page tables across processes to save RAM.',
-      deep_sleep_sync: 'Deep sleep vote release',
-      deep_sleep_sync_d: 'Release selected boot votes via state_synced 45 seconds after boot. Takes effect on reboot.',
-      art_isa_opt: 'Oryon ART instruction extensions',
+      deep_sleep_sync: 'Deep Sleep Vote Release (Reboot)',
+      deep_sleep_sync_d: 'Release selected boot votes via state_synced 45 seconds after boot (prerequisite only, not hardware deep sleep). Takes effect on reboot.',
+      ov_sleep_label: 'Sleep Sync & Deep Sleep',
+      sec_sleep: 'Sleep Sync & Hardware Sleep',
+      sleep_title: 'Sleep Sync & Deep Sleep',
+      sleep_sub: '13/13 state_synced only reflects boot proxy vote release, not hardware deep sleep. AOSD shows cumulative hardware deep sleep since boot (not the latest screen-off); kernel suspend and CXSD are shown separately.',
+      sleep_sync_label: 'Vote Sync (state_synced)',
+      sleep_aosd_label: 'HW Deep Sleep (AOSD)',
+      sleep_cxsd_label: 'CX Sleep (CXSD)',
+      sleep_susp_label: 'Kernel Suspend',
+      sleep_refresh: 'Refresh Sleep Status',
+      shell_temp_hal: 'Skin (HAL)',
+      art_isa_opt: 'Oryon ART Instruction Extensions (Reboot)',
       art_isa_opt_d: 'Enable LSE, CRC, FP16 and DotProd for ART. Takes effect on reboot.',
+      ov_walt_label: 'WALT Daily Scheduler',
+      sec_walt: 'Daily Scheduling Policy',
+      walt_title: 'WALT Daily Scheduler',
+      walt_sub: 'Four mild daily profiles (immediate effect; no frequency cap, background throttle, or thermal/charging changes). Switching tiers keeps all other settings intact; System mode restores only untouched parameters modified in this boot.',
+      walt_m_system: 'System Managed',
+      walt_m_system_d: 'Stop intervention; let ColorOS manage WALT',
+      walt_m_powersave: 'Power Save',
+      walt_m_powersave_d: 'PL off & quick downscale for daily battery life',
+      walt_m_balanced: 'Balanced (Default)',
+      walt_m_balanced_d: 'Smooth 120Hz feel with conservative PL & hold',
+      walt_m_performance: 'Performance',
+      walt_m_performance_d: 'Snappier ramp & higher foreground floor, dynamic freq',
+      walt_cfg_label: 'Selected Policy',
+      walt_eff_label: 'Actual Runtime State',
+      walt_gov_label: 'Active Governor (P0 / P6)',
+      walt_apply: 'Apply Policy',
+      walt_reapply: 'Re-apply Current Policy',
+      walt_refresh: 'Refresh State',
+      walt_pending: 'Pending',
+      walt_saved: 'Scheduling policy applied (other tuning preserved)',
+      walt_sys_done: 'Handed back to system',
+      mc_cur_algo: 'Active Algorithm',
+      mc_next_algo: 'Next-Boot Selection',
+      mc_algo_title: 'Boot Compressor (Reboot Required)',
+      mc_algo_desc: 'Saves next-boot choice only—never switches online or auto-reboots. Does not change scheduler or other tuning.',
+      mc_opt_lz4: 'LZ4 (Default)',
+      mc_opt_lz4_d: 'Speed-first, low latency, supports recomp & dedup',
+      mc_opt_zstd: 'Zstd',
+      mc_opt_zstd_d: 'Ratio-first, keeps more background apps in RAM',
+      mc_unsupported_note: 'Current kernel does not expose boot_compressor; displaying active algorithm only (switching disabled).',
+      mc_reboot_note: 'Saved next-boot algorithm differs from the active algorithm. Manual reboot will submit this choice, subject to explicit kernel boot parameters or fallback (no online switch or auto-reboot).',
+      mc_algo_save: 'Save Algorithm (Reboot)',
+      mc_algo_saved_reboot: 'Saved next-boot choice; manual reboot will submit it (subject to boot params/fallback)',
+      mc_algo_saved_same: 'Saved next-boot choice (matches active enabled algorithm)',
+      mc_algo_saved_pending: 'Saved next-boot choice; memcomp is still initializing on this boot, refresh shortly',
+      mc_algo_saved_disabled: 'Saved next-boot choice; memcomp is currently disabled and may stay disabled if gated by boot params or fallback',
+      mc_algo_saved_unreadable: 'Saved next-boot choice; current kernel state is unreadable, reboot result cannot be confirmed',
+      tun_scope_note: '"Save & Apply" updates memcomp ratios, VM and PTShare immediately (Deep Sleep & ART on reboot) without changing WALT mode or memcomp algorithm; "Reset Defaults" resets those tuning items and WALT to defaults while keeping your memcomp boot algorithm.',
       batt_live: 'Battery & Charging',
       soc: 'Battery',
       power: 'Power',
@@ -362,7 +458,7 @@
       th_gauge_d: 'Sets gauge polling to 1000ms for more responsive power & SOC readings.',
       sec_mc: 'Background Apps & memcomp',
       tun_mc: 'memcomp Policy',
-      tun_mc_sub: 'Controls how aggressively background RAM is compressed.',
+      tun_mc_sub: 'Auto-tiered by RAM (12GB→85% · 16GB→75% · 24GB→60%). Ratios apply immediately; algorithm switch requires reboot.',
       t_ks: 'Background Compression Aggressiveness',
       t_ks_d: 'Higher values compress idle apps sooner to keep more in memory (default 80).',
       t_ds: 'Foreground Compression Tendency',
@@ -493,6 +589,38 @@
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
   }
 
+  function fmtTempDeci(v, minDeci = -200, maxDeci = 1250) {
+    if (v === null || v === undefined || v === '') return '--';
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < minDeci || n > maxDeci) return '--';
+    return `${(n / 10).toFixed(1)}°C`;
+  }
+
+  function fmtDurationMs(ms) {
+    if (ms === null || ms === undefined || ms === '') return '--';
+    const n = Number(ms);
+    if (!Number.isFinite(n) || n < 0) return '--';
+    const totalSec = Math.floor(n / 1000);
+    if (totalSec < 60) return `${totalSec}s`;
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    if (h > 0) return `${h}h ${m}m`;
+    return `${m}m ${s}s`;
+  }
+
+  function fmtHMS(epochSec) {
+    const n = Number(epochSec);
+    if (!Number.isFinite(n) || n <= 0) return '--:--:--';
+    const d = new Date(n * 1000);
+    const pad = (x) => String(x).padStart(2, '0');
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function isPageVisible() {
+    return !(document.hidden || document.visibilityState === 'hidden');
+  }
+
   function protoName(p, online) {
     if (!online) return t('unplugged');
     if (lang === 'zh') {
@@ -509,13 +637,532 @@
     return phase;
   }
 
-  async function loadOverview() {
+  let scriptActiveGlobal = true;
+  let waltConfiguredMode = 'balanced';
+  let waltSelectedMode = 'balanced';
+  let waltLastData = null;
+  let mcActualAlgo = '';
+  let mcBootSupported = false;
+  let mcSavedAlgo = 'lz4';
+  let mcSelectedAlgo = 'lz4';
+  let mcLastData = null;
+  let sleepLastData = null;
+  let sleepLastTs = 0;
+  let cachedShellHal = null;
+  let overviewInFlight = false;
+  let overviewPendingFull = false;
+  let sleepInFlight = false;
+  let chargeChartInFlight = false;
+  let initialOverviewFullDone = false;
+
+  function sleepBadge(s) {
+    if (!s) return { text: '--', cls: 'pill muted' };
+    const act = s.actual_state || 'unavailable';
+    if (act === 'aosd_recorded') {
+      return { text: lang === 'zh' ? '有 AOSD 累计记录' : 'AOSD Recorded', cls: 'pill ok' };
+    }
+    if (act === 'no_aosd_yet') {
+      return { text: lang === 'zh' ? '尚无 AOSD 记录' : 'No AOSD Yet', cls: 'pill warn' };
+    }
+    return { text: lang === 'zh' ? 'AOSD 不可用' : 'AOSD Unavailable', cls: 'pill muted' };
+  }
+
+  function sleepOverviewText(s, ts = sleepLastTs) {
+    if (!s) return '--';
+    const syncTot = Number(s.sync_total) || 13;
+    const syncOk = Number(s.sync_ok) || 0;
+    const syncMiss = Number(s.sync_missing) || 0;
+    let syncPart = lang === 'zh' ? `投票 ${syncOk}/${syncTot}` : `Sync ${syncOk}/${syncTot}`;
+    if (syncMiss > 0) {
+      syncPart += lang === 'zh' ? `(缺${syncMiss})` : `(-${syncMiss})`;
+    }
+    const act = s.actual_state || 'unavailable';
+    let aosdPart = '';
+    if (act === 'aosd_recorded' && s.aosd_count !== null && s.aosd_count !== undefined) {
+      aosdPart = lang === 'zh' ? `AOSD 累计 ${s.aosd_count} 次` : `AOSD ${s.aosd_count} (cumul)`;
+    } else if (act === 'no_aosd_yet') {
+      aosdPart = lang === 'zh' ? 'AOSD 0 次' : 'AOSD 0';
+    } else {
+      aosdPart = lang === 'zh' ? 'AOSD 不可用' : 'AOSD N/A';
+    }
+    const parts = [syncPart, aosdPart];
+    if (Number(s.suspend_fail_avail) === 1 && s.suspend_fail !== null && Number(s.suspend_fail) > 0) {
+      parts.push(lang === 'zh' ? `挂起失败 ${s.suspend_fail}` : `Susp fail ${s.suspend_fail}`);
+    }
+    if (ts > 0) {
+      parts.push(fmtHM(ts));
+    }
+    return parts.join(' · ');
+  }
+
+  function renderSleepState(s, ts = sleepLastTs) {
+    if (!s) return;
+    sleepLastData = s;
+    if (ts > 0) sleepLastTs = ts;
+
+    const pill = document.getElementById('sleep-eff-pill');
+    const badge = sleepBadge(s);
+    if (pill) {
+      pill.textContent = badge.text;
+      pill.className = badge.cls;
+    }
+
+    const syncTot = Number(s.sync_total) || 13;
+    const syncOk = Number(s.sync_ok) || 0;
+    const syncUn = Number(s.sync_unsynced) || 0;
+    const syncMiss = Number(s.sync_missing) || 0;
+    const regTot = Number(s.reg_total) || 7;
+    const regOk = Number(s.reg_ok) || 0;
+    const regUn = Number(s.reg_unsynced) || 0;
+    const regMiss = Number(s.reg_missing) || 0;
+    const busTot = Number(s.bus_total) || 6;
+    const busOk = Number(s.bus_ok) || 0;
+    const busUn = Number(s.bus_unsynced) || 0;
+    const busMiss = Number(s.bus_missing) || 0;
+
+    const syncEl = document.getElementById('sleep-sync-val');
+    if (syncEl) {
+      if (syncOk === syncTot && syncUn === 0 && syncMiss === 0) {
+        syncEl.textContent = lang === 'zh'
+          ? `${syncOk}/${syncTot} 已同步（仅投票前提）`
+          : `${syncOk}/${syncTot} synced (vote prereq only)`;
+      } else {
+        syncEl.textContent = lang === 'zh'
+          ? `已同步 ${syncOk}/${syncTot} · 未同步 ${syncUn} · 缺失 ${syncMiss}`
+          : `${syncOk}/${syncTot} synced · ${syncUn} unsynced · ${syncMiss} missing`;
+      }
+    }
+
+    const aosdAvail = Number(s.aosd_avail) === 1 && s.aosd_count !== null && s.aosd_count !== undefined && s.aosd_ms !== null && s.aosd_ms !== undefined;
+    const aosdEl = document.getElementById('sleep-aosd-val');
+    if (aosdEl) {
+      if (!aosdAvail) {
+        aosdEl.textContent = lang === 'zh' ? '不可用' : 'Unavailable';
+      } else if (Number(s.aosd_count) > 0) {
+        aosdEl.textContent = lang === 'zh'
+          ? `开机累计 ${s.aosd_count} 次 (${fmtDurationMs(s.aosd_ms)}) · 非本次息屏`
+          : `Cumul. ${s.aosd_count} (${fmtDurationMs(s.aosd_ms)}) · since boot`;
+      } else {
+        aosdEl.textContent = lang === 'zh'
+          ? '开机累计 0 次（尚无硬件深睡记录）'
+          : '0 since boot (no HW deep sleep yet)';
+      }
+    }
+
+    const cxsdAvail = Number(s.cxsd_avail) === 1 && s.cxsd_count !== null && s.cxsd_count !== undefined && s.cxsd_ms !== null && s.cxsd_ms !== undefined;
+    const cxsdEl = document.getElementById('sleep-cxsd-val');
+    if (cxsdEl) {
+      if (!cxsdAvail) {
+        cxsdEl.textContent = lang === 'zh' ? '不可用' : 'Unavailable';
+      } else {
+        cxsdEl.textContent = lang === 'zh'
+          ? `开机累计 ${s.cxsd_count} 次 (${fmtDurationMs(s.cxsd_ms)})`
+          : `Cumul. ${s.cxsd_count} (${fmtDurationMs(s.cxsd_ms)})`;
+      }
+    }
+
+    const suspOkAvail = Number(s.suspend_ok_avail) === 1 && s.suspend_success !== null && s.suspend_success !== undefined;
+    const suspFailAvail = Number(s.suspend_fail_avail) === 1 && s.suspend_fail !== null && s.suspend_fail !== undefined;
+    const suspEl = document.getElementById('sleep-susp-val');
+    if (suspEl) {
+      if (!suspOkAvail && !suspFailAvail) {
+        suspEl.textContent = lang === 'zh' ? '不可用' : 'Unavailable';
+      } else {
+        const okTxt = suspOkAvail ? String(s.suspend_success) : (lang === 'zh' ? '不可用' : 'N/A');
+        const failTxt = suspFailAvail ? String(s.suspend_fail) : (lang === 'zh' ? '不可用' : 'N/A');
+        suspEl.textContent = lang === 'zh'
+          ? `成功 ${okTxt} · 失败 ${failTxt}（独立于 AOSD）`
+          : `ok=${okTxt} · fail=${failTxt} (separate from AOSD)`;
+      }
+    }
+
+    const detailEl = document.getElementById('sleep-detail-box');
+    if (detailEl) {
+      const lines = [];
+      const uartTxt = Number(s.uart_present) === 1
+        ? (Number(s.uart_bound) === 1 ? 'bound' : 'unbound')
+        : 'absent';
+      lines.push(
+        lang === 'zh'
+          ? `投票 7+6 明细: 调节器 ${regOk}/${regTot}(未同步${regUn}/缺${regMiss}) · 互连/时钟 ${busOk}/${busTot}(未同步${busUn}/缺${busMiss}) · qup_uart=${uartTxt} · 开关=${Number(s.sync_enabled) === 1 ? '开' : '关'}`
+          : `Votes 7+6: reg ${regOk}/${regTot}(un=${regUn}/miss=${regMiss}) · bus ${busOk}/${busTot}(un=${busUn}/miss=${busMiss}) · qup_uart=${uartTxt} · flag=${Number(s.sync_enabled) === 1 ? 'on' : 'off'}`
+      );
+      const srcLine = `AOSD=${s.aosd_src || 'none'} · CXSD=${s.cxsd_src || 'none'}`;
+      lines.push(
+        lang === 'zh'
+          ? `来源: ${srcLine} · 采样时间 ${fmtHMS(sleepLastTs)}`
+          : `Source: ${srcLine} · Sampled ${fmtHMS(sleepLastTs)}`
+      );
+      if (suspFailAvail && Number(s.suspend_fail) > 0) {
+        const dev = s.last_failed_dev || '-';
+        const step = s.last_failed_step || '-';
+        const err = (s.last_failed_errno !== undefined && s.last_failed_errno !== null) ? s.last_failed_errno : 'N/A';
+        lines.push(
+          lang === 'zh'
+            ? `最近挂起失败: dev=${dev} · step=${step} · errno=${err}`
+            : `Last suspend fail: dev=${dev} · step=${step} · errno=${err}`
+        );
+      }
+      detailEl.textContent = lines.join('\n');
+    }
+  }
+
+  function renderShellTempUI(b, sampleTs) {
+    const valEl = document.getElementById('ov-stemp');
+    const lblEl = document.getElementById('ov-stemp-label');
+    if (!valEl) return;
+    const src = (b && b.shell_temp_src) || 'none';
+    const formatted = fmtTempDeci(b && b.shell_temp_deci, 5, 900);
+    if (src === 'shell_back' || src === 'shell_frame' || src === 'shell_front') {
+      cachedShellHal = null;
+      valEl.textContent = formatted;
+      if (lblEl) lblEl.textContent = t('shell_temp');
+      return;
+    }
+    if (src === 'skin_hal' && formatted !== '--') {
+      cachedShellHal = { deci: Number(b.shell_temp_deci), ts: sampleTs };
+      valEl.textContent = formatted;
+      if (lblEl) lblEl.textContent = `${t('shell_temp_hal')} ${fmtHM(sampleTs)}`;
+      return;
+    }
+    if (src === 'skipped_hal' && cachedShellHal) {
+      valEl.textContent = fmtTempDeci(cachedShellHal.deci, 5, 900);
+      if (lblEl) lblEl.textContent = `${t('shell_temp_hal')} ${fmtHM(cachedShellHal.ts)}`;
+      return;
+    }
+    if (src === 'none') {
+      cachedShellHal = null;
+    }
+    valEl.textContent = '--';
+    if (lblEl) lblEl.textContent = t('shell_temp');
+  }
+
+  function waltModeName(mode) {
+    const zh = { system: '系统接管', powersave: '续航', balanced: '均衡', performance: '性能' };
+    const en = { system: 'System Managed', powersave: 'Power Save', balanced: 'Balanced', performance: 'Performance' };
+    return (lang === 'zh' ? zh : en)[mode] || mode || '--';
+  }
+
+  function waltEffBadge(w) {
+    const st = (w && w.effective_state) || 'system';
+    const av = Number(w && w.available) || 0;
+    const mt = Number(w && w.matched) || 0;
+    if (st === 'system') {
+      return { text: lang === 'zh' ? '系统接管' : 'System', cls: 'pill muted' };
+    }
+    if (st === 'applied') {
+      return { text: lang === 'zh' ? `已完整生效 (${mt}/${av})` : `Active (${mt}/${av})`, cls: 'pill ok' };
+    }
+    if (st === 'partial') {
+      return { text: lang === 'zh' ? `部分生效 (${mt}/${av})` : `Partial (${mt}/${av})`, cls: 'pill warn' };
+    }
+    if (st === 'overridden') {
+      return { text: lang === 'zh' ? '已被系统覆盖' : 'System Override', cls: 'pill warn' };
+    }
+    return { text: lang === 'zh' ? '非 WALT 调频' : 'Non-WALT', cls: 'pill err' };
+  }
+
+  function waltOverviewText(w) {
+    if (!w) return '--';
+    const cfg = waltModeName(w.configured);
+    const st = w.effective_state || 'system';
+    const av = Number(w.available) || 0;
+    const mt = Number(w.matched) || 0;
+    if (st === 'system') {
+      return lang === 'zh' ? `${cfg} · 模块不干预` : `${cfg} · No Intervention`;
+    }
+    if (st === 'applied') {
+      return lang === 'zh' ? `${cfg} · 已生效 (${mt}/${av})` : `${cfg} · Active (${mt}/${av})`;
+    }
+    if (st === 'partial') {
+      return lang === 'zh' ? `${cfg} · 部分被系统接管 (${mt}/${av})` : `${cfg} · Partial (${mt}/${av})`;
+    }
+    if (st === 'overridden') {
+      return lang === 'zh' ? `${cfg} · 已被系统覆盖` : `${cfg} · Overridden by OS`;
+    }
+    return lang === 'zh' ? `${cfg} · 非 WALT 调频` : `${cfg} · Non-WALT`;
+  }
+
+  function fmtMhz(khz) {
+    const n = Number(khz);
+    if (!Number.isFinite(n) || n <= 0) return '--';
+    return `${Math.round(n / 1000)}MHz`;
+  }
+
+  function renderWaltState(w, syncSelection = true) {
+    if (!w) return;
+    waltLastData = w;
+    waltConfiguredMode = ['system', 'powersave', 'balanced', 'performance'].includes(w.configured) ? w.configured : 'balanced';
+    if (syncSelection) waltSelectedMode = waltConfiguredMode;
+
+    document.querySelectorAll('#walt-mode-grid .mode-opt').forEach((btn) => {
+      const m = btn.getAttribute('data-walt-mode');
+      const sel = m === waltSelectedMode;
+      btn.classList.toggle('selected', sel);
+      btn.setAttribute('aria-checked', sel ? 'true' : 'false');
+    });
+
+    const pill = document.getElementById('walt-eff-pill');
+    const badge = waltEffBadge(w);
+    if (pill) {
+      pill.textContent = badge.text;
+      pill.className = badge.cls;
+    }
+
+    const cfgEl = document.getElementById('walt-cfg-val');
+    if (cfgEl) {
+      if (waltSelectedMode !== waltConfiguredMode) {
+        cfgEl.textContent = `${waltModeName(waltConfiguredMode)} → ${t('walt_pending')}: ${waltModeName(waltSelectedMode)}`;
+      } else {
+        cfgEl.textContent = waltModeName(waltConfiguredMode);
+      }
+    }
+
+    const effEl = document.getElementById('walt-eff-val');
+    if (effEl) {
+      const st = w.effective_state || 'system';
+      const av = Number(w.available) || 0;
+      const mt = Number(w.matched) || 0;
+      const rest = Number(w.last_restored) || 0;
+      const skip = Number(w.last_skipped) || 0;
+      if (st === 'system') {
+        if (rest > 0 || skip > 0) {
+          effEl.textContent = lang === 'zh'
+            ? `系统接管中（已恢复 ${rest} 项，保留系统覆盖 ${skip} 项）`
+            : `System managed (restored ${rest}, kept ${skip} OS-overridden)`;
+        } else {
+          effEl.textContent = lang === 'zh' ? '系统接管中（模块不干预）' : 'System managed (no module intervention)';
+        }
+      } else if (st === 'applied') {
+        effEl.textContent = lang === 'zh'
+          ? `已完整生效（${mt}/${av} 个节点与策略一致）`
+          : `Fully applied (${mt}/${av} nodes match)`;
+      } else if (st === 'partial') {
+        effEl.textContent = lang === 'zh'
+          ? `部分生效（${mt}/${av} 一致，其余已由系统接管）`
+          : `Partially active (${mt}/${av} match; rest owned by OS)`;
+      } else if (st === 'overridden') {
+        effEl.textContent = lang === 'zh'
+          ? `未生效 / 已被系统覆盖（0/${av} 一致）`
+          : `Overridden by system (0/${av} match)`;
+      } else {
+        effEl.textContent = lang === 'zh'
+          ? '调频器非 WALT，模块未写入节点'
+          : 'Non-WALT governor; no nodes modified';
+      }
+    }
+
+    const govEl = document.getElementById('walt-gov-val');
+    if (govEl) {
+      govEl.textContent = `${w.gov_p0 || '--'} / ${w.gov_p6 || '--'}`;
+    }
+
+    const liveEl = document.getElementById('walt-live-box');
+    if (liveEl) {
+      const lv = w.live || {};
+      const lines = [];
+      if (w.gov_p0 === 'walt') {
+        lines.push(`P0: PL=${lv.p0_pl || '-'} · HL=${lv.p0_hl || '-'}% · RTG=${fmtMhz(lv.p0_rtg)} · up/dn=${lv.p0_up || '-'}/${lv.p0_down || '-'}us`);
+      }
+      if (w.gov_p6 === 'walt') {
+        lines.push(`P6: PL=${lv.p6_pl || '-'} · HL=${lv.p6_hl || '-'}%@${fmtMhz(lv.p6_hf)} · RTG=${fmtMhz(lv.p6_rtg)} · up/dn=${lv.p6_up || '-'}/${lv.p6_down || '-'}us`);
+      }
+      const misc = [];
+      if (lv.cons_pl !== undefined && lv.cons_pl !== '') misc.push(`cons_pl=${lv.cons_pl}`);
+      if (lv.input_ms !== undefined && lv.input_ms !== '') misc.push(`input=${lv.input_ms}ms`);
+      if (lv.uclamp_min !== undefined && lv.uclamp_min !== '') misc.push(`top-app=${lv.uclamp_min}%/ls=${lv.uclamp_ls || '-'}`);
+      if (lv.disp_ls !== undefined && lv.disp_ls !== '') misc.push(`display_ls=${lv.disp_ls}`);
+      if (misc.length) lines.push(misc.join(' · '));
+      liveEl.textContent = lines.length ? lines.join('\n') : (lang === 'zh' ? '当前无可读 WALT 节点' : 'No readable WALT nodes');
+    }
+
+    const applyBtn = document.getElementById('btn-walt-apply');
+    if (applyBtn) {
+      applyBtn.disabled = !scriptActiveGlobal;
+      if (waltSelectedMode === waltConfiguredMode && (w.effective_state === 'partial' || w.effective_state === 'overridden')) {
+        applyBtn.textContent = t('walt_reapply');
+      } else {
+        applyBtn.textContent = t('walt_apply');
+      }
+    }
+  }
+
+  function resolveMcBootState(mc) {
+    const raw = (mc && mc.boot_state) || '';
+    if (['unsupported', 'unreadable', 'pending', 'disabled', 'matched', 'mismatch'].includes(raw)) return raw;
+    if (!mc || Number(mc.boot_compressor_supported) !== 1) return 'unsupported';
+    const bc = (mc.boot_compressor || '').toLowerCase();
+    const next = (mc.next_compressor === 'zstd') ? 'zstd' : 'lz4';
+    if (bc === 'pending') return 'pending';
+    if (bc === 'disabled') return 'disabled';
+    if (bc === 'lz4' || bc === 'zstd') return bc === next ? 'matched' : 'mismatch';
+    return 'unreadable';
+  }
+
+  function mcAlgoDisplay(raw, bootComp, bootState) {
+    const st = bootState || '';
+    const bc = (bootComp || '').toLowerCase();
+    const a = (raw || '').toLowerCase();
+    if (st === 'pending' || bc === 'pending') {
+      return lang === 'zh' ? '启动中 (pending)' : 'Starting (pending)';
+    }
+    if (st === 'disabled' || bc === 'disabled') {
+      return lang === 'zh' ? '未启用 (disabled)' : 'Disabled';
+    }
+    if (st === 'unreadable') {
+      return lang === 'zh' ? '不可读' : 'Unreadable';
+    }
+    if (bc === 'lz4' || bc === 'zstd') return bc.toUpperCase();
+    if (a === 'lz4' || a === 'zstd') return a.toUpperCase();
+    if (!a || a === 'none') return t('inactive');
+    return raw.toUpperCase();
+  }
+
+  function isActualMemcompLz4(algo, bootComp, bootState) {
+    const st = bootState || '';
+    const bc = (bootComp || '').toLowerCase();
+    if (st === 'pending' || st === 'disabled' || st === 'unreadable') return false;
+    if (bc === 'pending' || bc === 'disabled') return false;
+    if (bc === 'lz4' || bc === 'zstd') return bc === 'lz4';
+    return (algo || '').toLowerCase() === 'lz4';
+  }
+
+  function applyMemcompLz4Protection(algo, bootComp, bootState) {
+    const isLz4 = isActualMemcompLz4(algo, bootComp, bootState);
+    const note = document.getElementById('mc-note');
+    if (note) note.hidden = isLz4;
+    const rc = document.getElementById('tun-rc');
+    const dd = document.getElementById('tun-dd');
+    if (rc) rc.disabled = !isLz4;
+    if (dd) dd.disabled = !isLz4;
+  }
+
+  function renderMemcompState(mc, syncSelection = true) {
+    if (!mc) return;
+    mcLastData = mc;
+    mcActualAlgo = mc.algo || 'none';
+    mcBootSupported = Number(mc.boot_compressor_supported) === 1;
+    mcSavedAlgo = (mc.next_compressor === 'zstd') ? 'zstd' : 'lz4';
+    if (syncSelection) mcSelectedAlgo = mcSavedAlgo;
+    const bootComp = mc.boot_compressor || '';
+    const bootState = resolveMcBootState(mc);
+    const canSelect = mcBootSupported && bootState !== 'unsupported' && bootState !== 'unreadable';
+
+    applyMemcompLz4Protection(mcActualAlgo, bootComp, bootState);
+
+    const curText = mcAlgoDisplay(mcActualAlgo, bootComp, bootState);
+    let nextText = '';
+    if (bootState === 'unsupported') {
+      nextText = lang === 'zh' ? '当前内核不支持切换' : 'Unsupported on current kernel';
+    } else if (bootState === 'unreadable') {
+      nextText = lang === 'zh' ? `${mcSavedAlgo.toUpperCase()}（当前状态不可读）` : `${mcSavedAlgo.toUpperCase()} (State unreadable)`;
+    } else if (bootState === 'pending') {
+      nextText = lang === 'zh' ? `${mcSavedAlgo.toUpperCase()}（本次启动初始化中）` : `${mcSavedAlgo.toUpperCase()} (Boot initializing)`;
+    } else if (bootState === 'disabled') {
+      nextText = lang === 'zh' ? `${mcSavedAlgo.toUpperCase()}（当前未启用）` : `${mcSavedAlgo.toUpperCase()} (Currently disabled)`;
+    } else if (bootState === 'matched') {
+      nextText = lang === 'zh' ? `${mcSavedAlgo.toUpperCase()}（与当前已启用算法一致）` : `${mcSavedAlgo.toUpperCase()} (Matches active)`;
+    } else {
+      nextText = lang === 'zh' ? `${mcSavedAlgo.toUpperCase()}（与当前不同，重启后按此提交）` : `${mcSavedAlgo.toUpperCase()} (Differs; submits on reboot)`;
+    }
+
+    const ovCur = document.getElementById('ov-mc-cur');
+    if (ovCur) ovCur.textContent = curText;
+    const ovNext = document.getElementById('ov-mc-next');
+    if (ovNext) ovNext.textContent = nextText;
+
+    const tunCur = document.getElementById('mc-cur-algo');
+    if (tunCur) tunCur.textContent = curText;
+    const tunNext = document.getElementById('mc-next-algo');
+    if (tunNext) {
+      if (canSelect && mcSelectedAlgo !== mcSavedAlgo) {
+        tunNext.textContent = `${mcSavedAlgo.toUpperCase()} → ${t('walt_pending')}: ${mcSelectedAlgo.toUpperCase()}`;
+      } else {
+        tunNext.textContent = nextText;
+      }
+    }
+
+    const bootPill = document.getElementById('mc-boot-pill');
+    if (bootPill) {
+      if (bootState === 'unsupported') {
+        bootPill.textContent = lang === 'zh' ? '仅显示' : 'Read-only';
+        bootPill.className = 'pill muted';
+      } else if (bootState === 'unreadable') {
+        bootPill.textContent = lang === 'zh' ? '状态不可读' : 'Unreadable';
+        bootPill.className = 'pill err';
+      } else if (bootState === 'pending') {
+        bootPill.textContent = lang === 'zh' ? '启动中' : 'Starting';
+        bootPill.className = 'pill warn';
+      } else if (bootState === 'disabled') {
+        bootPill.textContent = lang === 'zh' ? '未启用' : 'Disabled';
+        bootPill.className = 'pill muted';
+      } else if (bootState === 'mismatch') {
+        bootPill.textContent = lang === 'zh' ? '与当前不同' : 'Differs';
+        bootPill.className = 'pill warn';
+      } else {
+        bootPill.textContent = curText;
+        bootPill.className = 'pill ok';
+      }
+    }
+
+    document.querySelectorAll('#mc-algo-grid .mode-opt').forEach((btn) => {
+      const a = btn.getAttribute('data-mc-algo');
+      const sel = canSelect && a === mcSelectedAlgo;
+      btn.classList.toggle('selected', sel);
+      btn.setAttribute('aria-checked', sel ? 'true' : 'false');
+      btn.disabled = !canSelect || !scriptActiveGlobal;
+    });
+
+    const unsupNote = document.getElementById('mc-unsupported-note');
+    if (unsupNote) unsupNote.hidden = bootState !== 'unsupported';
+
+    const stateNote = document.getElementById('mc-state-note');
+    if (stateNote) {
+      if (bootState === 'pending') {
+        stateNote.textContent = lang === 'zh'
+          ? '内核 memcomp 当前处于启动初始化阶段 (pending)，请稍后刷新查看实际启用算法，无需急于再次重启。'
+          : 'Kernel memcomp is still initializing on this boot (pending). Refresh shortly to check the active algorithm before rebooting again.';
+        stateNote.hidden = false;
+      } else if (bootState === 'disabled') {
+        stateNote.textContent = lang === 'zh'
+          ? '当前内核 memcomp 未启用 (disabled)，若由显式启动参数或回退策略导致，保存下次启动配置并不保证重启后必然启用或生效。'
+          : 'Kernel memcomp is currently disabled. If caused by explicit boot parameters or fallback, saving a next-boot choice does not guarantee activation after reboot.';
+        stateNote.hidden = false;
+      } else if (bootState === 'unreadable') {
+        stateNote.textContent = lang === 'zh'
+          ? 'boot_compressor 节点存在但当前不可读或返回异常值，无法确认当前已启用算法。'
+          : 'The boot_compressor node exists but is unreadable or returned an unexpected value; active algorithm cannot be confirmed.';
+        stateNote.hidden = false;
+      } else {
+        stateNote.hidden = true;
+      }
+    }
+
+    const rebNote = document.getElementById('mc-reboot-note');
+    if (rebNote) rebNote.hidden = bootState !== 'mismatch';
+
+    const saveBtn = document.getElementById('btn-mc-algo-save');
+    if (saveBtn) saveBtn.disabled = !canSelect || !scriptActiveGlobal;
+  }
+
+  async function loadOverview(opts = {}) {
+    const full = !!opts.full;
+    const force = !!opts.force;
+    if (!force && !isPageVisible()) return;
+    if (overviewInFlight) {
+      if (full) overviewPendingFull = true;
+      return;
+    }
+    overviewInFlight = true;
     try {
-      const d = await ctlJson('overview');
+      const d = await ctlJson(full ? 'overview' : 'overview quick');
       if (!d.ok) return;
+      const sampleTs = Number(d.sample_ts) || Math.floor(Date.now() / 1000);
+      if (full || Number(d.detail_included) === 1) initialOverviewFullDone = true;
       document.getElementById('ov-kver').textContent = (d.kver || '--').replace(/-ab\d+-4k$/, '');
       document.getElementById('ov-uptime').textContent = fmtUptime(d.uptime_s || 0);
       const warning = document.getElementById('ko-warning');
+      scriptActiveGlobal = !!d.script_active;
       const paused = d.ko_release_match === 0 || !d.script_active;
       const cvConflict = d.services.cvchg_conflict;
       const uvConflict = d.services.uvctl_conflict;
@@ -536,9 +1183,14 @@
         document.getElementById(id).disabled = paused || !!cvConflict;
       }
       document.getElementById('btn-uv-save').disabled = paused || !!uvConflict;
-      document.getElementById('mc-note').hidden = d.memcomp.algo.toLowerCase() === 'lz4';
+      for (const id of ['btn-walt-apply', 'btn-tun-save', 'btn-tun-reset']) {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !d.script_active;
+      }
       document.getElementById('ov-kstatus').textContent = t(d.script_active ? 'running' : 'paused');
       document.getElementById('ov-disp').textContent = d.display_ok ? t('active') : t('inactive');
+      const waltOvEl = document.getElementById('ov-walt');
+      if (waltOvEl) waltOvEl.textContent = waltOverviewText(d.walt);
       const ptEl = document.getElementById('ov-ptshare');
       if (ptEl) {
         const pt = d.ptshare || {};
@@ -546,16 +1198,26 @@
         else if (pt.auto) ptEl.textContent = `${t('active')} · ${pt.vmas || 0} VMA`;
         else ptEl.textContent = t('inactive');
       }
+      const sleepOvEl = document.getElementById('ov-sleep');
+      if (d.deep_sleep) {
+        sleepLastTs = sampleTs;
+        renderSleepState(d.deep_sleep, sleepLastTs);
+        if (sleepOvEl) sleepOvEl.textContent = sleepOverviewText(d.deep_sleep, sleepLastTs);
+      } else if (sleepOvEl && sleepLastData) {
+        sleepOvEl.textContent = sleepOverviewText(sleepLastData, sleepLastTs);
+      }
 
       const cvTxt = cvConflict ? 'cvchg ' + t('paused') : d.services.cvchg_running ? (lang === 'zh' ? '快充就绪' : 'Charge OK') : (lang === 'zh' ? '快充未启' : 'Charge Off');
       const uvTxt = uvConflict ? 'uvctl ' + t('paused') : lang === 'zh' ? (d.services.uvctl_ko ? '深度解容' : '解容就绪') : (d.services.uvctl_ko ? 'Unlock(Deep)' : 'Unlock OK');
       document.getElementById('ov-mods').textContent = paused ? t('paused') : `${cvTxt} · ${uvTxt}`;
 
-      document.getElementById('ov-mc-algo').textContent = d.memcomp.ok ? d.memcomp.algo.toUpperCase() : t('inactive');
+      const ovMcState = resolveMcBootState(d.memcomp);
+      document.getElementById('ov-mc-algo').textContent = d.memcomp.ok ? mcAlgoDisplay(d.memcomp.algo, d.memcomp.boot_compressor, ovMcState) : t('inactive');
       document.getElementById('ov-mc-orig').textContent = fmtBytes(d.memcomp.orig_bytes);
       document.getElementById('ov-mc-comp').textContent = fmtBytes(d.memcomp.comp_bytes);
       document.getElementById('ov-mc-ratio').textContent =
         d.memcomp.comp_bytes > 0 ? (d.memcomp.orig_bytes / d.memcomp.comp_bytes).toFixed(2) + '×' : '--';
+      renderMemcompState(d.memcomp, false);
 
       const b = d.battery;
       document.getElementById('ov-proto').textContent = protoName(b.proto, b.usb_online);
@@ -576,9 +1238,9 @@
       document.getElementById('ov-vcells').textContent = `${b.vbat1_mv}/${b.vbat2_mv}`;
       document.getElementById('ov-vdiff').textContent = `${b.vdiff_mv} mV`;
       document.getElementById('ov-vbus').textContent = `${b.vbus_mv} mV`;
-      document.getElementById('ov-btemp').textContent = `${(b.batt_temp_deci / 10).toFixed(1)}°C`;
-      document.getElementById('ov-btb').textContent = b.btb_temp_deci > 0 ? `${(b.btb_temp_deci / 10).toFixed(1)}°C` : '--';
-      document.getElementById('ov-stemp').textContent = (b.shell_temp_deci > 0 && b.shell_temp_deci < 1000) ? `${(b.shell_temp_deci / 10).toFixed(1)}°C` : '--';
+      document.getElementById('ov-btemp').textContent = fmtTempDeci(b.batt_temp_deci, -200, 1000);
+      document.getElementById('ov-btb').textContent = fmtTempDeci(b.btb_temp_deci, -100, 1100);
+      renderShellTempUI(b, sampleTs);
 
       document.getElementById('ov-soh-pill').textContent = b.soh > 0 ? `${lang === 'zh' ? '寿命 ' : 'SOH '}${b.soh}%` : '--';
       document.getElementById('ov-qmax').textContent = b.qmax > 0 ? `${b.qmax} mAh` : '--';
@@ -586,12 +1248,18 @@
       document.getElementById('ov-rm').textContent = b.rm > 0 ? `${b.rm} mAh` : '--';
       document.getElementById('ov-cc').textContent = lang === 'zh' ? `${b.cc} 次` : `${b.cc}`;
       document.getElementById('ov-rsoc').textContent = b.real_soc_str ? `${b.real_soc_str}%` : `${b.chip_soc}%`;
-      document.getElementById('ov-hot').textContent = b.hotspot_temp_deci > 0 ? `${(b.hotspot_temp_deci / 10).toFixed(1)}°C` : '--';
+      document.getElementById('ov-hot').textContent = fmtTempDeci(b.hotspot_temp_deci, 10, 1250);
       document.getElementById('ov-btype').textContent = b.type || '--';
       document.getElementById('ov-manu').textContent = b.manu_date || '--';
       document.getElementById('ov-shutv').textContent = b.shutdown_mv > 0 ? `${b.shutdown_mv} mV` : '--';
     } catch (e) {
       toast(e.message);
+    } finally {
+      overviewInFlight = false;
+      if (overviewPendingFull) {
+        overviewPendingFull = false;
+        loadOverview({ full: true, force: true });
+      }
     }
   }
 
@@ -686,6 +1354,8 @@
 
   async function loadChargeChart(sessId = currentSessId) {
     currentSessId = sessId || 'live';
+    if (chargeChartInFlight) return;
+    chargeChartInFlight = true;
     try {
       const d = await ctlJson(`chg_session_data ${currentSessId}`);
       if (!d || !d.ok) return;
@@ -773,7 +1443,8 @@
             svg.querySelectorAll('.line-dot.active').forEach((el) => el.classList.remove('active'));
             dot.classList.add('active');
             const [ts, soc, w10, bt] = c.pt;
-            document.getElementById('chart-tip-t').textContent = `${fmtHM(ts)} · ${soc}% · ${(bt / 10).toFixed(1)}°C`;
+            const btTxt = fmtTempDeci(bt, -200, 1000);
+            document.getElementById('chart-tip-t').textContent = `${fmtHM(ts)} · ${soc}% · ${btTxt}`;
             document.getElementById('chart-tip-v').textContent = `${(w10 / 10).toFixed(1)} W`;
             tip.classList.add('show');
           });
@@ -809,7 +1480,9 @@
       } else {
         etaEl.textContent = t('eta_idle');
       }
-    } catch (_) {}
+    } catch (_) {} finally {
+      chargeChartInFlight = false;
+    }
   }
 
   function closeSessSheet() {
@@ -1035,9 +1708,30 @@
       document.getElementById('tun-dr').value = d.dirty_ratio;
       document.getElementById('tun-dbr').value = d.dirty_background_ratio;
       document.getElementById('tun-cp').value = d.compaction_proactiveness;
-      const tw = document.getElementById('tun-walt');
-      if (tw) tw.checked = d.walt_opt === undefined ? true : Number(d.walt_opt) === 1;
+      if (d.walt) {
+        renderWaltState(d.walt, true);
+      } else {
+        renderWaltState({
+          configured: d.walt_mode || (Number(d.walt_opt) === 0 ? 'system' : 'balanced'),
+          effective_state: Number(d.walt_opt) === 0 ? 'system' : 'unsupported',
+          gov_p0: '', gov_p6: '', available: 0, matched: 0, live: {}
+        }, true);
+      }
+      renderMemcompState({
+        algo: d.mc_algo || 'none',
+        boot_compressor: d.mc_boot_compressor || '',
+        boot_compressor_supported: d.mc_boot_supported || 0,
+        boot_state: d.mc_boot_state || '',
+        next_compressor: d.mc_next_compressor || 'lz4',
+        reboot_pending: d.mc_reboot_pending || 0
+      }, true);
       document.getElementById('tun-sync').checked = d.deep_sleep_sync === 1;
+      if (d.deep_sleep) {
+        const ts = Number(d.sample_ts) || Math.floor(Date.now() / 1000);
+        renderSleepState(d.deep_sleep, ts);
+        const sleepOvEl = document.getElementById('ov-sleep');
+        if (sleepOvEl) sleepOvEl.textContent = sleepOverviewText(d.deep_sleep, ts);
+      }
       document.getElementById('tun-art').checked = d.art_isa_opt === 1;
       const tp = document.getElementById('tun-ptshare');
       if (tp) {
@@ -1056,7 +1750,7 @@
     if (pushHistory && tab !== 'overview') {
       pushNavState('tab:' + tab);
     }
-    if (tab === 'overview') loadOverview();
+    if (tab === 'overview') loadOverview({ full: !initialOverviewFullDone });
     if (tab === 'charging') { lockAllSliders(); loadCharging(); }
     if (tab === 'uvctl') loadUvctl();
     if (tab === 'tuning') loadTuning();
@@ -1099,7 +1793,17 @@
   document.getElementById('btn-lang').addEventListener('click', () => {
     lang = lang === 'zh' ? 'en' : 'zh';
     applyI18n();
-    loadOverview();
+    if (waltLastData) renderWaltState(waltLastData, false);
+    if (mcLastData) renderMemcompState(mcLastData, false);
+    if (sleepLastData) {
+      renderSleepState(sleepLastData, sleepLastTs);
+      const sleepOvEl = document.getElementById('ov-sleep');
+      if (sleepOvEl) sleepOvEl.textContent = sleepOverviewText(sleepLastData, sleepLastTs);
+    }
+    if (cachedShellHal) {
+      renderShellTempUI({ shell_temp_src: 'skipped_hal', shell_temp_deci: null }, cachedShellHal.ts);
+    }
+    loadOverview({ full: false, force: true });
   });
 
   document.getElementById('btn-refresh').addEventListener('click', () => {
@@ -1107,7 +1811,12 @@
     btn.classList.remove('spinning');
     void btn.offsetWidth;
     btn.classList.add('spinning');
-    loadOverview(); loadCharging(); loadUvctl(); loadTuning();
+    loadOverview({ full: true, force: true });
+    const curBtn = document.querySelector('.tab-btn.active');
+    const curTab = curBtn ? curBtn.getAttribute('data-tab') : 'overview';
+    if (curTab === 'charging') loadCharging();
+    if (curTab === 'uvctl') loadUvctl();
+    if (curTab === 'tuning') loadTuning();
   });
 
   document.getElementById('btn-sv-save').addEventListener('click', async () => {
@@ -1260,26 +1969,113 @@
     } catch (e) { toast(e.message); }
   });
 
+  document.querySelectorAll('#walt-mode-grid .mode-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = btn.getAttribute('data-walt-mode');
+      if (!['system', 'powersave', 'balanced', 'performance'].includes(m)) return;
+      waltSelectedMode = m;
+      if (waltLastData) {
+        renderWaltState(waltLastData, false);
+      } else {
+        document.querySelectorAll('#walt-mode-grid .mode-opt').forEach((b) => {
+          const sel = b.getAttribute('data-walt-mode') === waltSelectedMode;
+          b.classList.toggle('selected', sel);
+          b.setAttribute('aria-checked', sel ? 'true' : 'false');
+        });
+      }
+    });
+  });
+
+  document.getElementById('btn-walt-apply').addEventListener('click', async () => {
+    try {
+      const res = await ctlJson(`walt_set ${waltSelectedMode}`);
+      if (res && res.walt) renderWaltState(res.walt, true);
+      toast(waltSelectedMode === 'system' ? t('walt_sys_done') : t('walt_saved'));
+      loadOverview();
+    } catch (e) { toast(e.message); }
+  });
+
+  document.getElementById('btn-walt-refresh').addEventListener('click', async () => {
+    try {
+      const res = await ctlJson('walt_get');
+      if (res && res.walt) renderWaltState(res.walt, true);
+      toast(lang === 'zh' ? '调度状态已刷新' : 'Scheduler state refreshed');
+    } catch (e) { toast(e.message); }
+  });
+
+  document.getElementById('btn-sleep-refresh').addEventListener('click', async () => {
+    if (sleepInFlight) return;
+    sleepInFlight = true;
+    try {
+      const res = await ctlJson('sleep_get');
+      if (res && res.deep_sleep) {
+        const ts = Number(res.sample_ts) || Math.floor(Date.now() / 1000);
+        renderSleepState(res.deep_sleep, ts);
+        const sleepOvEl = document.getElementById('ov-sleep');
+        if (sleepOvEl) sleepOvEl.textContent = sleepOverviewText(res.deep_sleep, ts);
+      }
+      toast(lang === 'zh' ? '休眠状态已刷新' : 'Sleep status refreshed');
+    } catch (e) { toast(e.message); } finally {
+      sleepInFlight = false;
+    }
+  });
+
+  document.querySelectorAll('#mc-algo-grid .mode-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!mcBootSupported) return;
+      const a = btn.getAttribute('data-mc-algo');
+      if (a !== 'lz4' && a !== 'zstd') return;
+      mcSelectedAlgo = a;
+      if (mcLastData) renderMemcompState(mcLastData, false);
+    });
+  });
+
+  document.getElementById('btn-mc-algo-save').addEventListener('click', async () => {
+    const curState = resolveMcBootState(mcLastData);
+    if (!mcBootSupported || curState === 'unsupported' || curState === 'unreadable') {
+      toast(curState === 'unreadable'
+        ? (lang === 'zh' ? 'boot_compressor 节点不可读，无法保存' : 'boot_compressor is unreadable')
+        : t('mc_unsupported_note'));
+      return;
+    }
+    try {
+      const res = await ctlJson(`memcomp_set ${mcSelectedAlgo}`);
+      if (res && res.ok) {
+        renderMemcompState(res, true);
+        const st = resolveMcBootState(res);
+        if (st === 'matched') toast(t('mc_algo_saved_same'));
+        else if (st === 'mismatch') toast(t('mc_algo_saved_reboot'));
+        else if (st === 'pending') toast(t('mc_algo_saved_pending'));
+        else if (st === 'disabled') toast(t('mc_algo_saved_disabled'));
+        else toast(t('mc_algo_saved_unreadable'));
+        loadOverview();
+      }
+    } catch (e) { toast(e.message); }
+  });
+
   document.getElementById('btn-tun-save').addEventListener('click', async () => {
     try {
-      const args = [
+      const pairs = [
         `kswapd_swappiness=${Number(document.getElementById('tun-ks').value) || 80}`,
         `direct_swappiness=${Number(document.getElementById('tun-ds').value) || 40}`,
         `max_comp_pct=${Number(document.getElementById('tun-mp').value) || 55}`,
-        `recomp=${document.getElementById('tun-rc').checked ? 1 : 0}`,
-        `dedup=${document.getElementById('tun-dd').checked ? 1 : 0}`,
         `watermark_scale_factor=${Number(document.getElementById('tun-wm').value) || 50}`,
         `vfs_cache_pressure=${Number(document.getElementById('tun-vfs').value) || 60}`,
         `dirty_ratio=${Number(document.getElementById('tun-dr').value) || 20}`,
         `dirty_background_ratio=${Number(document.getElementById('tun-dbr').value) || 5}`,
         `compaction_proactiveness=${Number(document.getElementById('tun-cp').value) || 0}`,
-        `walt_opt=${document.getElementById('tun-walt').checked ? 1 : 0}`,
         `deep_sleep_sync=${document.getElementById('tun-sync').checked ? 1 : 0}`,
         `art_isa_opt=${document.getElementById('tun-art').checked ? 1 : 0}`,
         `ptshare_auto=${document.getElementById('tun-ptshare').checked ? 1 : 0}`
-      ].join(' ');
-      await ctlJson(`tuning_set ${args}`);
+      ];
+      // Only allow updating recomp/dedup when the kernel is actually running LZ4 direct mode.
+      if (isActualMemcompLz4(mcActualAlgo, mcLastData && mcLastData.boot_compressor, resolveMcBootState(mcLastData))) {
+        pairs.push(`recomp=${document.getElementById('tun-rc').checked ? 1 : 0}`);
+        pairs.push(`dedup=${document.getElementById('tun-dd').checked ? 1 : 0}`);
+      }
+      await ctlJson(`tuning_set ${pairs.join(' ')}`);
       toast(t('saved'));
+      loadTuning();
       loadOverview();
     } catch (e) { toast(e.message); }
   });
@@ -1289,15 +2085,27 @@
       await ctlJson('tuning_reset');
       toast(t('restored'));
       loadTuning();
+      loadOverview();
     } catch (e) { toast(e.message); }
   });
 
   applyTheme();
   applyI18n();
-  loadOverview();
-  setInterval(() => {
+  if (isPageVisible()) {
+    loadOverview({ full: true });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!isPageVisible()) return;
     if (document.getElementById('tab-overview').classList.contains('active')) {
-      loadOverview();
+      loadOverview({ full: !initialOverviewFullDone });
+    } else if (document.getElementById('tab-charging').classList.contains('active') && currentSessId === 'live') {
+      loadChargeChart('live');
+    }
+  });
+  setInterval(() => {
+    if (!isPageVisible()) return;
+    if (document.getElementById('tab-overview').classList.contains('active')) {
+      loadOverview({ full: !initialOverviewFullDone });
     } else if (document.getElementById('tab-charging').classList.contains('active') && currentSessId === 'live') {
       loadChargeChart('live');
     }
