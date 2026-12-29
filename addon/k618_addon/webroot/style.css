@@ -34,21 +34,47 @@
   --coui-switch-knob: #ffffff;
   --coui-switch-knob-on: var(--coui-primary-fg);
 
-  /* Luminous Frosted Glass Surfaces (fast GPU blur, zero flicker) */
-  --coui-glass-bg: rgba(250, 251, 253, 0.90);
-  --coui-glass-border: rgba(255, 255, 255, 0.88);
-  --coui-glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.04);
-  --coui-glass-pill-bg: rgba(255, 255, 255, 0.94);
-  --coui-glass-pill-glow: 0 6px 18px color-mix(in srgb, var(--coui-primary) 18%, transparent), 0 1px 3px rgba(0, 0, 0, 0.04);
-
-  --coui-dock-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(248, 249, 252, 0.78) 100%);
-  --coui-dock-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.09),
+  /* Luminous Liquid Glass Surfaces (LuckyTool-inspired high-translucency + dual-peak specular) */
+  --coui-glass-bg: rgba(252, 253, 255, 0.72);
+  --coui-glass-border: rgba(255, 255, 255, 0.92);
+  --coui-glass-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.05),
+    inset 0 1.2px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.55);
+  --coui-glass-pill-bg: rgba(255, 255, 255, 0.68);
+  --coui-glass-pill-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.04);
+  --coui-glass-pill-glow:
+    0 6px 18px color-mix(in srgb, var(--coui-primary) 22%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.96);
-  --coui-dock-rim: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.36) 50%, rgba(255, 255, 255, 0.72) 100%);
-  --coui-dock-blur: blur(14px) saturate(150%);
-  --coui-lens-bg: color-mix(in srgb, var(--coui-primary) 13%, transparent);
-  --coui-lens-border: color-mix(in srgb, var(--coui-primary) 16%, rgba(255, 255, 255, 0.55));
+  --coui-glass-btn-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(242, 244, 248, 0.72) 100%);
+  --coui-glass-btn-border: rgba(0, 0, 0, 0.06);
+  --coui-glass-btn-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.04);
+
+  --coui-dock-bg: rgba(255, 255, 255, 0.56);
+  --coui-dock-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.10),
+    0 2px 6px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.45);
+  --coui-dock-rim: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.24) 48%, rgba(255, 255, 255, 0.72) 100%);
+  --coui-dock-blur: blur(8px) saturate(185%) contrast(1.03);
+  --coui-lens-bg: color-mix(in srgb, var(--coui-primary) 13%, rgba(255, 255, 255, 0.45));
+  --coui-lens-border: rgba(255, 255, 255, 0.90);
+  --coui-lens-press-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.26) 55%, rgba(255, 255, 255, 0.48) 100%);
+  --coui-lens-press-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.12),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.65),
+    inset 0 3px 8px rgba(0, 0, 0, 0.07),
+    inset 1.5px 0 3px rgba(110, 190, 255, 0.22),
+    inset -1.5px 0 3px rgba(255, 145, 210, 0.18);
 
   --coui-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.024);
   --coui-radius: 24px;
@@ -90,20 +116,44 @@
     --coui-switch-knob: #ffffff;
     --coui-switch-knob-on: var(--coui-primary-fg);
 
-    --coui-glass-bg: rgba(28, 28, 32, 0.92);
-    --coui-glass-border: rgba(255, 255, 255, 0.13);
-    --coui-glass-shadow: 0 20px 48px rgba(0, 0, 0, 0.62), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
-    --coui-glass-pill-bg: rgba(44, 44, 50, 0.94);
-    --coui-glass-pill-glow: 0 6px 20px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    --coui-glass-bg: rgba(30, 30, 36, 0.70);
+    --coui-glass-border: rgba(255, 255, 255, 0.20);
+    --coui-glass-shadow:
+      0 20px 50px rgba(0, 0, 0, 0.62),
+      inset 0 1.2px 0 rgba(255, 255, 255, 0.26),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.09);
+    --coui-glass-pill-bg: rgba(255, 255, 255, 0.08);
+    --coui-glass-pill-shadow:
+      0 2px 10px rgba(0, 0, 0, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+    --coui-glass-pill-glow:
+      0 6px 20px rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    --coui-glass-btn-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.06) 100%);
+    --coui-glass-btn-border: rgba(255, 255, 255, 0.14);
+    --coui-glass-btn-shadow:
+      0 4px 14px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.06);
 
-    --coui-dock-bg: linear-gradient(180deg, rgba(40, 40, 46, 0.84) 0%, rgba(28, 28, 32, 0.78) 100%);
+    --coui-dock-bg: rgba(34, 34, 40, 0.56);
     --coui-dock-shadow:
-      0 10px 28px rgba(0, 0, 0, 0.56),
-      inset 0 1px 0 rgba(255, 255, 255, 0.12);
-    --coui-dock-rim: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.06) 50%, rgba(255, 255, 255, 0.14) 100%);
-    --coui-dock-blur: blur(14px) saturate(140%);
-    --coui-lens-bg: color-mix(in srgb, var(--coui-primary) 18%, transparent);
-    --coui-lens-border: color-mix(in srgb, var(--coui-primary) 22%, rgba(255, 255, 255, 0.12));
+      0 12px 30px rgba(0, 0, 0, 0.50),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+    --coui-dock-rim: linear-gradient(165deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.06) 48%, rgba(255, 255, 255, 0.20) 100%);
+    --coui-dock-blur: blur(8px) saturate(175%) contrast(1.04);
+    --coui-lens-bg: color-mix(in srgb, var(--coui-primary) 16%, rgba(255, 255, 255, 0.08));
+    --coui-lens-border: rgba(255, 255, 255, 0.26);
+    --coui-lens-press-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 55%, rgba(255, 255, 255, 0.16) 100%);
+    --coui-lens-press-shadow:
+      0 8px 22px rgba(0, 0, 0, 0.44),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.58),
+      inset 0 -1.5px 2px rgba(255, 255, 255, 0.26),
+      inset 0 3px 8px rgba(0, 0, 0, 0.24),
+      inset 1.5px 0 3px rgba(110, 195, 255, 0.26),
+      inset -1.5px 0 3px rgba(255, 140, 210, 0.22);
     --coui-card-shadow: none;
   }
 }
@@ -140,20 +190,44 @@
   --coui-switch-knob: #ffffff;
   --coui-switch-knob-on: var(--coui-primary-fg);
 
-  --coui-glass-bg: rgba(28, 28, 32, 0.92);
-  --coui-glass-border: rgba(255, 255, 255, 0.13);
-  --coui-glass-shadow: 0 20px 48px rgba(0, 0, 0, 0.62), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
-  --coui-glass-pill-bg: rgba(44, 44, 50, 0.94);
-  --coui-glass-pill-glow: 0 6px 20px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  --coui-glass-bg: rgba(30, 30, 36, 0.70);
+  --coui-glass-border: rgba(255, 255, 255, 0.20);
+  --coui-glass-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.62),
+    inset 0 1.2px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.09);
+  --coui-glass-pill-bg: rgba(255, 255, 255, 0.08);
+  --coui-glass-pill-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  --coui-glass-pill-glow:
+    0 6px 20px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --coui-glass-btn-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.06) 100%);
+  --coui-glass-btn-border: rgba(255, 255, 255, 0.14);
+  --coui-glass-btn-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
 
-  --coui-dock-bg: linear-gradient(180deg, rgba(40, 40, 46, 0.84) 0%, rgba(28, 28, 32, 0.78) 100%);
+  --coui-dock-bg: rgba(34, 34, 40, 0.56);
   --coui-dock-shadow:
-    0 10px 28px rgba(0, 0, 0, 0.56),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  --coui-dock-rim: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.06) 50%, rgba(255, 255, 255, 0.14) 100%);
-  --coui-dock-blur: blur(14px) saturate(140%);
-  --coui-lens-bg: color-mix(in srgb, var(--coui-primary) 18%, transparent);
-  --coui-lens-border: color-mix(in srgb, var(--coui-primary) 22%, rgba(255, 255, 255, 0.12));
+    0 12px 30px rgba(0, 0, 0, 0.50),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  --coui-dock-rim: linear-gradient(165deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.06) 48%, rgba(255, 255, 255, 0.20) 100%);
+  --coui-dock-blur: blur(8px) saturate(175%) contrast(1.04);
+  --coui-lens-bg: color-mix(in srgb, var(--coui-primary) 16%, rgba(255, 255, 255, 0.08));
+  --coui-lens-border: rgba(255, 255, 255, 0.26);
+  --coui-lens-press-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 55%, rgba(255, 255, 255, 0.16) 100%);
+  --coui-lens-press-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.44),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.58),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.26),
+    inset 0 3px 8px rgba(0, 0, 0, 0.24),
+    inset 1.5px 0 3px rgba(110, 195, 255, 0.26),
+    inset -1.5px 0 3px rgba(255, 140, 210, 0.22);
   --coui-card-shadow: none;
 }
 
@@ -202,14 +276,14 @@ html, body {
   position: relative;
   width: 38px; height: 38px;
   border-radius: 999px;
-  border: 0.5px solid var(--coui-card-border);
-  background: var(--coui-card);
-  box-shadow: var(--coui-card-shadow);
+  border: 0.8px solid var(--coui-glass-btn-border);
+  background: var(--coui-glass-btn-bg);
+  box-shadow: var(--coui-glass-btn-shadow);
   color: var(--coui-primary);
   font-size: 12px; font-weight: 700;
   display: inline-flex; align-items: center; justify-content: center;
   touch-action: none;
-  transition: transform 0.42s cubic-bezier(0.22, 1.48, 0.36, 1);
+  transition: transform 0.42s cubic-bezier(0.22, 1.48, 0.36, 1), box-shadow 0.2s ease;
 }
 .icon-btn:active { transform: scale(0.90); }
 .icon-btn svg {
@@ -245,12 +319,10 @@ html, body {
 .sheet-scrim {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.34);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(0, 0, 0, 0.40);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.24s ease;
+  transition: opacity 0.2s ease;
   z-index: 60;
 }
 .sheet-scrim.open { opacity: 1; pointer-events: auto; }
@@ -265,14 +337,15 @@ html, body {
   overflow-y: auto;
   margin: 0 auto;
   background: var(--coui-glass-bg);
-  backdrop-filter: blur(36px) saturate(185%);
-  -webkit-backdrop-filter: blur(36px) saturate(185%);
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
   border: 1px solid var(--coui-glass-border);
   border-radius: 32px;
   padding: 22px 18px 18px;
   opacity: 0;
   pointer-events: none;
   transform: translateY(36px) scale(0.95);
+  will-change: transform, opacity;
   transition:
     opacity 0.22s ease,
     transform 0.34s cubic-bezier(0.22, 1.15, 0.36, 1);
@@ -297,7 +370,7 @@ html, body {
 }
 .sheet-opt {
   width: 100%;
-  border: 0.5px solid var(--coui-card-border);
+  border: 0.8px solid var(--coui-glass-btn-border);
   background: var(--coui-glass-pill-bg);
   color: var(--coui-text);
   border-radius: 20px;
@@ -308,8 +381,7 @@ html, body {
   justify-content: space-between;
   gap: 12px;
   text-align: left;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.025);
-  will-change: transform;
+  box-shadow: var(--coui-glass-pill-shadow);
 }
 .sheet-opt:last-child { margin-bottom: 0; }
 .sheet-opt.selected {
@@ -358,8 +430,8 @@ html, body {
   width: 100%;
   height: 48px;
   border-radius: 999px;
-  border: 1px solid var(--coui-glass-border);
-  background: var(--coui-glass-pill-bg);
+  border: 0.9px solid var(--coui-glass-btn-border);
+  background: var(--coui-glass-btn-bg);
   color: var(--coui-text);
   font-size: 15px;
   font-weight: 600;
@@ -367,11 +439,12 @@ html, body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  will-change: transform;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+  box-shadow: var(--coui-glass-btn-shadow);
 }
 .confirm-pill.confirm-primary {
-  box-shadow: var(--coui-glass-pill-glow);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--coui-red) 20%, rgba(255,255,255,0.10)) 0%, color-mix(in srgb, var(--coui-red) 12%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--coui-red) 34%, transparent);
+  box-shadow: var(--coui-glass-btn-shadow);
   color: var(--coui-red);
 }
 
@@ -568,27 +641,32 @@ html, body {
   min-width: 92px;
   padding: 11px 14px;
   border-radius: 999px;
-  border: 0.5px solid var(--coui-card-border);
-  background: var(--coui-card-2);
+  border: 0.8px solid var(--coui-glass-btn-border);
+  background: var(--coui-glass-btn-bg);
+  box-shadow: var(--coui-glass-btn-shadow);
   color: var(--coui-text);
   font-size: 13.5px;
   font-weight: 600;
-  transition: transform 0.34s cubic-bezier(0.22, 1.32, 0.36, 1), background 0.14s ease;
+  transition: transform 0.34s cubic-bezier(0.22, 1.32, 0.36, 1), box-shadow 0.18s ease, opacity 0.14s ease;
   cursor: pointer;
 }
 .btn:active { transform: scale(0.94); }
 .btn.primary {
-  background: var(--coui-primary);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--coui-primary) 92%, #ffffff) 0%, var(--coui-primary) 100%);
   color: var(--coui-primary-fg);
-  border-color: transparent;
+  border-color: color-mix(in srgb, var(--coui-primary) 70%, #ffffff);
+  box-shadow:
+    0 5px 16px color-mix(in srgb, var(--coui-primary) 26%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
-.btn.primary:active { background: var(--coui-primary-press); }
+.btn.primary:active { filter: brightness(0.92); }
 .btn.danger {
-  background: var(--coui-card-2);
+  background: var(--coui-glass-btn-bg);
+  border-color: color-mix(in srgb, var(--coui-red) 22%, var(--coui-glass-btn-border));
   color: var(--coui-red);
 }
 
-/* Authentic ColorOS 16/17 Floating Glass Pill Bottom Dock (Image 3) */
+/* LuckyTool-inspired Liquid Glass Floating Bottom Dock */
 .tabbar-wrap {
   position: fixed;
   left: 16px; right: 16px;
@@ -603,7 +681,7 @@ html, body {
   pointer-events: auto;
   width: 100%;
   max-width: 440px;
-  height: 64px;
+  height: 62px;
   padding: 5px 6px;
   border-radius: 999px;
   background: var(--coui-dock-bg);
@@ -616,21 +694,22 @@ html, body {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  contain: layout style;
 }
 .tabbar::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1.25px;
+  padding: 1.15px;
   background: var(--coui-dock-rim);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
-  z-index: 3;
+  z-index: 5;
 }
-/* Draggable Glass Lens Pill (GPU compositor transition, zero flicker) */
+/* Liquid Glass Droplet Pill (behind single-layer icons, ZERO ghosting, pure GPU) */
 .tabbar-lens {
   position: absolute;
   top: 5px;
@@ -642,13 +721,22 @@ html, body {
   box-shadow: inset 0 1px 0 var(--coui-lens-border);
   pointer-events: none;
   z-index: 1;
-  transition: transform 0.32s cubic-bezier(0.22, 1.18, 0.36, 1), opacity 0.16s ease;
+  transition:
+    transform 0.34s cubic-bezier(0.22, 1.24, 0.36, 1),
+    background 0.18s ease,
+    box-shadow 0.22s ease,
+    opacity 0.16s ease;
+  will-change: transform;
   opacity: 0;
 }
 .tabbar-lens.visible { opacity: 1; }
+.tabbar-lens.pressed {
+  background: var(--coui-lens-press-bg);
+  box-shadow: var(--coui-lens-press-shadow);
+}
 .tabbar-lens.dragging {
   opacity: 1;
-  transition: none;
+  transition: background 0.16s ease, box-shadow 0.18s ease;
 }
 .tab-btn {
   position: relative;
@@ -667,20 +755,25 @@ html, body {
   transition: color 0.18s ease, transform 0.24s cubic-bezier(0.22, 1.3, 0.36, 1);
   cursor: pointer;
 }
-.tab-btn:active { transform: scale(0.92); }
 .tab-btn svg {
   width: 21px; height: 21px;
   stroke: currentColor; fill: none;
   stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round;
 }
-.tab-btn.active {
+.tab-btn.active,
+.tab-btn.lens-hover {
   color: var(--coui-primary);
   font-weight: 700;
 }
-.tab-btn.active svg {
+.tab-btn.lens-hover {
+  transform: scale(1.09);
+}
+.tab-btn.active svg,
+.tab-btn.lens-hover svg {
   stroke-width: 2;
 }
-.tab-btn.active svg .ico-fill {
+.tab-btn.active svg .ico-fill,
+.tab-btn.lens-hover svg .ico-fill {
   fill: currentColor;
 }
 
@@ -735,7 +828,6 @@ html, body {
   justify-content: center;
   flex-shrink: 0;
   cursor: pointer;
-  will-change: transform;
 }
 .slider-lock-btn.unlocked {
   background: var(--coui-primary);
@@ -1001,7 +1093,6 @@ html, body {
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   box-shadow: var(--coui-card-shadow);
-  will-change: transform;
 }
 .subpage-back svg {
   width: 20px; height: 20px;
@@ -1045,6 +1136,9 @@ html, body {
   padding: 12px 14px;
   margin-bottom: 10px;
   box-shadow: var(--coui-card-shadow);
+  content-visibility: auto;
+  contain-intrinsic-size: 66px;
+  contain: layout style paint;
 }
 .app-icon-wrap {
   width: 42px; height: 42px;
@@ -1087,7 +1181,6 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  will-change: transform;
 }
 .tier-btn.custom {
   background: var(--coui-primary);
@@ -1111,14 +1204,15 @@ html, body {
   padding: 8px;
   border-radius: 26px;
   background: var(--coui-glass-bg);
-  backdrop-filter: blur(36px) saturate(185%);
-  -webkit-backdrop-filter: blur(36px) saturate(185%);
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
   border: 1px solid var(--coui-glass-border);
   box-shadow: var(--coui-glass-shadow);
   opacity: 0;
-  transform: scale(0.86);
+  transform: scale(0.90);
   pointer-events: none;
-  transition: opacity 0.16s ease, transform 0.26s cubic-bezier(0.22, 1.18, 0.36, 1);
+  will-change: transform, opacity;
+  transition: opacity 0.14s ease, transform 0.22s cubic-bezier(0.22, 1.12, 0.36, 1);
 }
 .coui-popover.open {
   opacity: 1;

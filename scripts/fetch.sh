@@ -71,7 +71,7 @@ msm_pid=$!
 # (6e2a78db). Its whole history and tags (blobless): its Kbuild makes the version code the
 # manager checks from `git rev-list --count HEAD`, the name from `git describe --tags`.
 KSU_URL=https://github.com/tiann/KernelSU.git
-KSU_REV=28e7f5edcb1cf5b8384b6b6fcb6f8ab9792591ca
+KSU_REV=747fc27a73651f152578496f953ee0efb6787919
 fetch_ksu() {
 	local path=src/KernelSU-LKM
 	if [ "$(git -C "$path" rev-parse -q --verify HEAD 2> /dev/null)" = "$KSU_REV" ]; then
@@ -94,7 +94,7 @@ ksu_pid=$!
 # one fix, 2026-11-21), the version its released module pairs with. Its whole history (blobless): its
 # Makefile reports `git rev-list --count HEAD` as the version.
 NOMOUNT_URL=https://github.com/maxsteeel/nomount.git
-NOMOUNT_REV=cd1cc931bafe07aafa42a5836fcaef0175a9d05a
+NOMOUNT_REV=950d2ca6193d26fcd460e39397c31758e04d06ae
 fetch_nomount() {
 	local path=src/nomount
 	if [ "$(git -C "$path" rev-parse -q --verify HEAD 2> /dev/null)" = "$NOMOUNT_REV" ]; then
@@ -114,7 +114,7 @@ nomount_pid=$!
 
 # fgetpriority (aerath-stuff/fgetpriority): filter getpriority/setpriority/ioprio syscalls, built in
 FGP_URL=https://github.com/aerath-stuff/fgetpriority.git
-FGP_REV=9bd9b68658192765517405c2fbad88b68b95eec4
+FGP_REV=a019fcae30c771fedf4f0f2d8b1abcb253c8b8bd
 fetch_fgetpriority() {
 	local path=src/fgetpriority
 	if [ "$(git -C "$path" rev-parse -q --verify HEAD 2> /dev/null)" = "$FGP_REV" ]; then

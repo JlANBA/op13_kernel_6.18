@@ -861,7 +861,9 @@ static const char *const g_exempt_substrings[] = {
 	"cvchg", "uvctl", "hmbird", "cgr_npu",
 	"hostapd", "dnsmasq", "tethering", "networkstack", "netd", "wpa_supplicant",
 	"heytap.mcs", "ims", "gnss", "biometrics", "fingerprint", "inputmethod",
-	"composer", "carlink", "oplus.cosa", "amap", "baidumap"
+	"composer", "carlink", "oplus.cosa", "amap", "baidumap",
+	"oplus.screenshot", "android.systemui", "android.launcher",
+	"oplus.exsystemservice", "oplus.gesture"
 };
 
 static struct pc_ent *pc_find(u32 pid, int create)
@@ -1392,6 +1394,63 @@ static void cleanup_and_exit(int reason)
 	sc1(SYS_exit_group, 0);
 }
 
+/* ---- WALT + uclamp screen-on/standby guard (prevents ColorOS perfhal overwrite) ---- */
+static void write_if_diff(const char *path, const char *want)
+{
+	char cur[64];
+	int n = read_file_n(path, cur, sizeof(cur));
+	size_t wlen = 0;
+	while (want[wlen]) wlen++;
+	if (n > 0) {
+		while (n > 0 && (cur[n - 1] == '\n' || cur[n - 1] == '\r' || cur[n - 1] == ' ' || cur[n - 1] == '\t'))
+			n--;
+		if ((size_t)n == wlen) {
+			size_t i = 0;
+			while (i < wlen && cur[i] == want[i]) i++;
+			if (i == wlen) return;
+		}
+	}
+	long fd = sc4(SYS_openat, AT_FDCWD, (long)path, O_WRONLY, 0);
+	if (fd < 0) return;
+	(void)sc3(SYS_write, fd, (long)want, (long)wlen);
+	sc1(SYS_close, fd);
+}
+
+static void guard_walt_uclamp(int screen_on)
+{
+	/* Always guard background/system-background uclamp caps so ColorOS cannot reset them to max */
+	write_if_diff("/dev/cpuctl/background/cpu.uclamp.max", "35.00");
+	write_if_diff("/dev/cpuctl/system-background/cpu.uclamp.max", "45.00");
+	if (!screen_on || g_game) return;
+
+	char gov[24];
+	int n = read_file_n("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor", gov, sizeof(gov));
+	if (n < 4 || gov[0] != 'w' || gov[1] != 'a' || gov[2] != 'l' || gov[3] != 't')
+		return;
+
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load", "80");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq", "1363200");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/pl", "0");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us", "500");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us", "3000");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq", "1152000");
+
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load", "90");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq", "1958400");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/pl", "0");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us", "500");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us", "1500");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq", "1209600");
+
+	write_if_diff("/proc/sys/walt/sched_upmigrate", "95");
+	write_if_diff("/proc/sys/walt/sched_downmigrate", "85");
+	write_if_diff("/proc/sys/walt/input_boost/input_boost_ms", "60");
+	write_if_diff("/proc/sys/walt/input_boost/input_boost_freq", "1152000 1152000 0 0 0 0 0 0");
+
+	write_if_diff("/dev/cpuctl/top-app/cpu.uclamp.min", "0.00");
+	write_if_diff("/dev/cpuctl/top-app/cpu.uclamp.latency_sensitive", "1");
+}
+
 /* ---- daemon main ---- */
 static int existing_daemon_alive(void)
 {
@@ -1441,11 +1500,13 @@ static void wakeup_main(void)
 		/* Keep qcom_lpm shallow-idle prediction active on bright screen to avoid 120Hz frame wakeup jank;
 		 * only suppress LPM prediction during screen-off deep standby. */
 		(void)lpm_set(0);
+		guard_walt_uclamp(1);
 		g_last_scan_ms = now_ms();
 		write_status_now(1, (int)g_bg_procs, (int)g_cur_count);
 	} else {
 		g_transition_on = 0;
 		(void)lpm_set(g_lpm_enable ? 1 : 0);
+		guard_walt_uclamp(0);
 		refresh_foreground(1);
 		scan_managed(g_slack_off_ns);
 		g_last_scan_ms = now_ms();
@@ -1483,6 +1544,7 @@ static void wakeup_main(void)
 			g_cpu_prev_total = 0;
 			g_cpu_prev_idle = 0;
 			(void)lpm_set(g_lpm_enable ? 1 : 0);
+			guard_walt_uclamp(0);
 			refresh_foreground(1);
 			scan_managed(g_slack_off_ns);
 			g_last_scan_ms = now_ms();
@@ -1498,6 +1560,7 @@ static void wakeup_main(void)
 
 		if (transition) {
 			(void)lpm_set(0);
+			guard_walt_uclamp(1);
 			refresh_foreground(1);
 			scan_managed(g_slack_on_ns);
 			g_last_scan_ms = now_ms();
@@ -1509,6 +1572,7 @@ static void wakeup_main(void)
 			u64 now = now_ms();
 			if (now - g_last_scan_ms >= 15000ULL) scan_due = 1;
 			if (scan_due) {
+				guard_walt_uclamp(1);
 				scan_managed(g_slack_on_ns);
 				g_last_scan_ms = now;
 			}

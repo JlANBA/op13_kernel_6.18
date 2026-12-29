@@ -44,8 +44,17 @@ sed -i 's/^;$/{};/' "$KSU_DIR/kernelsu.mod.c"
 	eval "$(sed -n 's/^savedcmd_kernelsu\.ko := //p' .kernelsu.ko.cmd)"
 )
 
-# every symbol it needs is in this vmlinux, and its __versions is empty
-clang "$KSU_DIR/tools/check_symbol.c" -o "$OUT_DIR/check_symbol"
+# every symbol it needs is in this vmlinux, and its __versions is empty (with Full LTO's
+# CONFIG_MODVERSIONS=n modpost emits no __versions section at all, which is the correct module
+# format for this kernel: the loader does not check symbol versions then)
+CHECK_SRC="$KSU_DIR/tools/check_symbol.c"
+if ! grep -q '^CONFIG_MODVERSIONS=y$' "$O/.config"; then
+	sed -e 's/if (!ko_version_sec) {/if (0 \&\& !ko_version_sec) {/' \
+		-e 's/if (ko_version_sec->sh_size != 0) {/if (ko_version_sec \&\& ko_version_sec->sh_size != 0) {/' \
+		"$KSU_DIR/tools/check_symbol.c" > "$OUT_DIR/check_symbol.c"
+	CHECK_SRC="$OUT_DIR/check_symbol.c"
+fi
+clang "$CHECK_SRC" -o "$OUT_DIR/check_symbol"
 "$OUT_DIR/check_symbol" "$KSU_DIR/kernelsu.ko" "$O/vmlinux"
 # debug info off; unsigned, so ksuinit's relocation of the ELF in memory works
 llvm-strip --strip-debug -o "$KO" "$KSU_DIR/kernelsu.ko"

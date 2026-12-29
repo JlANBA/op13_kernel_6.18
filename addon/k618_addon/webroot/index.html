@@ -12,16 +12,13 @@
   <header class="topbar">
     <div class="title-wrap">
       <h1 id="app-title">6.18 内核控制台</h1>
-      <span class="badge">v3.9</span>
+      <span class="badge">v4.0</span>
     </div>
     <div class="top-actions">
       <button class="icon-btn" id="btn-theme" title="深浅主题">
         <svg id="ico-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
       </button>
       <button class="icon-btn" id="btn-lang" title="中英切换">EN</button>
-      <button class="icon-btn" id="btn-refresh" title="手动刷新">
-        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-      </button>
     </div>
   </header>
 
@@ -87,7 +84,7 @@
         <div class="kv-list">
           <div class="kv"><span data-i18n="kernel_ver">内核版本</span><strong id="ov-kver" class="mono">--</strong></div>
           <div class="kv"><span data-i18n="uptime">开机时长</span><strong id="ov-uptime">--</strong></div>
-          <div class="kv"><span data-i18n="hmbird">hmbird 调度</span><strong id="ov-hmbird">--</strong></div>
+          <div class="kv"><span data-i18n="hmbird">风驰调度</span><strong id="ov-hmbird">--</strong></div>
           <div class="kv"><span data-i18n="chg_mods">快充与解容组件</span><strong id="ov-mods">--</strong></div>
         </div>
       </div>
@@ -405,13 +402,13 @@
     <!-- TAB 4: 调优 -->
     <section class="tab-panel" id="tab-tuning">
       <div id="hb-card-wrap" style="display:none;">
-        <div class="section-label" data-i18n="sec_hb">hmbird 调度（8E 专属）</div>
+        <div class="section-label" data-i18n="sec_hb">风驰调度（8E 专属）</div>
         <div class="card">
           <div class="card-head">
             <h2 data-i18n="hb_title">游戏调度策略</h2>
-            <span class="pill" id="hb-mode-pill">自动分档</span>
+            <span class="pill" id="hb-mode-pill">自动</span>
           </div>
-          <p class="card-sub" data-i18n="hb_sub">日常默认走系统 WALT 省电调度，游戏自动按负载走 hmbird 分档；也可在分档设置中为任意其他应用手动开启 hmbird。</p>
+          <p class="card-sub" data-i18n="hb_sub">日常默认走系统 WALT 省电调度，进游戏自动启用风驰调度；也可在应用分档中为任意其他应用手动开启风驰。</p>
           <div class="field-row">
             <div class="item-title" data-i18n="hb_mode_lbl">全局默认策略</div>
             <input type="hidden" id="hb-mode" value="auto" />
@@ -643,7 +640,7 @@
 
   <div class="tabbar-wrap">
     <nav class="tabbar" id="coui-tabbar">
-      <div class="tabbar-lens" id="tabbar-lens"></div>
+      <div class="tabbar-lens" id="tabbar-lens" aria-hidden="true"></div>
       <button class="tab-btn active" data-tab="overview">
         <svg viewBox="0 0 24 24"><rect class="ico-fill" x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect class="ico-fill" x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect class="ico-fill" x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><rect class="ico-fill" x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2"/></svg>
         <span data-i18n="tab_overview">总览</span>
@@ -698,29 +695,22 @@
     <h3 class="sheet-title" data-i18n="hb_title">选择风驰调度档位</h3>
     <button type="button" class="sheet-opt" data-val="auto">
       <div>
-        <div class="sheet-opt-t" data-i18n="hb_auto_t">自动分档（推荐）</div>
-        <div class="sheet-opt-d" data-i18n="hb_auto_d">按应用负载与场景自动匹配最佳档位，兼顾流畅与省电。</div>
+        <div class="sheet-opt-t" data-i18n="hb_auto_t">自动（推荐）</div>
+        <div class="sheet-opt-d" data-i18n="hb_auto_d">日常 WALT 省电顺滑，进游戏自动启用风驰 II（不限频、不绑核）。</div>
       </div>
       <span class="sheet-check"></span>
     </button>
-    <button type="button" class="sheet-opt" data-val="heavy">
+    <button type="button" class="sheet-opt" data-val="eco">
       <div>
-        <div class="sheet-opt-t" data-i18n="hb_heavy_t">重载 3D 平衡（省电稳帧）</div>
-        <div class="sheet-opt-d" data-i18n="hb_heavy_d">切场景与开仓库瞬间秒提频，稳定跑图自动回落甜点频，兼顾流畅与低温。</div>
-      </div>
-      <span class="sheet-check"></span>
-    </button>
-    <button type="button" class="sheet-opt" data-val="balanced">
-      <div>
-        <div class="sheet-opt-t" data-i18n="hb_bal_t">高帧竞技省电（MOBA / FPS）</div>
-        <div class="sheet-opt-d" data-i18n="hb_bal_d">90/120/144 帧一条直线，功耗压低更凉快。</div>
+        <div class="sheet-opt-t" data-i18n="hb_eco_t">限频省电（甜点频段）</div>
+        <div class="sheet-opt-d" data-i18n="hb_eco_d">CPU 2.76/3.07 GHz + GPU 900 MHz 控温省电，不绑核（非默认，按需开启）。</div>
       </div>
       <span class="sheet-check"></span>
     </button>
     <button type="button" class="sheet-opt" data-val="extreme">
       <div>
-        <div class="sheet-opt-t" data-i18n="hb_ext_t">极致稳帧性能</div>
-        <div class="sheet-opt-d" data-i18n="hb_ext_d">最激进的提频与响应曲线，适合超重度场景或极限测试（功耗略高）。</div>
+        <div class="sheet-opt-t" data-i18n="hb_ext_t">极致性能（4.32 GHz）</div>
+        <div class="sheet-opt-d" data-i18n="hb_ext_d">解锁 4.32 GHz 满血加速（boost=1）与激进拉频，适合散热背夹场景。</div>
       </div>
       <span class="sheet-check"></span>
     </button>

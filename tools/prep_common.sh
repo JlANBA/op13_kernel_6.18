@@ -1190,8 +1190,9 @@ if [ -f "$FGP_SRC/Kconfig" ]; then
 	echo "fgetpriority: $(git -C "$ROOT/src/fgetpriority" rev-parse --short HEAD) as drivers/fgetpriority"
 fi
 
-# the performance tuning (above)
+# the performance tuning (above) + Full LTO / AutoFDO link-time profile gate
 [ "$PERF" = 1 ] && python3 -I "$ROOT/tools/perf_tune.py" "$C" "$ROOT/perf"
+[ "$PERF" = 1 ] && [ "${OP13_FULL_LTO:-1}" = 1 ] && python3 -I "$ROOT/tools/full_lto.py" "$C"
 
 # HMBird II, memcomp, and 6.19~7.4 perf patch series (idempotent)
 for pdir in "$ROOT/patches/hmbird-ii" "$ROOT/patches/memcomp" "$ROOT/patches/perf"; do

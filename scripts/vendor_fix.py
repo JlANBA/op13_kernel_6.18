@@ -190,6 +190,16 @@ FIXES = [
         "} while (0)\n",
         "op13: rate-limited per call site",
     ),
+    # M24 (from walunt236 2071740): export full tracepoint + HAVE_STATIC_CALL trampoline
+    # (__SCT__tp_func_cam_tracing_mark_write) for camera_extension.ko
+    (
+        "**/camera-kernel/drivers/oplus/cam_sensor_module/cam_module_utils/cam_trace_custom.c",
+        "EXPORT_SYMBOL(__traceiter_cam_tracing_mark_write);\n\n"
+        "EXPORT_SYMBOL(__tracepoint_cam_tracing_mark_write);\n",
+        "/* op13 M24: export full tracepoint + static_call trampoline (scripts/vendor_fix.py) */\n"
+        "EXPORT_TRACEPOINT_SYMBOL(cam_tracing_mark_write);\n",
+        "EXPORT_TRACEPOINT_SYMBOL(cam_tracing_mark_write)",
+    ),
 ]
 
 # ---- per call site: a log call statement becomes "{ if (<3 a minute>) <call>; }", built only from what

@@ -21,7 +21,7 @@ WAKEUP_CONF="$MODDIR/k618_wakeup.conf"
 WAKEUP_CONF_DATA="$DATA_DIR/k618_wakeup.conf"
 WAKEUP_EXEMPT_LIST="$DATA_DIR/k618_wakeup_exempt.list"
 WAKEUP_EXEMPT_LEGACY="$MODDIR/k618_wakeup_exempt.list"
-WAKEUP_BUILTIN_RE='(system_server|surfaceflinger|audioserver|cameraserver|media|audio|bluetooth|nfc|telecom|phone|clock|alarm|timer|nekohasekai|sing-box|clash|v2ray|mihomo|wireguard|tencent[.]mm|tencent[.]mobile|mobileqq|wechat|telegram|whatsapp|discord|slack|chaos|cache_ext|io_prefetch|adbd|logd|k618|cvchg|uvctl|hmbird|cgr_npu|hostapd|dnsmasq|tethering|networkstack|netd|wpa_supplicant|heytap[.]mcs|ims|gnss|biometrics|fingerprint|inputmethod|composer|carlink|oplus[.]cosa|amap|baidumap)'
+WAKEUP_BUILTIN_RE='(system_server|surfaceflinger|audioserver|cameraserver|media|audio|bluetooth|nfc|telecom|phone|clock|alarm|timer|nekohasekai|sing-box|clash|v2ray|mihomo|wireguard|tencent[.]mm|tencent[.]mobile|mobileqq|wechat|telegram|whatsapp|discord|slack|chaos|cache_ext|io_prefetch|adbd|logd|k618|cvchg|uvctl|hmbird|cgr_npu|hostapd|dnsmasq|tethering|networkstack|netd|wpa_supplicant|heytap[.]mcs|ims|gnss|biometrics|fingerprint|inputmethod|composer|carlink|oplus[.]cosa|amap|baidumap|oplus[.]screenshot|android[.]systemui|android[.]launcher|oplus[.]exsystemservice|oplus[.]gesture)'
 WAKEUP_PAUSE="$MODDIR/.wakeup_pause"
 WAKEUP_PAUSE_NEW="$MODDIR/.wakeup_paused"
 WAKEUP_PAUSE_ALT="/data/adb/chaos/m15.pause"
@@ -1641,7 +1641,7 @@ cmd_hmbird_get() {
 	if [ -r "$HMBIRD_CONF" ]; then
 		local m
 		m="$(sed -n 's/^MODE=//p' "$HMBIRD_CONF" 2>/dev/null | tr -d '\r\n')"
-		case "$m" in auto|daily|light|balanced|heavy|extreme) mode="$m" ;; esac
+		case "$m" in auto|daily|light|balanced|heavy|extreme|eco) mode="$m" ;; esac
 	fi
 	printf '{"ok":true,"avail":%d,"mode":"%s"}\n' "$avail" "$mode"
 }
@@ -1649,7 +1649,7 @@ cmd_hmbird_get() {
 cmd_hmbird_set() {
 	local mode="$1"
 	case "$mode" in
-		auto|daily|light|balanced|heavy|extreme) ;;
+		auto|daily|light|balanced|heavy|extreme|eco) ;;
 		*) mode="auto" ;;
 	esac
 	printf 'MODE=%s\n' "$mode" > "$HMBIRD_CONF" 2>/dev/null
@@ -1726,7 +1726,7 @@ cmd_hmbird_app_set() {
 		''|*[!A-Za-z0-9._-]*) echo '{"ok":false,"error":"invalid pkg"}'; return 1 ;;
 	esac
 	case "$tier" in
-		auto|daily|light|balanced|heavy|extreme|off) ;;
+		auto|daily|light|balanced|heavy|extreme|eco|off) ;;
 		*) echo '{"ok":false,"error":"invalid tier"}'; return 1 ;;
 	esac
 	touch "$HMBIRD_APPS_CONF" 2>/dev/null

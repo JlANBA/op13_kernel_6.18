@@ -95,7 +95,7 @@
       sys_status: '内核运行状态',
       kernel_ver: '内核版本',
       uptime: '开机时长',
-      hmbird: 'hmbird 调度',
+      hmbird: '风驰调度',
       chg_mods: '快充与解容组件',
       credits: '鸣谢：palazik · walunt236 · nakixii · aapplle',
       sec_chg_stat: '充电功率与时长统计',
@@ -206,19 +206,19 @@
       uv_master_d: '关闭后自动恢复原厂关机电压与电量策略。',
       watt_est: '估算充电功率：约',
       watt_stock: '原厂默认策略（不限流）',
-      sec_hb: 'hmbird 调度（8E 专属）',
+      sec_hb: '风驰调度（8E 专属）',
       hb_title: '游戏调度策略',
-      hb_sub: '日常默认走系统 WALT 省电调度，游戏自动按负载走 hmbird 分档；也可在分档设置中为任意其他应用手动开启 hmbird。',
+      hb_sub: '日常默认走系统 WALT 省电调度，进游戏自动启用风驰调度；也可在应用分档中为任意其他应用手动开启风驰。',
       hb_mode_lbl: '全局默认策略',
-      hb_auto_t: '自动分档（推荐）',
-      hb_auto_d: '按应用负载与场景自动匹配最佳档位，兼顾流畅与省电。',
+      hb_auto_t: '自动（推荐）',
+      hb_auto_d: '日常 WALT 省电顺滑，进游戏自动启用风驰 II（不限频、不绑核）。',
+      hb_eco_t: '限频省电（甜点频段）',
+      hb_eco_d: 'CPU 2.76/3.07 GHz + GPU 900 MHz 控温省电，不绑核（非默认，按需开启）。',
       hb_daily_t: '日常流畅（省电 120Hz）',
-      hb_heavy_t: '重载 3D 平衡（省电稳帧）',
-      hb_heavy_d: '全 8 核开放 + 自动引导 Unity/UE 主渲染线程至超大核，平衡低温续航与稳帧。',
-      hb_bal_t: '高帧竞技省电（MOBA / FPS）',
-      hb_bal_d: '90/120/144 帧一条直线，功耗压低更凉快。',
-      hb_ext_t: '极致稳帧性能',
-      hb_ext_d: '最激进的提频与响应曲线，适合超重度场景或极限测试（功耗略高）。',
+      hb_heavy_t: '自动（推荐）',
+      hb_bal_t: '自动（推荐）',
+      hb_ext_t: '极致性能（4.32 GHz）',
+      hb_ext_d: '解锁 4.32 GHz 满血加速（boost=1）与激进拉频，适合散热背夹场景。',
       hb_apps_btn: '应用分档',
       hb_apps_title: '应用分档设置',
       close_sheet: '完成',
@@ -527,17 +527,17 @@
       watt_stock: 'Stock default (no cap)',
       sec_hb: 'HMBird Smart Scheduler (8 Elite)',
       hb_title: 'Game Scheduling Policy',
-      hb_sub: 'Daily apps use stock WALT for best battery; games auto-match hmbird tiers. You can also manually enable hmbird for any other app.',
+      hb_sub: 'Daily apps use stock WALT for best battery; games auto-enable HMBird. You can also manually enable HMBird for any other app.',
       hb_mode_lbl: 'Global Default Policy',
-      hb_auto_t: 'Auto Tier (Recommended)',
-      hb_auto_d: 'Automatically matches the best tier for each app based on workload.',
+      hb_auto_t: 'Auto (Recommended)',
+      hb_auto_d: 'WALT for daily smoothness; native HMBird II in games (uncapped, no pinning).',
+      hb_eco_t: 'Power-Save Cap (Sweet Spot)',
+      hb_eco_d: 'Caps CPU 2.76/3.07 GHz + GPU 900 MHz for lower heat, no pinning (optional).',
       hb_daily_t: 'Daily Smooth (120Hz Saver)',
-      hb_heavy_t: 'Heavy 3D Balance',
-      hb_heavy_d: 'All 8 cores unlocked + auto-guides Unity/UE main & render threads to Prime cores for cool, steady FPS.',
-      hb_bal_t: 'High-FPS Competitive Saver',
-      hb_bal_d: 'Steady 90/120/144 FPS with low power draw and cool thermals.',
-      hb_ext_t: 'Extreme Performance',
-      hb_ext_d: 'Most aggressive boost curve for extreme workloads (higher power).',
+      hb_heavy_t: 'Auto (Recommended)',
+      hb_bal_t: 'Auto (Recommended)',
+      hb_ext_t: 'Extreme (4.32 GHz)',
+      hb_ext_d: 'Unlocks 4.32 GHz turbo (boost=1) and aggressive ramp for cooler-clip workloads.',
       hb_apps_btn: 'Per-App Rules',
       hb_apps_title: 'Per-App Profile Rules',
       close_sheet: 'Done',
@@ -1451,9 +1451,9 @@
   }
 
   function setHbModeUI(val) {
-    const v = ['auto', 'daily', 'light', 'heavy', 'balanced', 'extreme'].includes(val) ? val : 'auto';
+    const v = ['auto', 'eco', 'daily', 'light', 'heavy', 'balanced', 'extreme'].includes(val) ? val : 'auto';
     document.getElementById('hb-mode').value = v;
-    const keyMap = { auto: 'hb_auto_t', daily: 'hb_daily_t', light: 'hb_bal_t', heavy: 'hb_heavy_t', balanced: 'hb_bal_t', extreme: 'hb_ext_t' };
+    const keyMap = { auto: 'hb_auto_t', eco: 'hb_eco_t', daily: 'hb_daily_t', light: 'hb_bal_t', heavy: 'hb_heavy_t', balanced: 'hb_bal_t', extreme: 'hb_ext_t' };
     document.getElementById('hb-mode-label').textContent = t(keyMap[v]);
     document.getElementById('hb-mode-pill').textContent = t(keyMap[v]).split('（')[0].split(' (')[0];
     document.querySelectorAll('#hb-sheet .sheet-opt').forEach((opt) => {
@@ -1477,7 +1477,7 @@
     if (wasOpen && !fromPop && navDepth > 0 && history.state && history.state.k618Nav === 'pop') {
       navDepth--;
       ignorePopCount++;
-      history.back();
+      setTimeout(() => { try { history.back(); } catch (_) {} }, 180);
     }
   }
 
@@ -1536,8 +1536,7 @@
       e.currentTarget,
       [
         { val: 'auto', label: t('hb_auto_t') },
-        { val: 'heavy', label: t('hb_heavy_t') },
-        { val: 'balanced', label: t('hb_bal_t') },
+        { val: 'eco', label: t('hb_eco_t') },
         { val: 'extreme', label: t('hb_ext_t') }
       ],
       cur,
@@ -1565,8 +1564,8 @@
   let hbAppsCache = [];
   let hbAppsTab = 'enabled'; // 'enabled' | 'daily'
   function tierLabel(code) {
-    const zh = { auto: '默认', daily: '日常流畅', light: '轻度省电', balanced: '竞技省电', heavy: '重载平衡', extreme: '极致性能', off: '已关闭' };
-    const en = { auto: 'Default', daily: 'Daily Smooth', light: 'Light', balanced: 'Comp Saver', heavy: 'Heavy Bal', extreme: 'Extreme', off: 'Off' };
+    const zh = { auto: '自动风驰', eco: '限频省电', daily: '风驰', light: '自动风驰', balanced: '自动风驰', heavy: '自动风驰', extreme: '极致 4.32G', off: '走 WALT' };
+    const en = { auto: 'Auto HMBird', eco: 'Power Cap', daily: 'HMBird', light: 'Auto HMBird', balanced: 'Auto HMBird', heavy: 'Auto HMBird', extreme: 'Extreme 4.32G', off: 'WALT' };
     return (lang === 'zh' ? zh : en)[code] || code;
   }
 
@@ -1678,19 +1677,15 @@
         e.stopPropagation();
         const opts = item.is_game
           ? [
-              { val: 'auto', label: lang === 'zh' ? `默认（${tierLabel(item.def)}）` : `Default (${tierLabel(item.def)})` },
-              { val: 'light', label: tierLabel('light') },
-              { val: 'balanced', label: tierLabel('balanced') },
-              { val: 'heavy', label: tierLabel('heavy') },
-              { val: 'extreme', label: tierLabel('extreme') },
+              { val: 'auto', label: lang === 'zh' ? '默认（自动风驰）' : 'Default (Auto HMBird)' },
+              { val: 'eco', label: lang === 'zh' ? '限频省电（甜点频段）' : 'Power-Save Cap (Sweet Spot)' },
+              { val: 'extreme', label: lang === 'zh' ? '极致性能（4.32 GHz）' : 'Extreme (4.32 GHz)' },
               { val: 'off', label: lang === 'zh' ? '关闭（走 WALT）' : 'Off (WALT)' }
             ]
           : [
               { val: 'auto', label: lang === 'zh' ? '关闭（默认 WALT）' : 'Off (Default WALT)' },
-              { val: 'light', label: tierLabel('light') },
-              { val: 'balanced', label: tierLabel('balanced') },
-              { val: 'heavy', label: tierLabel('heavy') },
-              { val: 'extreme', label: tierLabel('extreme') }
+              { val: 'daily', label: lang === 'zh' ? '开启风驰' : 'Enable HMBird' },
+              { val: 'extreme', label: lang === 'zh' ? '极致性能（4.32 GHz）' : 'Extreme (4.32 GHz)' }
             ];
         openAnchoredPopover(btn, opts, item.tier, async (val) => {
           try {
@@ -2177,16 +2172,16 @@
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === tab));
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + tab));
     if (typeof syncDockLens === 'function') syncDockLens(tab, true);
-    if (pushHistory && tab !== 'overview') {
-      pushNavState('tab:' + tab);
-    }
     const now = Date.now();
     if (now - (tabLoadTs[tab] || 0) > 3000) {
       tabLoadTs[tab] = now;
-      if (tab === 'overview') loadOverview();
-      if (tab === 'charging') { lockAllSliders(); loadCharging(); }
-      if (tab === 'uvctl') loadUvctl();
-      if (tab === 'tuning') loadTuning();
+      // Defer shell/DOM refresh so tab switch + liquid glass slide stays 120fps
+      requestAnimationFrame(() => setTimeout(() => {
+        if (tab === 'overview') loadOverview();
+        if (tab === 'charging') { lockAllSliders(); loadCharging(); }
+        if (tab === 'uvctl') loadUvctl();
+        if (tab === 'tuning') loadTuning();
+      }, 90));
     }
   }
 
@@ -2276,14 +2271,6 @@
     }
     loadOverview();
     if (document.getElementById('tab-tuning').classList.contains('active')) loadTuning();
-  });
-
-  document.getElementById('btn-refresh').addEventListener('click', () => {
-    const btn = document.getElementById('btn-refresh');
-    btn.classList.remove('spinning');
-    void btn.offsetWidth;
-    btn.classList.add('spinning');
-    loadOverview(); loadCharging(); loadUvctl(); loadTuning();
   });
 
   document.getElementById('btn-sv-save').addEventListener('click', async () => {
@@ -2551,7 +2538,7 @@
     return sign * limit * (1 - Math.exp(-abs / (limit * 2.2)));
   }
 
-  // Elastic drag-rebound on buttons only when actively dragged > 5px (taps stay 0ms CSS)
+  // LuckyTool-inspired Liquid Droplet Drag-Rebound on buttons (velocity squash/stretch + damped spring)
   const DRAG_SEL = '.btn, .icon-btn, .coui-select-btn, .tier-btn, .subpage-back, .sheet-opt, .confirm-pill, .slider-lock-btn';
   let dragEl = null, dragPid = -1, dragX0 = 0, dragY0 = 0, dragMoved = false;
 
@@ -2574,9 +2561,15 @@
     }
     if (!dragMoved) return;
     const isIcon = dragEl.classList.contains('icon-btn');
-    const dx = rubberBand(rawX, isIcon ? 28 : 18);
-    const dy = rubberBand(rawY, isIcon ? 22 : 12);
-    dragEl.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,0) scale(0.95)`;
+    const limX = isIcon ? 32 : 22, limY = isIcon ? 26 : 15;
+    const dx = rubberBand(rawX, limX);
+    const dy = rubberBand(rawY, limY);
+    // Liquid jelly squash & stretch along drag axis (LuckyTool-style)
+    const pullX = Math.abs(dx) / limX;
+    const pullY = Math.abs(dy) / limY;
+    const sx = 1.04 + pullX * 0.12 - pullY * 0.06;
+    const sy = 1.04 + pullY * 0.12 - pullX * 0.06;
+    dragEl.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,0) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
   }, { passive: true });
 
   function endBtnDrag(e) {
@@ -2587,15 +2580,15 @@
     }
     dragEl = null; dragPid = -1;
     if (dragMoved) {
-      el.style.transition = 'transform 0.46s cubic-bezier(0.22, 1.52, 0.36, 1)';
+      el.style.transition = 'transform 0.50s cubic-bezier(0.22, 1.52, 0.36, 1)';
       el.style.transform = '';
-      setTimeout(() => { if (el) el.style.transition = ''; }, 480);
+      setTimeout(() => { if (el) el.style.transition = ''; }, 520);
     }
   }
   document.addEventListener('pointerup', endBtnDrag, { passive: true });
   document.addEventListener('pointercancel', endBtnDrag, { passive: true });
 
-  // Draggable Floating Glass Dock Lens (Zero-Flicker GPU CSS Transition)
+  // LuckyTool-inspired Liquid Glass Dock (Zero-Flash, Zero-Backdrop-Realloc, 120fps GPU)
   let syncDockLens = () => {};
   (() => {
     const dock = document.getElementById('coui-tabbar');
@@ -2608,36 +2601,67 @@
       return Math.max(1, (dock.clientWidth - 12) / tabs.length);
     }
 
+    function setHoverIdx(idx) {
+      tabs.forEach((b, i) => b.classList.toggle('lens-hover', i === idx));
+    }
+
+    function setLensPos(x, sx, sy) {
+      lens.style.transform = `translate3d(${x.toFixed(1)}px,0,0) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
+    }
+
     syncDockLens = (tabName, animate = true) => {
       const idx = Math.max(0, tabNames.indexOf(tabName));
       const targetX = idx * slotWidth();
       if (!animate) lens.classList.add('dragging');
       lens.classList.add('visible');
-      lens.style.transform = `translate3d(${targetX.toFixed(1)}px,0,0)`;
+      lens.classList.remove('pressed');
+      setHoverIdx(-1);
+      setLensPos(targetX, 1, 1);
       if (!animate) requestAnimationFrame(() => lens.classList.remove('dragging'));
     };
 
-    let dragging = false, moved = false, pid = -1, startX = 0;
+    let dragging = false, moved = false, pid = -1, startX = 0, lastX = 0, lastT = 0, vel = 0;
 
     dock.addEventListener('pointerdown', (e) => {
-      pid = e.pointerId; dragging = true; moved = false; startX = e.clientX;
-      lens.classList.add('visible');
+      pid = e.pointerId; dragging = true; moved = false;
+      startX = lastX = e.clientX; lastT = performance.now(); vel = 0;
+      lens.classList.add('visible', 'pressed');
+      // Keep lens at current active tab on down (no premature jump/flash on tap!)
+      const curBtn = dock.querySelector('.tab-btn.active');
+      const curIdx = Math.max(0, tabNames.indexOf(curBtn ? curBtn.getAttribute('data-tab') : 'overview'));
+      setLensPos(curIdx * slotWidth(), 1.08, 1.05);
     });
 
     dock.addEventListener('pointermove', (e) => {
       if (!dragging || e.pointerId !== pid) return;
-      if (!moved && Math.abs(e.clientX - startX) > 8) {
+      const now = performance.now();
+      const dt = Math.max(4, now - lastT);
+      const dx = e.clientX - lastX;
+      lastX = e.clientX; lastT = now;
+
+      if (!moved && Math.abs(e.clientX - startX) > 6) {
         moved = true;
         lens.classList.add('dragging');
         try { dock.setPointerCapture(pid); } catch (_) {}
       }
       if (!moved) return;
+
       const rect = dock.getBoundingClientRect();
       const sw = slotWidth();
       const maxX = (tabs.length - 1) * sw;
       const rawX = e.clientX - rect.left - 6 - sw / 2;
       const clampedX = rawX < 0 ? rubberBand(rawX, 10) : (rawX > maxX ? maxX + rubberBand(rawX - maxX, 10) : rawX);
-      lens.style.transform = `translate3d(${clampedX.toFixed(1)}px,0,0) scale(1.05,0.96)`;
+      const hoverIdx = Math.max(0, Math.min(tabs.length - 1, Math.round(clampedX / sw)));
+      setHoverIdx(hoverIdx);
+
+      // Velocity-driven liquid squash & stretch (only on lens, never mutating blurred dock)
+      const instV = (dx / sw) / (dt / 1000);
+      vel = vel * 0.55 + instV * 0.45;
+      const vNorm = Math.min(1, Math.abs(vel) / 10);
+      const sx = 1.12 + vNorm * 0.14;
+      const sy = 1.06 - vNorm * 0.08;
+
+      setLensPos(clampedX, sx, sy);
     });
 
     function endDockDrag(e) {
@@ -2645,20 +2669,20 @@
       dragging = false;
       try { dock.releasePointerCapture(pid); } catch (_) {}
       pid = -1;
-      lens.classList.remove('dragging');
-      if (moved) {
-        suppressDockClick = true;
-        setTimeout(() => { suppressDockClick = false; }, 120);
-        const rect = dock.getBoundingClientRect();
-        const sw = slotWidth();
-        const idx = Math.max(0, Math.min(tabs.length - 1, Math.floor((e.clientX - rect.left - 6) / sw)));
-        const targetTab = tabNames[idx];
-        const curBtn = dock.querySelector('.tab-btn.active');
-        if (curBtn && curBtn.getAttribute('data-tab') !== targetTab) {
-          switchTab(targetTab, true);
-        } else {
-          syncDockLens(targetTab, true);
-        }
+      lens.classList.remove('dragging', 'pressed');
+      setHoverIdx(-1);
+      const rect = dock.getBoundingClientRect();
+      const sw = slotWidth();
+      const idx = Math.max(0, Math.min(tabs.length - 1, Math.floor((e.clientX - rect.left - 6) / sw)));
+      const targetTab = tabNames[idx];
+      // Handle both tap and drag in one place (zero double-firing / zero bounce-back flash!)
+      suppressDockClick = true;
+      setTimeout(() => { suppressDockClick = false; }, 160);
+      const curBtn = dock.querySelector('.tab-btn.active');
+      if (curBtn && curBtn.getAttribute('data-tab') !== targetTab) {
+        switchTab(targetTab, true);
+      } else {
+        syncDockLens(targetTab, true);
       }
     }
 
