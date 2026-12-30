@@ -75,6 +75,35 @@ boot_companion() {
     fi
 }
 
+# Run inside a background subshell so exec replaces it without leaving a parent sh alive.
+boot_companion_exec() {
+    local part="$1" event="$2" other log_dir="$LOG_DIR"
+    if ! release_matches; then
+        klog "$event: $part 暂停，需要 $EXPECTED_RELEASE"
+        return 0
+    elif other="$(conflict "$part")"; then
+        klog "$event: $part 暂停，检测到 $other"
+        return 0
+    elif [ -e "$MODDIR/.${part}_disabled" ]; then
+        klog "$event: $part 已停用"
+        return 0
+    fi
+    if [ ! -x "$MODDIR/$part/bin/$part" ] || ! cd "$MODDIR/$part"; then
+        klog "$event: $part 启动失败"
+        return 1
+    fi
+    MODDIR="$MODDIR/$part"
+    export MODDIR
+    unset CONF LOG_DIR
+    if [ "$part" = cvchg ]; then
+        export CONF="$MODDIR/cvchg.conf" LOG_DIR="$MODDIR/logs"
+    fi
+    exec "$MODDIR/bin/$part" "$event" >/dev/null 2>&1
+    LOG_DIR="$log_dir"
+    klog "$event: $part 启动失败"
+    return 1
+}
+
 daemon_running() {
     local pid
     pid="$(cat "$SVOOC_PIDFILE" 2>/dev/null)" || return 1

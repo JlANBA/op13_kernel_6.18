@@ -1092,26 +1092,39 @@ walt_val_matches() {
 	return 1
 }
 
+# Ignore Perf HAL entries left in tracking state by older profiles this boot.
+walt_is_perf_hal_node() {
+	case "$1" in
+		/sys/devices/system/cpu/cpufreq/policy[06]/walt/pl|\
+		/sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load|\
+		/sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us|\
+		/dev/cpuctl/top-app/cpu.uclamp.min) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
 walt_profile_params() {
+	# Leave both PL nodes, P0 hispeed_load and up_rate_limit_us, and top-app
+	# uclamp.min to vendor.qti.hardware.perf2 for dynamic boosts.
 	local mode="$1"
 	case "$mode" in
 		powersave)
-			WP_P0_PL=0; WP_P0_HL=90; WP_P0_RTG=748800;  WP_P0_UP=1500; WP_P0_DN=500
-			WP_P6_PL=0; WP_P6_HL=90; WP_P6_HF=1401600; WP_P6_RTG=1017600; WP_P6_UP=2000; WP_P6_DN=500
-			WP_CONS_PL=0; WP_IN_MS=40; WP_UC_MIN=0; WP_UC_LS=1; WP_DISP_LS=0
+			WP_P0_RTG=748800; WP_P0_DN=500
+			WP_P6_HL=90; WP_P6_HF=1401600; WP_P6_RTG=1017600; WP_P6_UP=2000; WP_P6_DN=500
+			WP_CONS_PL=0; WP_IN_MS=40; WP_UC_LS=1; WP_DISP_LS=0
 			return 0
 			;;
 		balanced)
 			# 120Hz daily smoothness: conservative PL + quick ramp + gentle hold, no freq cap or bg throttle.
-			WP_P0_PL=1; WP_P0_HL=80; WP_P0_RTG=1152000; WP_P0_UP=500;  WP_P0_DN=2000
-			WP_P6_PL=1; WP_P6_HL=80; WP_P6_HF=1689600; WP_P6_RTG=1401600; WP_P6_UP=500;  WP_P6_DN=1000
-			WP_CONS_PL=1; WP_IN_MS=60; WP_UC_MIN=5; WP_UC_LS=1; WP_DISP_LS=1
+			WP_P0_RTG=1152000; WP_P0_DN=2000
+			WP_P6_HL=80; WP_P6_HF=1689600; WP_P6_RTG=1401600; WP_P6_UP=500;  WP_P6_DN=1000
+			WP_CONS_PL=1; WP_IN_MS=60; WP_UC_LS=1; WP_DISP_LS=1
 			return 0
 			;;
 		performance)
-			WP_P0_PL=1; WP_P0_HL=75; WP_P0_RTG=1401600; WP_P0_UP=500;  WP_P0_DN=3000
-			WP_P6_PL=1; WP_P6_HL=75; WP_P6_HF=2073600; WP_P6_RTG=1689600; WP_P6_UP=500;  WP_P6_DN=2000
-			WP_CONS_PL=0; WP_IN_MS=80; WP_UC_MIN=15; WP_UC_LS=1; WP_DISP_LS=1
+			WP_P0_RTG=1401600; WP_P0_DN=3000
+			WP_P6_HL=75; WP_P6_HF=2073600; WP_P6_RTG=1689600; WP_P6_UP=500;  WP_P6_DN=2000
+			WP_CONS_PL=0; WP_IN_MS=80; WP_UC_LS=1; WP_DISP_LS=1
 			return 0
 			;;
 		*) return 1 ;;
@@ -1123,15 +1136,11 @@ walt_emit_profile() {
 	walt_profile_params "$mode" || return 1
 	if [ "$p0_walt" = "1" ]; then
 		printf '%s\t%s\n' \
-			"/sys/devices/system/cpu/cpufreq/policy0/walt/pl" "$WP_P0_PL" \
-			"/sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load" "$WP_P0_HL" \
 			"/sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq" "$WP_P0_RTG" \
-			"/sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us" "$WP_P0_UP" \
 			"/sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us" "$WP_P0_DN"
 	fi
 	if [ "$p6_walt" = "1" ]; then
 		printf '%s\t%s\n' \
-			"/sys/devices/system/cpu/cpufreq/policy6/walt/pl" "$WP_P6_PL" \
 			"/sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load" "$WP_P6_HL" \
 			"/sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq" "$WP_P6_HF" \
 			"/sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq" "$WP_P6_RTG" \
@@ -1143,7 +1152,6 @@ walt_emit_profile() {
 			"/proc/sys/walt/sched_conservative_pl" "$WP_CONS_PL" \
 			"/proc/sys/walt/input_boost/input_boost_ms" "$WP_IN_MS" \
 			"/dev/cpuctl/top-app/cpu.uclamp.latency_sensitive" "$WP_UC_LS" \
-			"/dev/cpuctl/top-app/cpu.uclamp.min" "$WP_UC_MIN" \
 			"/dev/cpuctl/display/cpu.uclamp.latency_sensitive" "$WP_DISP_LS"
 	fi
 }
@@ -1171,6 +1179,7 @@ apply_walt_locked() {
 			while IFS="$tab" read -r tag path orig last; do
 				[ "$tag" = "NODE" ] || continue
 				[ -n "$path" ] || continue
+				walt_is_perf_hal_node "$path" && continue
 				if [ ! -r "$path" ] || [ ! -w "$path" ]; then
 					failed=$((failed + 1))
 					if [ -n "$keep_tmp" ]; then
@@ -1250,7 +1259,7 @@ apply_walt_locked() {
 		rm -f "$prof_file" "$tmp_state" 2>/dev/null
 		return 1
 	fi
-	local has_prev=0 write_err=0 state_err=0
+	local has_prev=0 write_err=0 state_err=0 applied_cnt=0
 	walt_state_is_current_boot && has_prev=1
 
 	local path target cur after prev old_orig old_last eff_orig
@@ -1304,6 +1313,9 @@ EOF
 				continue
 			fi
 		fi
+		if walt_val_matches "$path" "$after" "$target"; then
+			applied_cnt=$((applied_cnt + 1))
+		fi
 		if [ "$after" != "$eff_orig" ]; then
 			printf 'NODE\t%s\t%s\t%s\n' "$path" "$eff_orig" "$after" >> "$tmp_state" 2>/dev/null || state_err=1
 		fi
@@ -1314,6 +1326,7 @@ EOF
 		local tag p_path p_orig p_last
 		while IFS="$tab" read -r tag p_path p_orig p_last; do
 			[ "$tag" = "NODE" ] || continue
+			walt_is_perf_hal_node "$p_path" && continue
 			awk -F'\t' -v p="$p_path" '$1==p{found=1;exit} END{exit !found}' "$prof_file" 2>/dev/null && continue
 			if [ ! -r "$p_path" ] || [ ! -w "$p_path" ]; then
 				write_err=$((write_err + 1))
@@ -1345,6 +1358,7 @@ EOF
 		klog "walt: apply ($WALT_MODE) finished with write_err=$write_err"
 		return 1
 	fi
+	klog "walt: applied ($WALT_MODE) nodes=$applied_cnt (p0=${gov0:-none} p6=${gov6:-none})"
 	return 0
 }
 
@@ -1402,6 +1416,12 @@ walt_collect_status() {
 	LV_UC_LS="$(rd /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive)"
 	LV_DISP_LS="$(rd /dev/cpuctl/display/cpu.uclamp.latency_sensitive)"
 
+	local perf_val
+	WALT_PERF_HAL=0
+	for perf_val in "$LV_P0_PL" "$LV_P6_PL" "$LV_P0_HL" "$LV_P0_UP" "$LV_UC_MIN"; do
+		[ -n "$perf_val" ] && WALT_PERF_HAL=$((WALT_PERF_HAL + 1))
+	done
+
 	WALT_TRACKED=0; WALT_OWNED=0; WALT_OVERRIDDEN=0; WALT_LAST_PROFILE=""
 	WALT_LAST_RESTORED=0; WALT_LAST_SKIPPED=0
 	if walt_state_is_current_boot; then
@@ -1410,6 +1430,7 @@ walt_collect_status() {
 			case "$tag" in
 				PROFILE) WALT_LAST_PROFILE="$f1" ;;
 				NODE)
+					walt_is_perf_hal_node "$f1" && continue
 					[ -r "$f1" ] || continue
 					cur="$(rd "$f1")"
 					[ -n "$cur" ] || continue
@@ -1447,14 +1468,10 @@ walt_collect_status() {
 		WALT_EFF_STATE="unsupported"
 	elif walt_profile_params "$WALT_MODE"; then
 		if [ "$p0_walt" -eq 1 ]; then
-			walt_check_pair "/sys/devices/system/cpu/cpufreq/policy0/walt/pl" "$LV_P0_PL" "$WP_P0_PL"
-			walt_check_pair "/sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load" "$LV_P0_HL" "$WP_P0_HL"
 			walt_check_pair "/sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq" "$LV_P0_RTG" "$WP_P0_RTG"
-			walt_check_pair "/sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us" "$LV_P0_UP" "$WP_P0_UP"
 			walt_check_pair "/sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us" "$LV_P0_DN" "$WP_P0_DN"
 		fi
 		if [ "$p6_walt" -eq 1 ]; then
-			walt_check_pair "/sys/devices/system/cpu/cpufreq/policy6/walt/pl" "$LV_P6_PL" "$WP_P6_PL"
 			walt_check_pair "/sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load" "$LV_P6_HL" "$WP_P6_HL"
 			walt_check_pair "/sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq" "$LV_P6_HF" "$WP_P6_HF"
 			walt_check_pair "/sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq" "$LV_P6_RTG" "$WP_P6_RTG"
@@ -1464,7 +1481,6 @@ walt_collect_status() {
 		walt_check_pair "/proc/sys/walt/sched_conservative_pl" "$LV_CONS_PL" "$WP_CONS_PL"
 		walt_check_pair "/proc/sys/walt/input_boost/input_boost_ms" "$LV_IN_MS" "$WP_IN_MS"
 		walt_check_pair "/dev/cpuctl/top-app/cpu.uclamp.latency_sensitive" "$LV_UC_LS" "$WP_UC_LS"
-		walt_check_pair "/dev/cpuctl/top-app/cpu.uclamp.min" "$LV_UC_MIN" "$WP_UC_MIN"
 		walt_check_pair "/dev/cpuctl/display/cpu.uclamp.latency_sensitive" "$LV_DISP_LS" "$WP_DISP_LS"
 
 		if [ "$WALT_AVAIL" -eq 0 ]; then
@@ -1481,10 +1497,10 @@ walt_collect_status() {
 
 walt_status_json() {
 	walt_collect_status
-	printf '{"configured":"%s","effective_state":"%s","gov_p0":"%s","gov_p6":"%s","available":%d,"matched":%d,"tracked":%d,"owned":%d,"overridden":%d,"last_profile":"%s","last_restored":%d,"last_skipped":%d,"live":{"p0_pl":"%s","p0_hl":"%s","p0_rtg":"%s","p0_up":"%s","p0_down":"%s","p6_pl":"%s","p6_hl":"%s","p6_hf":"%s","p6_rtg":"%s","p6_up":"%s","p6_down":"%s","cons_pl":"%s","input_ms":"%s","uclamp_min":"%s","uclamp_ls":"%s","disp_ls":"%s"}}' \
+	printf '{"configured":"%s","effective_state":"%s","gov_p0":"%s","gov_p6":"%s","available":%d,"matched":%d,"perf_hal_managed":%d,"tracked":%d,"owned":%d,"overridden":%d,"last_profile":"%s","last_restored":%d,"last_skipped":%d,"live":{"p0_pl":"%s","p0_hl":"%s","p0_rtg":"%s","p0_up":"%s","p0_down":"%s","p6_pl":"%s","p6_hl":"%s","p6_hf":"%s","p6_rtg":"%s","p6_up":"%s","p6_down":"%s","cons_pl":"%s","input_ms":"%s","uclamp_min":"%s","uclamp_ls":"%s","disp_ls":"%s"}}' \
 		"$(json_esc "$WALT_MODE")" "$(json_esc "$WALT_EFF_STATE")" \
 		"$(json_esc "$WALT_GOV0")" "$(json_esc "$WALT_GOV6")" \
-		"$WALT_AVAIL" "$WALT_MATCH" "$WALT_TRACKED" "$WALT_OWNED" "$WALT_OVERRIDDEN" \
+		"$WALT_AVAIL" "$WALT_MATCH" "$WALT_PERF_HAL" "$WALT_TRACKED" "$WALT_OWNED" "$WALT_OVERRIDDEN" \
 		"$(json_esc "$WALT_LAST_PROFILE")" "$WALT_LAST_RESTORED" "$WALT_LAST_SKIPPED" \
 		"$(json_esc "$LV_P0_PL")" "$(json_esc "$LV_P0_HL")" "$(json_esc "$LV_P0_RTG")" "$(json_esc "$LV_P0_UP")" "$(json_esc "$LV_P0_DN")" \
 		"$(json_esc "$LV_P6_PL")" "$(json_esc "$LV_P6_HL")" "$(json_esc "$LV_P6_HF")" "$(json_esc "$LV_P6_RTG")" "$(json_esc "$LV_P6_UP")" "$(json_esc "$LV_P6_DN")" \
@@ -2237,6 +2253,22 @@ thermal_write_state() {
 	return 0
 }
 
+horae_set_enabled() {
+	[ -n "$(getprop init.svc.horae 2>/dev/null)" ] || return 0
+	case "$1" in
+		0)
+			setprop persist.sys.horae.enable 0 2>/dev/null || return 1
+			stop horae 2>/dev/null || return 1
+			;;
+		1)
+			setprop persist.sys.horae.enable 1 2>/dev/null || return 1
+			start horae 2>/dev/null || return 1
+			;;
+		*) return 1 ;;
+	esac
+	return 0
+}
+
 cmd_thermal_apply() {
 	load_thermal_conf
 	local temp online state="$DATA_DIR/.thermal_active" tripped="$DATA_DIR/.thermal_tripped"
@@ -2263,9 +2295,9 @@ cmd_thermal_apply() {
 			fi
 			if [ "$apply_err" -eq 0 ]; then
 				if [ "$THERMAL_DISABLE_HORAE" = 1 ]; then
-					stop horae 2>/dev/null || apply_err=1
+					horae_set_enabled 0 || apply_err=1
 				else
-					start horae 2>/dev/null || apply_err=1
+					horae_set_enabled 1 || apply_err=1
 				fi
 			fi
 			if [ "$apply_err" -eq 0 ]; then
@@ -2290,14 +2322,25 @@ cmd_thermal_apply() {
 	else
 		rm -f "$tripped"
 	fi
-	release_thermal
+	if [ -e "$state" ]; then
+		release_thermal
+		return $?
+	fi
+	# A disabled property can survive a reboot or removal of the state file.
+	if { [ "$THERMAL_ENABLE" != 1 ] || [ "$THERMAL_DISABLE_HORAE" != 1 ]; } &&
+		[ "$(getprop persist.sys.horae.enable 2>/dev/null)" = "0" ] &&
+		[ -n "$(getprop init.svc.horae 2>/dev/null)" ]; then
+		horae_set_enabled 1 || return 1
+		klog "thermal: restored persist.sys.horae.enable=1 and started horae"
+	fi
+	return 0
 }
 
 release_thermal() {
 	local state="$DATA_DIR/.thermal_active" err=0
 	if [ -e "$state" ]; then
 		apply_thermal_zones off || err=1
-		start horae 2>/dev/null || err=1
+		horae_set_enabled 1 || err=1
 		if [ -d /proc/oplus-votable/GAUGE_UPDATE ]; then
 			vot_set GAUGE_UPDATE 0 0 || err=1
 		fi
@@ -2340,6 +2383,9 @@ cmd_thermal_set() {
 
 cmd_thermal_reset() {
 	load_thermal_defaults
+	if [ ! -e "$DATA_DIR/.thermal_active" ]; then
+		horae_set_enabled 1 || true
+	fi
 	if ! save_thermal_conf; then
 		rm -f "$DATA_DIR/.thermal_tripped" 2>/dev/null
 		release_thermal || true

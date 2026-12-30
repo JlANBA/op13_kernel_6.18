@@ -147,7 +147,7 @@
       st_peak: '峰值功率',
       st_avg: '平均功率',
       st_soc: '电量变化',
-      chart_empty: '插电后每 10 秒自动记录功率曲线',
+      chart_empty: '插电后每 15 秒自动记录功率曲线',
       axis_hint: '点击折线节点查看时刻详情',
       eta_idle: '未接入充电器 · 可点击右上角回看历史充电',
       eta_full: '已充满（100%）',
@@ -376,7 +376,7 @@
       st_peak: 'Peak Power',
       st_avg: 'Avg Power',
       st_soc: 'SOC Range',
-      chart_empty: 'Records power every 10s while plugged in',
+      chart_empty: 'Records power every 15s while plugged in',
       axis_hint: 'Tap a point for details',
       eta_idle: 'Unplugged · Tap top-right to view history',
       eta_full: 'Fully charged (100%)',
@@ -923,6 +923,7 @@
       const st = w.effective_state || 'system';
       const av = Number(w.available) || 0;
       const mt = Number(w.matched) || 0;
+      const dyn = Number(w.perf_hal_managed) || 0;
       const rest = Number(w.last_restored) || 0;
       const skip = Number(w.last_skipped) || 0;
       if (st === 'system') {
@@ -934,9 +935,15 @@
           effEl.textContent = lang === 'zh' ? '系统接管中（模块不干预）' : 'System managed (no module intervention)';
         }
       } else if (st === 'applied') {
-        effEl.textContent = lang === 'zh'
-          ? `已完整生效（${mt}/${av} 个节点与策略一致）`
-          : `Fully applied (${mt}/${av} nodes match)`;
+        if (dyn > 0) {
+          effEl.textContent = lang === 'zh'
+            ? `已完整生效（${mt}/${av} 个稳态节点一致，另有 ${dyn} 项由系统 Perf HAL 动态接管）`
+            : `Fully applied (${mt}/${av} steady-state nodes match; ${dyn} managed dynamically by Perf HAL)`;
+        } else {
+          effEl.textContent = lang === 'zh'
+            ? `已完整生效（${mt}/${av} 个节点与策略一致）`
+            : `Fully applied (${mt}/${av} nodes match)`;
+        }
       } else if (st === 'partial') {
         effEl.textContent = lang === 'zh'
           ? `部分生效（${mt}/${av} 一致，其余已由系统接管）`
@@ -1660,7 +1667,11 @@
         document.getElementById('uv-target-mv').min = dev.slider_min_mv;
         document.getElementById('uv-target-mv').max = dev.slider_max_mv;
       }
-      document.getElementById('uv-cur-mv').textContent = (u.active_mv || cfg.target_mv || '--') + ' mV';
+      const batt = u.battery || {};
+      const effMv = Number(batt.effective_shutdown_mv) > 0 ? batt.effective_shutdown_mv
+        : Number(u.active_mv) > 0 ? u.active_mv
+        : (cfg.enabled && Number(cfg.target_mv) > 0) ? cfg.target_mv : null;
+      document.getElementById('uv-cur-mv').textContent = effMv ? `${effMv} mV` : '--';
       const modeMap = { shutdown_only: 'a1', ddrc_zero: 'a2', deep_calib: 'b', a1: 'a1', a2: 'a2', b: 'b' };
       setUvModeUI(modeMap[(cfg.mode || 'a1').toLowerCase()] || 'a1');
       if (cfg.target_mv) document.getElementById('uv-target-mv').value = cfg.target_mv;
@@ -1677,6 +1688,15 @@
     } catch (_) {}
   }
 
+  const tunRecDefaults = { ks: 120, ds: 45, mp: 75 };
+
+  function parseNumInput(id, fallback) {
+    const raw = String(document.getElementById(id).value ?? '').trim();
+    if (raw === '') return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
   async function loadTuning() {
     loadLogs();
     try {
@@ -1691,6 +1711,9 @@
     try {
       const d = await ctlJson('tuning_get');
       if (!d.ok) return;
+      if (Number.isFinite(d.rec_ks)) tunRecDefaults.ks = d.rec_ks;
+      if (Number.isFinite(d.rec_ds)) tunRecDefaults.ds = d.rec_ds;
+      if (Number.isFinite(d.rec_mp)) tunRecDefaults.mp = d.rec_mp;
       const tierEl = document.getElementById('tun-mc-tier');
       if (tierEl && d.ram_gb) {
         const capGb = ((d.ram_gb * Number(d.max_comp_pct || d.rec_mp || 75)) / 100).toFixed(1);
@@ -2056,14 +2079,14 @@
   document.getElementById('btn-tun-save').addEventListener('click', async () => {
     try {
       const pairs = [
-        `kswapd_swappiness=${Number(document.getElementById('tun-ks').value) || 80}`,
-        `direct_swappiness=${Number(document.getElementById('tun-ds').value) || 40}`,
-        `max_comp_pct=${Number(document.getElementById('tun-mp').value) || 55}`,
-        `watermark_scale_factor=${Number(document.getElementById('tun-wm').value) || 50}`,
-        `vfs_cache_pressure=${Number(document.getElementById('tun-vfs').value) || 60}`,
-        `dirty_ratio=${Number(document.getElementById('tun-dr').value) || 20}`,
-        `dirty_background_ratio=${Number(document.getElementById('tun-dbr').value) || 5}`,
-        `compaction_proactiveness=${Number(document.getElementById('tun-cp').value) || 0}`,
+        `kswapd_swappiness=${parseNumInput('tun-ks', tunRecDefaults.ks)}`,
+        `direct_swappiness=${parseNumInput('tun-ds', tunRecDefaults.ds)}`,
+        `max_comp_pct=${parseNumInput('tun-mp', tunRecDefaults.mp)}`,
+        `watermark_scale_factor=${parseNumInput('tun-wm', 50)}`,
+        `vfs_cache_pressure=${parseNumInput('tun-vfs', 60)}`,
+        `dirty_ratio=${parseNumInput('tun-dr', 20)}`,
+        `dirty_background_ratio=${parseNumInput('tun-dbr', 5)}`,
+        `compaction_proactiveness=${parseNumInput('tun-cp', 0)}`,
         `deep_sleep_sync=${document.getElementById('tun-sync').checked ? 1 : 0}`,
         `art_isa_opt=${document.getElementById('tun-art').checked ? 1 : 0}`,
         `ptshare_auto=${document.getElementById('tun-ptshare').checked ? 1 : 0}`

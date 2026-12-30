@@ -78,8 +78,8 @@ done
 
 if release_matches; then
     set_status "调优已生效"
-    boot_companion cvchg service &
-    boot_companion uvctl service &
+    boot_companion_exec cvchg service &
+    boot_companion_exec uvctl service &
 else
     set_status "调优已生效，快充/解容因内核版本不匹配已暂停"
     klog "当前内核 $(uname -r)，驱动需要 $EXPECTED_RELEASE"
