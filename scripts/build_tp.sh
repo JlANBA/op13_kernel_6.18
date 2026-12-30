@@ -39,6 +39,10 @@ if [ "${OP13_KGSL_8975:-1}" = 1 ] && [ -d "$KGSL8975" ]; then
 		sed -i 's#\.\./\.\./\.\./\.\./vendor/qcom/opensource#../../../vendor/qcom/opensource#g'
 	python3 -I "$ROOT/scripts/tp_kgsl8975_fix.py" "$TP/graphics-kernel"
 fi
+# SM8750 host_based_dcvs protections (scripts/vendor_fix.py): the 6.18 graphics-kernel carries
+# GMU DCVS HFI calls that stock gen80000_gmu.bin does not implement; build_vendor's 6.6 tree has no
+# such helpers, so apply them here to the graphics-kernel this build actually uses
+python3 -I "$ROOT/scripts/vendor_fix.py" --only adreno_gen8_hwsched_hfi "$TP"
 for d in "$TP"/*; do
 	[ "$KGSL_IS_8975" = 1 ] && [ "$(basename "$d")" = "graphics-kernel" ] && continue
 	python3 -I "$REF/k618_fix618.py" "$d" | grep -v 'k618_fix618: 0 files changed' | sed "s|^|$(basename "$d"): |" || true

@@ -94,7 +94,7 @@ ksu_pid=$!
 # one fix, 2026-11-21), the version its released module pairs with. Its whole history (blobless): its
 # Makefile reports `git rev-list --count HEAD` as the version.
 NOMOUNT_URL=https://github.com/maxsteeel/nomount.git
-NOMOUNT_REV=950d2ca6193d26fcd460e39397c31758e04d06ae
+NOMOUNT_REV=76dd549067e6b17eab588fd16cb88984cbe1f517
 fetch_nomount() {
 	local path=src/nomount
 	if [ "$(git -C "$path" rev-parse -q --verify HEAD 2> /dev/null)" = "$NOMOUNT_REV" ]; then

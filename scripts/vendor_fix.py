@@ -200,6 +200,75 @@ FIXES = [
         "EXPORT_TRACEPOINT_SYMBOL(cam_tracing_mark_write);\n",
         "EXPORT_TRACEPOINT_SYMBOL(cam_tracing_mark_write)",
     ),
+    # SM8750 (Adreno 830 / gen80000_gmu.bin) uses host_based_dcvs=true and does not implement
+    # SM8850's HFI_VALUE_DCVS_TUNING_PARAM (0x84); skip GMU-based DCVS HFI calls (walunt 9241695)
+    (
+        "**/graphics-kernel/adreno_gen8_hwsched_hfi.c",
+        "int gen8_hwsched_set_gmu_based_dcvs_value(struct adreno_device *adreno_dev, u32 type,\n"
+        "\t\tu32 subtype, u32 val, bool default_vote)\n"
+        "{\n"
+        "\tint ret;\n",
+        "int gen8_hwsched_set_gmu_based_dcvs_value(struct adreno_device *adreno_dev, u32 type,\n"
+        "\t\tu32 subtype, u32 val, bool default_vote)\n"
+        "{\n"
+        "\tint ret;\n\n"
+        "\t/* op13: SM8750 uses host_based_dcvs; skip GMU-based DCVS HFI (scripts/vendor_fix.py) */\n"
+        "\tif (KGSL_DEVICE(adreno_dev)->host_based_dcvs)\n"
+        "\t\treturn 0;\n",
+        "SM8750 uses host_based_dcvs; skip GMU-based DCVS HFI",
+    ),
+    (
+        "**/graphics-kernel/adreno_gen8_hwsched_hfi.c",
+        "void gen8_hwsched_set_tuning_attrs(struct adreno_device *adreno_dev, u32 type,\n"
+        "\t\tu32 subtype, u32 val)\n"
+        "{\n"
+        "\tstruct adreno_hwsched *hwsched = &adreno_dev->hwsched;\n"
+        "\tint ret;\n"
+        "\tu32 data = GPU_DCVS_TUNING_INVALID_VALUE;\n",
+        "void gen8_hwsched_set_tuning_attrs(struct adreno_device *adreno_dev, u32 type,\n"
+        "\t\tu32 subtype, u32 val)\n"
+        "{\n"
+        "\tstruct adreno_hwsched *hwsched = &adreno_dev->hwsched;\n"
+        "\tint ret;\n"
+        "\tu32 data = GPU_DCVS_TUNING_INVALID_VALUE;\n\n"
+        "\t/* op13: SM8750 uses host_based_dcvs; skip GMU DCVS tuning set HFI (scripts/vendor_fix.py) */\n"
+        "\tif (KGSL_DEVICE(adreno_dev)->host_based_dcvs)\n"
+        "\t\treturn;\n",
+        "SM8750 uses host_based_dcvs; skip GMU DCVS tuning set HFI",
+    ),
+    (
+        "**/graphics-kernel/adreno_gen8_hwsched_hfi.c",
+        "void gen8_hwsched_hfi_get_dcvs_tuning_attrs(struct adreno_device *adreno_dev,\n"
+        "\tu32 subtype, u32 *data)\n"
+        "{\n"
+        "\tstruct hfi_get_value_cmd cmd;\n"
+        "\tstruct device *gmu_pdev_dev = GMU_PDEV_DEV(KGSL_DEVICE(adreno_dev));\n"
+        "\tstruct gen8_gmu_device *gmu = to_gen8_gmu(adreno_dev);\n"
+        "\tstruct gen8_hwsched_hfi *hfi = to_gen8_hwsched_hfi(adreno_dev);\n"
+        "\tstruct pending_cmd pending_ack;\n"
+        "\tu32 seqnum;\n"
+        "\tu32 num_values;\n"
+        "\tu32 total_dwords;\n"
+        "\tu32 hdr_size_in_dwords = 2;\n"
+        "\tint ret;\n",
+        "void gen8_hwsched_hfi_get_dcvs_tuning_attrs(struct adreno_device *adreno_dev,\n"
+        "\tu32 subtype, u32 *data)\n"
+        "{\n"
+        "\tstruct hfi_get_value_cmd cmd;\n"
+        "\tstruct device *gmu_pdev_dev = GMU_PDEV_DEV(KGSL_DEVICE(adreno_dev));\n"
+        "\tstruct gen8_gmu_device *gmu = to_gen8_gmu(adreno_dev);\n"
+        "\tstruct gen8_hwsched_hfi *hfi = to_gen8_hwsched_hfi(adreno_dev);\n"
+        "\tstruct pending_cmd pending_ack;\n"
+        "\tu32 seqnum;\n"
+        "\tu32 num_values;\n"
+        "\tu32 total_dwords;\n"
+        "\tu32 hdr_size_in_dwords = 2;\n"
+        "\tint ret;\n\n"
+        "\t/* op13: SM8750 gen80000_gmu.bin rejects HFI_VALUE_DCVS_TUNING_PARAM (8/1345) under host_based_dcvs (scripts/vendor_fix.py) */\n"
+        "\tif (KGSL_DEVICE(adreno_dev)->host_based_dcvs)\n"
+        "\t\treturn;\n",
+        "SM8750 gen80000_gmu.bin rejects HFI_VALUE_DCVS_TUNING_PARAM",
+    ),
 ]
 
 # ---- per call site: a log call statement becomes "{ if (<3 a minute>) <call>; }", built only from what
@@ -332,6 +401,12 @@ for pattern, old, new, done in FIXES:
         if done in t:
             continue
         if t.count(old) != 1:
+            # OnePlus 13's 6.6 graphics-kernel has no GMU-based DCVS tuning helpers (host_based_dcvs
+            # is absent): build_tp.sh applies these protections to the 6.18 graphics-kernel it builds
+            # from src/mods8975 or src/mods8850 instead.
+            if (t.count(old) == 0 and "graphics-kernel/adreno_gen8_hwsched_hfi.c" in str(rel)
+                    and "host_based_dcvs" not in t):
+                continue
             sys.exit(f"vendor_fix: {rel}: anchor found {t.count(old)} times: {old.strip()[:70]!r}")
         with open(p, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
             f.write(t.replace(old, new, 1))

@@ -1429,21 +1429,23 @@ static void guard_walt_uclamp(int screen_on)
 		return;
 
 	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load", "80");
-	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq", "1363200");
-	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/pl", "0");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq", "1555200");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/pl", "1");
+	write_if_diff("/proc/sys/walt/sched_conservative_pl", "1");
 	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us", "500");
-	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us", "3000");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us", "5000");
 	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq", "1152000");
 
-	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load", "90");
-	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq", "1958400");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load", "85");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq", "2246400");
 	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/pl", "0");
 	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us", "500");
-	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us", "1500");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us", "3000");
 	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq", "1209600");
 
-	write_if_diff("/proc/sys/walt/sched_upmigrate", "95");
-	write_if_diff("/proc/sys/walt/sched_downmigrate", "85");
+	write_if_diff("/proc/sys/walt/sched_upmigrate", "88");
+	write_if_diff("/proc/sys/walt/sched_downmigrate", "78");
+	write_if_diff("/proc/sys/walt/sched_upmigrate", "88");
 	write_if_diff("/proc/sys/walt/input_boost/input_boost_ms", "60");
 	write_if_diff("/proc/sys/walt/input_boost/input_boost_freq", "1152000 1152000 0 0 0 0 0 0");
 
