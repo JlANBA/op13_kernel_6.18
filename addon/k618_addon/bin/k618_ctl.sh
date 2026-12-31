@@ -222,19 +222,18 @@ apply_tuning() {
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1555200
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_cond_freq 748800
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 1
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 500
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 5000
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1152000
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 0
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 3000
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1363200
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 85
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 2246400
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 0
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 500
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 3000
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1209600
-		wr /proc/sys/walt/sched_conservative_pl 1
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 0
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 1500
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1401600
+		wr /proc/sys/walt/sched_conservative_pl 0
 		wr /proc/sys/walt/sched_upmigrate 88
 		wr /proc/sys/walt/sched_downmigrate 78
-		wr /proc/sys/walt/sched_upmigrate 88
 		wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
 		wr /dev/cpuctl/top-app/cpu.uclamp.min 0
 		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
@@ -243,8 +242,8 @@ apply_tuning() {
 		wr /dev/cpuctl/system-background/cpu.uclamp.max 45
 		# Keep slide_boost enabled + 2-core Silver-only touch boost (zero Prime wakeups)
 		wr /proc/sys/fbg/slide_boost_enabled 1
-		wr /proc/sys/walt/input_boost/input_boost_ms 60
-		wr /proc/sys/walt/input_boost/input_boost_freq "1152000 1152000 0 0 0 0 0 0"
+		wr /proc/sys/walt/input_boost/input_boost_ms 80
+		wr /proc/sys/walt/input_boost/input_boost_freq "1363200 1363200 0 0 0 0 0 0"
 	else
 		for _p in 0 6; do
 			_w="/sys/devices/system/cpu/cpufreq/policy$_p/walt"
@@ -582,26 +581,26 @@ cmd_svooc_daemon() {
 				_hf0="$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq)"
 				_dn0="$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us)"
 				_upm="$(rd /proc/sys/walt/sched_upmigrate)"
-				if [ "$_pl0" != "1" ] || [ "$_hf0" != "1555200" ] || [ "$_dn0" != "5000" ] || [ "$_upm" != "88" ]; then
+				if [ "$_pl0" != "1" ] || [ "$_hf0" != "1555200" ] || [ "$_dn0" != "3000" ] || [ "$_upm" != "88" ]; then
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 80
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1555200
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_cond_freq 748800
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 1
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 500
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 5000
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1152000
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 0
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 3000
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1363200
 					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 85
 					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 2246400
 					wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 0
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 500
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 3000
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1209600
-					wr /proc/sys/walt/sched_conservative_pl 1
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 0
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 1500
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1401600
+					wr /proc/sys/walt/sched_conservative_pl 0
 					wr /proc/sys/walt/sched_upmigrate 88
 					wr /proc/sys/walt/sched_downmigrate 78
 					wr /proc/sys/walt/sched_upmigrate 88
-					wr /proc/sys/walt/input_boost/input_boost_ms 60
-					wr /proc/sys/walt/input_boost/input_boost_freq "1152000 1152000 0 0 0 0 0 0"
+					wr /proc/sys/walt/input_boost/input_boost_ms 80
+					wr /proc/sys/walt/input_boost/input_boost_freq "1363200 1363200 0 0 0 0 0 0"
 				fi
 				_fg_max="$(rd /dev/cpuctl/foreground/cpu.uclamp.max)"
 				_bg_max="$(rd /dev/cpuctl/background/cpu.uclamp.max)"

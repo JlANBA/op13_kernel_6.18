@@ -1,0 +1,131 @@
+From: OnePlus 13 6.18 Port <op13@localhost>
+Subject: [PATCH] fs/eventpoll: batch epoll_event copy_to_user in ep_send_events
+
+diff --git a/fs/eventpoll.c b/fs/eventpoll.c
+index a35f05176..1e02cf7e5 100644
+--- a/fs/eventpoll.c
++++ b/fs/eventpoll.c
+@@ -2036,6 +2036,7 @@ static int ep_modify(struct eventpoll *ep, struct epitem *epi,
+  * PM bookkeeping and level-triggered re-queue are handled here.
+  * Caller holds ep->mtx and the scan is active.
+  */
++#if defined(CONFIG_ARM) && defined(CONFIG_OABI_COMPAT)
+ static int ep_deliver_event(struct eventpoll *ep, struct epitem *epi,
+ 			    poll_table *pt,
+ 			    struct epoll_event __user **uevents,
+@@ -2098,6 +2099,40 @@ static int ep_deliver_event(struct eventpoll *ep, struct epitem *epi,
+ 	}
+ 	return 1;
+ }
++#else
++#define EP_EVENT_BATCH_SIZE 16
++
++static int ep_flush_events(struct eventpoll *ep,
++			   struct epoll_event __user **uevents,
++			   struct epoll_event *kbuf,
++			   struct epitem **kitems,
++			   int nbuf,
++			   struct list_head *scan_batch)
++{
++	int i;
++
++	if (unlikely(copy_to_user(*uevents, kbuf, nbuf * sizeof(*kbuf)))) {
++		for (i = nbuf - 1; i >= 0; i--) {
++			list_add(&kitems[i]->rdllink, scan_batch);
++			ep_pm_stay_awake(kitems[i]);
++		}
++		return -EFAULT;
++	}
++
++	*uevents += nbuf;
++	for (i = 0; i < nbuf; i++) {
++		struct epitem *epi = kitems[i];
++
++		if (epi->event.events & EPOLLONESHOT) {
++			epi->event.events &= EP_PRIVATE_BITS;
++		} else if (!(epi->event.events & EPOLLET)) {
++			list_add_tail(&epi->rdllink, &ep->rdllist);
++			ep_pm_stay_awake(epi);
++		}
++	}
++	return nbuf;
++}
++#endif
+ 
+ static int ep_send_events(struct eventpoll *ep,
+ 			  struct epoll_event __user *events, int maxevents)
+@@ -2106,6 +2141,11 @@ static int ep_send_events(struct eventpoll *ep,
+ 	LIST_HEAD(scan_batch);
+ 	poll_table pt;
+ 	int res = 0;
++#if !(defined(CONFIG_ARM) && defined(CONFIG_OABI_COMPAT))
++	struct epoll_event kbuf[EP_EVENT_BATCH_SIZE];
++	struct epitem *kitems[EP_EVENT_BATCH_SIZE];
++	int nbuf = 0;
++#endif
+ 
+ 	/*
+ 	 * Always short-circuit for fatal signals to allow threads to make a
+@@ -2131,6 +2171,7 @@ static int ep_send_events(struct eventpoll *ep,
+ 	 * We can loop without lock because we are passed a task-private
+ 	 * scan_batch; items cannot vanish while we hold ep->mtx.
+ 	 */
++#if defined(CONFIG_ARM) && defined(CONFIG_OABI_COMPAT)
+ 	list_for_each_entry_safe(epi, tmp, &scan_batch, rdllink) {
+ 		int delivered;
+ 
+@@ -2145,6 +2186,54 @@ static int ep_send_events(struct eventpoll *ep,
+ 		}
+ 		res += delivered;
+ 	}
++#else
++	list_for_each_entry_safe(epi, tmp, &scan_batch, rdllink) {
++		struct wakeup_source *ws;
++		__poll_t revents;
++
++		if (res + nbuf >= maxevents)
++			break;
++
++		ws = ep_wakeup_source(epi);
++		if (ws) {
++			if (ws->active)
++				__pm_stay_awake(ep->ws);
++			__pm_relax(ws);
++		}
++
++		list_del_init(&epi->rdllink);
++		revents = ep_item_poll(epi, &pt, 1);
++		if (!revents)
++			continue;
++
++		kbuf[nbuf].events = (__force __u32)revents;
++		kbuf[nbuf].data = epi->event.data;
++		kitems[nbuf++] = epi;
++
++		if (nbuf == EP_EVENT_BATCH_SIZE) {
++			int flushed = ep_flush_events(ep, &events, kbuf, kitems,
++						      nbuf, &scan_batch);
++			nbuf = 0;
++			if (flushed < 0) {
++				if (!res)
++					res = flushed;
++				break;
++			}
++			res += flushed;
++		}
++	}
++
++	if (nbuf > 0) {
++		int flushed = ep_flush_events(ep, &events, kbuf, kitems,
++					      nbuf, &scan_batch);
++		if (flushed < 0) {
++			if (!res)
++				res = flushed;
++		} else {
++			res += flushed;
++		}
++	}
++#endif
+ 
+ 	ep_done_scan(ep, &scan_batch);
+ 	mutex_unlock(&ep->mtx);

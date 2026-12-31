@@ -214,7 +214,8 @@ done
 # init cannot cost the boot test.
 cp -a "$T/rd" "$T/rd-full"
 mkdir -p "$B/full"
-python3 -I "$ROOT/scripts/mklists.py" "$T/rd-full/lib/modules" "$ST" "$B/full" "$NEW"
+# Keep device/op13/boot-load.txt (e.g. tango32) in first-stage modules.load so k618_load never tries to load it twice
+python3 -I "$ROOT/scripts/mklists.py" "$T/rd-full/lib/modules" "$ST" "$B/full" "$NEW_BOOT"
 
 # the layer, built into the kernel: INITRAMFS_SOURCE set and the Image relinked (INITRAMFS_FORCE
 # stays off, or the phone's own ramdisks would not be unpacked at all)

@@ -1451,9 +1451,11 @@
   }
 
   function setHbModeUI(val) {
-    const v = ['auto', 'eco', 'daily', 'light', 'heavy', 'balanced', 'extreme'].includes(val) ? val : 'auto';
+    const legacy = { daily: 'auto', light: 'auto', heavy: 'balanced' };
+    const norm = legacy[val] || val;
+    const v = ['auto', 'eco', 'balanced', 'extreme'].includes(norm) ? norm : 'auto';
     document.getElementById('hb-mode').value = v;
-    const keyMap = { auto: 'hb_auto_t', eco: 'hb_eco_t', daily: 'hb_daily_t', light: 'hb_bal_t', heavy: 'hb_heavy_t', balanced: 'hb_bal_t', extreme: 'hb_ext_t' };
+    const keyMap = { auto: 'hb_auto_t', eco: 'hb_eco_t', balanced: 'hb_bal_t', extreme: 'hb_ext_t' };
     document.getElementById('hb-mode-label').textContent = t(keyMap[v]);
     document.getElementById('hb-mode-pill').textContent = t(keyMap[v]).split('（')[0].split(' (')[0];
     document.querySelectorAll('#hb-sheet .sheet-opt').forEach((opt) => {

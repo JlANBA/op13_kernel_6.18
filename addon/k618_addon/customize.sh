@@ -29,18 +29,24 @@ has_metamodule() {
 
 if is_zh; then
 	ui_print "****************************************"
-	ui_print "  6.18内核附加模块 v4.0"
+	ui_print "  6.18内核附加模块 v4.1"
 	ui_print "  基础调优 + 恒压快充 + 电池解容 + WebUI"
 	ui_print "  鸣谢：palazik、walunt236、nakixii、aapplle"
 	ui_print "****************************************"
+	ui_print "! 提示：本内核已内置 memcomp 零拷贝内存压缩，与原厂 UFS"
+	ui_print "!「内存拓展」互斥（系统设置中该开关无法开启属正常设计），"
+	ui_print "! 可在 WebUI -> 内存与存储 中调节压缩占比替代。"
 	sed -i "s/^name=.*/name=6.18内核附加模块/" "$MODPATH/module.prop"
 	sed -i "s|^description=.*|description=[等待重启] 为6.18提供基础配置、快充/解容与WebUI面板。鸣谢：palazik、walunt236、nakixii、aapplle。|" "$MODPATH/module.prop"
 else
 	ui_print "****************************************"
-	ui_print "  6.18 Kernel Add-on Module v4.0"
+	ui_print "  6.18 Kernel Add-on Module v4.1"
 	ui_print "  Tuning + CV Charging + Battery Unlock + WebUI"
 	ui_print "  Credits: palazik, walunt236, nakixii, aapplle"
 	ui_print "****************************************"
+	ui_print "! Note: Built-in memcomp replaces Oplus UFS RAM Expansion"
+	ui_print "! (the system RAM Expansion toggle being unavailable is expected);"
+	ui_print "! adjust compression ratio in WebUI -> Memory & Storage instead."
 	sed -i "s/^name=.*/name=6.18 Kernel Add-on Module/" "$MODPATH/module.prop"
 	sed -i "s|^description=.*|description=[Reboot required] Basic config, charging/battery unlock & WebUI for 6.18. Credits: palazik, walunt236, nakixii, aapplle.|" "$MODPATH/module.prop"
 fi

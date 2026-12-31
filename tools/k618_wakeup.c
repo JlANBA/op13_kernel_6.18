@@ -609,6 +609,76 @@ static int wait_ms_or_signal(int ms)
 	return 0;
 }
 
+static int read_screen_on(void);
+
+/* Zero-overhead screen-off wait: ppoll on signalfd + read-only /dev/input/event*
+ * (NO EVIOCGRAB) so power-button / tap-to-wake / FOD immediately wakes us (<25ms)
+ * to restore qcom_lpm prediction_disabled=0 before Lockscreen Island renders. */
+static int wait_screen_off_or_signal(int ms)
+{
+	struct pollfd pfds[18];
+	int nfd = 0;
+	pfds[nfd].fd = (int)g_sfd;
+	pfds[nfd].events = POLLIN;
+	pfds[nfd].revents = 0;
+	nfd++;
+
+	for (int i = 0; i < 16 && nfd < 17; i++) {
+		char path[32];
+		char *p = path;
+		const char *pre = "/dev/input/event";
+		while (*pre) *p++ = *pre++;
+		if (i >= 10) *p++ = (char)('0' + (i / 10));
+		*p++ = (char)('0' + (i % 10));
+		*p = 0;
+		long fd = sc4(SYS_openat, AT_FDCWD, (long)path, O_RDONLY | O_NONBLOCK, 0);
+		if (fd < 0) continue;
+		pfds[nfd].fd = (int)fd;
+		pfds[nfd].events = POLLIN;
+		pfds[nfd].revents = 0;
+		nfd++;
+	}
+
+	struct timespec ts;
+	ts.tv_sec = ms / 1000;
+	ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+	long r = sc5(SYS_ppoll, (long)pfds, nfd, (long)&ts, 0, 8);
+	int sig_hit = 0;
+	int input_hit = 0;
+	if (r > 0) {
+		if (pfds[0].revents & POLLIN) {
+			u8 sb[128];
+			for (;;) {
+				long n = sc3(SYS_read, g_sfd, (long)sb, sizeof(sb));
+				if (n == 128) {
+					u32 signo = (u32)sb[0] | ((u32)sb[1] << 8) | ((u32)sb[2] << 16) | ((u32)sb[3] << 24);
+					if (signo == SIG_HUP || signo == SIG_INT || signo == SIG_TERM) g_stop = 1;
+				} else {
+					break;
+				}
+			}
+			sig_hit = 1;
+		}
+		u8 drain[256];
+		for (int i = 1; i < nfd; i++) {
+			if (pfds[i].revents & POLLIN) {
+				input_hit = 1;
+				while (sc3(SYS_read, pfds[i].fd, (long)drain, sizeof(drain)) > 0) {}
+			}
+		}
+	}
+	for (int i = 1; i < nfd; i++) sc1(SYS_close, pfds[i].fd);
+
+	if (input_hit && !g_stop) {
+		/* Backlight may rise 30-250ms after power key / double-tap; poll briefly */
+		for (int k = 0; k < 16 && !g_stop; k++) {
+			if (read_screen_on()) break;
+			if (wait_ms_or_signal(25) && g_stop) return 1;
+		}
+	}
+	return sig_hit;
+}
+
 /* ---- config / custom whitelist / hot reload ---- */
 static int parse_int_val(const char *buf, int s, int e, int *out)
 {
@@ -863,7 +933,10 @@ static const char *const g_exempt_substrings[] = {
 	"heytap.mcs", "ims", "gnss", "biometrics", "fingerprint", "inputmethod",
 	"composer", "carlink", "oplus.cosa", "amap", "baidumap",
 	"oplus.screenshot", "android.systemui", "android.launcher",
-	"oplus.exsystemservice", "oplus.gesture"
+	"oplus.exsystemservice", "oplus.gesture",
+	"oplus.notificationmanager", "oplus.pantanal", "coloros.sceneservice",
+	"oplus.aod", "oplus.screenrecorder", "oplus.securitykeyboard",
+	"oplus.melody", "oplus.games", "heytap.speechassist", "oplus.sos"
 };
 
 static struct pc_ent *pc_find(u32 pid, int create)
@@ -1416,8 +1489,24 @@ static void write_if_diff(const char *path, const char *want)
 	sc1(SYS_close, fd);
 }
 
+static int walt_opt_enabled(void)
+{
+	char buf[512];
+	int n = read_file_n("/data/adb/modules/k618_kernel_tuning/k618_tuning.conf", buf, sizeof(buf));
+	if (n <= 0) return 1;
+	for (int i = 0; i + 10 <= n; i++) {
+		if ((i == 0 || buf[i - 1] == '\n') &&
+		    buf[i] == 'W' && buf[i + 1] == 'A' && buf[i + 2] == 'L' && buf[i + 3] == 'T' &&
+		    buf[i + 4] == '_' && buf[i + 5] == 'O' && buf[i + 6] == 'P' && buf[i + 7] == 'T' &&
+		    buf[i + 8] == '=' && buf[i + 9] == '0')
+			return 0;
+	}
+	return 1;
+}
+
 static void guard_walt_uclamp(int screen_on)
 {
+	if (!walt_opt_enabled()) return;
 	/* Always guard background/system-background uclamp caps so ColorOS cannot reset them to max */
 	write_if_diff("/dev/cpuctl/background/cpu.uclamp.max", "35.00");
 	write_if_diff("/dev/cpuctl/system-background/cpu.uclamp.max", "45.00");
@@ -1431,23 +1520,23 @@ static void guard_walt_uclamp(int screen_on)
 	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load", "80");
 	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq", "1555200");
 	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/pl", "1");
-	write_if_diff("/proc/sys/walt/sched_conservative_pl", "1");
-	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us", "500");
-	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us", "5000");
-	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq", "1152000");
+	write_if_diff("/proc/sys/walt/sched_conservative_pl", "0");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us", "0");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us", "3000");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq", "1363200");
 
 	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load", "85");
 	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq", "2246400");
 	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/pl", "0");
-	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us", "500");
-	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us", "3000");
-	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq", "1209600");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us", "0");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us", "1500");
+	write_if_diff("/sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq", "1401600");
 
 	write_if_diff("/proc/sys/walt/sched_upmigrate", "88");
 	write_if_diff("/proc/sys/walt/sched_downmigrate", "78");
 	write_if_diff("/proc/sys/walt/sched_upmigrate", "88");
-	write_if_diff("/proc/sys/walt/input_boost/input_boost_ms", "60");
-	write_if_diff("/proc/sys/walt/input_boost/input_boost_freq", "1152000 1152000 0 0 0 0 0 0");
+	write_if_diff("/proc/sys/walt/input_boost/input_boost_ms", "80");
+	write_if_diff("/proc/sys/walt/input_boost/input_boost_freq", "1363200 1363200 0 0 0 0 0 0");
 
 	write_if_diff("/dev/cpuctl/top-app/cpu.uclamp.min", "0.00");
 	write_if_diff("/dev/cpuctl/top-app/cpu.uclamp.latency_sensitive", "1");
@@ -1522,18 +1611,20 @@ static void wakeup_main(void)
 		if (wakeup_paused()) cleanup_and_exit(2);
 
 		if (!g_screen_on) {
-			if (wait_ms_or_signal(10000) && g_stop) cleanup_and_exit(1);
+			if (wait_screen_off_or_signal(10000) && g_stop) cleanup_and_exit(1);
 			if (g_stop) cleanup_and_exit(1);
+			if (read_screen_on()) {
+				(void)lpm_set(0);
+				g_screen_on = 1;
+				g_transition_on = 1;
+				continue;
+			}
 			int reloaded_off = check_hot_reload();
 			if (!g_enabled) cleanup_and_exit(3);
 			if (wakeup_paused()) cleanup_and_exit(2);
 			if (reloaded_off) {
 				retarget_managed(g_slack_off_ns);
 				(void)lpm_set(g_lpm_enable ? 1 : 0);
-			}
-			if (read_screen_on()) {
-				g_screen_on = 1;
-				g_transition_on = 1;
 			}
 			continue;
 		}

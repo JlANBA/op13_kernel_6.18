@@ -189,6 +189,12 @@ EDITS = [
     ("drivers/firmware/arm_scmi/qcom_scmi_vendor.c",
      "#define\tSCMI_MAX_TX_RX_SIZE\t\t128\n",
      "#define\tSCMI_MAX_TX_RX_SIZE\t\t0\t/* op13: the transport's maximum (scripts/soc_fix.py) */\n"),
+    # qsmmuv500_impl_init() already treats non-zero from qsmmuv500_tbu_register() as -EPROBE_DEFER
+    # (e.g. 16f2000.anoc_1_qtb waiting for interconnect -517 until ~1.69s). Printing dev_err + -EINVAL
+    # on every deferred retry falsely spams "TBU failed probe, QSMMUV500 cannot continue!" 23+ times.
+    ("drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c",
+     '\tif (!dev->driver_data) {\n\t\tdev_err(dev, "TBU failed probe, QSMMUV500 cannot continue!\\n");\n\t\treturn -EINVAL;\n\t}\n',
+     '\tif (!dev->driver_data) {\n\t\tdev_dbg(dev, "TBU not yet probed, deferring QSMMUV500\\n");\n\t\treturn -EPROBE_DEFER;\n\t}\n'),
     # Native rpmh-regulator sync_state (palazik e554cce, issue #5): release all safe rails'
     # boot proxy votes once sdam@7000 + regulator-ocp-notifier bind, keeping GFX/MXC/L11B
     # (releasing those three crashes with Minidump).

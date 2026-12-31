@@ -1,16 +1,16 @@
 #!/bin/bash
-# build_cvchg.sh: fetch pinned open-source cvchg v2.5.0, build a native
+# build_cvchg.sh: fetch pinned open-source cvchg v2.6.0-beta.1, build a native
 # cvchg.ko against the current out/gki build, and stage the cvchg companion
 # payload that build_addon.sh merges into the Open-Source Add-on zip.
 set -e
 . "$(dirname "$0")/env.sh"
-TAG=v2.5.0
-REV=70e50ee0ba27ff36c0907ee7fad1d74084311d8f
+TAG=v2.6.0-beta.1
+REV=4af2796c9dd6a2e9e32d787b327501b7dba137f3
 ZIP_NAME="cvchg-universal-$TAG.zip"
 ZIP_URL="https://github.com/aapplle/op13-cvchg/releases/download/$TAG/$ZIP_NAME"
-ZIP_SHA=97d676bd7dfc9db19c31cc5ebcd87f71bf352c9b2142660b3071e940f8f2fc1b
+ZIP_SHA=d26dee18181897861aaef05541601a433cc740c4274d37f0335e38fe6b66ee70
 SRC_URL="https://raw.githubusercontent.com/aapplle/op13-cvchg/$REV/src/cvchg.c"
-SRC_SHA=caf0ced3840a775f3a32d49b42a1c4e61b10f2806ff8d469f7b341bd2a320f1c
+SRC_SHA=f00104fc18cd9a7999390618fc33f2c4a50be75be1f93c72695c279c40a2535c
 CACHE=$ROOT/out/cvchg-cache
 EXTRACT=$CACHE/extract
 BUILD=$ROOT/out/cvchg-ko-build
