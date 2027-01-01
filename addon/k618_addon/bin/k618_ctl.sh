@@ -615,6 +615,27 @@ cmd_svooc_daemon() {
 				fi
 			fi
 		fi
+		# Monitor GPU UV auto-rollback and surface warning directly in module.prop description
+		if [ -r "$GPU_UV_NODE" ]; then
+			_gh="$(head -n 1 "$GPU_UV_NODE" 2>/dev/null | tr -d '\r')"
+			_ga=0; _grb=0
+			for _gt in $_gh; do
+				case "$_gt" in
+					active=*) _ga="${_gt#*=}" ;;
+					rollbacks=*) _grb="${_gt#*=}" ;;
+				esac
+			done
+			if [ "$_ga" = "0" ] && [ "${_grb:-0}" -gt 0 ]; then
+				if [ "${_gpu_rb_last:-0}" != "$_grb" ]; then
+					_gpu_rb_last="$_grb"
+					update_modprop_gpu_uv_status "$_grb"
+					klog "gpu uv rollback detected: rollbacks=$_grb (module.prop updated)"
+				fi
+			elif [ "${_gpu_rb_last:-0}" != "0" ]; then
+				_gpu_rb_last=0
+				update_modprop_gpu_uv_status 0
+			fi
+		fi
 		now="$(date +%s 2>/dev/null || echo 0)"
 		if [ "$online" = "1" ]; then
 			vooc_released=0
@@ -1015,6 +1036,30 @@ cmd_wakeup_apps_reset() {
 }
 
 # ---- M16 GPU Real-Time Safe Undervolt (Adreno 830 cmd-db ARC) ----
+update_modprop_gpu_uv_status() {
+	local rb="${1:-0}" prop="$MODDIR/module.prop" loc="" is_zh=0
+	[ -f "$prop" ] || return 0
+	for _p in persist.sys.locale persist.sys.language ro.product.locale ro.product.locale.language; do
+		loc="$(getprop "$_p" 2>/dev/null)"
+		[ -n "$loc" ] || continue
+		case "$loc" in zh*|ZH*) is_zh=1 ;; esac
+		break
+	done
+	if [ "$rb" -gt 0 ] 2>/dev/null; then
+		if [ "$is_zh" -eq 1 ]; then
+			sed -i "s|^description=.*|description=[⚠️ GPU降压超出体质已自动回滚(${rb}次)，请进WebUI下调档位] 为6.18提供基础配置、快充/解容与WebUI面板。鸣谢：palazik、walunt236、nakixii、aapplle。|" "$prop" 2>/dev/null || true
+		else
+			sed -i "s|^description=.*|description=[⚠️ GPU UV auto-rolled back (${rb}x), lower step in WebUI] Basic config, charging/battery unlock & WebUI for 6.18. Credits: palazik, walunt236, nakixii, aapplle.|" "$prop" 2>/dev/null || true
+		fi
+	else
+		if [ "$is_zh" -eq 1 ]; then
+			sed -i "s|^description=.*|description=[运行正常] 为6.18提供基础配置、快充/解容与WebUI面板。鸣谢：palazik、walunt236、nakixii、aapplle。|" "$prop" 2>/dev/null || true
+		else
+			sed -i "s|^description=.*|description=[Running] Basic config, charging/battery unlock & WebUI for 6.18. Credits: palazik, walunt236, nakixii, aapplle.|" "$prop" 2>/dev/null || true
+		fi
+	fi
+}
+
 load_gpu_uv_defaults() {
 	GPU_UV_STEP=0
 	GPU_UV_BOOT=0
@@ -1111,6 +1156,7 @@ cmd_gpu_uv_set() {
 	GPU_UV_STEP="$new_step"
 	GPU_UV_BOOT="$new_boot"
 	save_gpu_uv_conf
+	update_modprop_gpu_uv_status 0
 	klog "gpu uv updated: step=$GPU_UV_STEP boot=$GPU_UV_BOOT"
 	cmd_gpu_uv_get
 }
@@ -1127,6 +1173,7 @@ cmd_gpu_uv_reset() {
 		fi
 	fi
 	klog "gpu uv reset to stock"
+	update_modprop_gpu_uv_status 0
 	cmd_gpu_uv_get
 }
 
