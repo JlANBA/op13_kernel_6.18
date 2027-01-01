@@ -564,7 +564,12 @@ PY
 	python3 -I "$REF/k618_fix618.py" "$P1/tree/vendor/qcom/opensource/touch-drivers" | grep -v 'k618_fix618: 0 files changed' || true
 	python3 -I "$ROOT/scripts/vendor_fix618.py" "$P1/tree/vendor/qcom/opensource/touch-drivers"
 fi
-mkdir -p "$P1/tree/vendor/oplus8850/kernel" && cp -r "$ROOT/src/mods8850/vendor/oplus/kernel/nfc" "$P1/tree/vendor/oplus8850/kernel/"
+mkdir -p "$P1/tree/vendor/oplus8850/kernel"
+if [ "${OP13_MODS_8975:-1}" = 1 ] && [ -d "$ROOT/src/mods8975/vendor/oplus/kernel/nfc" ]; then
+	cp -r "$ROOT/src/mods8975/vendor/oplus/kernel/nfc" "$P1/tree/vendor/oplus8850/kernel/"
+else
+	cp -r "$ROOT/src/mods8850/vendor/oplus/kernel/nfc" "$P1/tree/vendor/oplus8850/kernel/"
+fi
 python3 -I "$REF/k618_fix618.py" "$P1/tree/vendor/oplus8850" | grep -v 'k618_fix618: 0 files changed' || true
 python3 -I "$ROOT/scripts/vendor_fix618.py" "$P1/tree/vendor/oplus8850"
 if [ -d "$ROOT/src/msm8750/drivers" ]; then
@@ -613,7 +618,7 @@ else
 	done
 fi
 
-# pass 2: what is still missing, from OnePlus' 6.12 tree for the OnePlus 15
+# pass 2: any remainder, from OnePlus' 6.12 tree for the OnePlus 15
 n=$(still_wanted "$W/wanted2.txt")
 echo "build_vendor: pass 1 built $ok; $n still wanted, from the OnePlus 15's 6.12 tree" | tee -a "$LOG/summary.txt"
 if [ "$n" -gt 0 ]; then
@@ -682,10 +687,11 @@ $(ls "$ROOT"/out/tp-log/*.symvers 2>/dev/null | tr '\n' ' ') $WSYMS"
 		rm -rf "$MO" && mkdir -p "$MO"
 		python3 -I "$REF/k618_soc_kbuild.py" kbuild "$S" "$ROOT/out/soc-kconfig/.config" "$O/.config" "$m" \
 			> "$LOG/soc-late-$k.log" 2>&1 || continue
+		python3 -I "$ROOT/scripts/soc_select.py" prune "$S" "$O/.config"
 		# the SoC is configured without WALT (its modules use walt.h's stubs); those that read WALT's
 		# task data have nothing to read without it, so they are built with it once WALT is
 		kc=
-		case " $WALT_USERS " in *" $k "*) [ -n "$WSYMS" ] && kc="-DCONFIG_SCHED_WALT_MODULE=1" ;; esac
+		case " $WALT_USERS " in *" $k "*) [ -n "$WSYMS" ] && kc="-DCONFIG_SCHED_WALT_MODULE=1 -DCONFIG_SCHED_WALT=1" ;; esac
 		set +e
 		"${KMAKE[@]}" M="$S" MO="$MO" -j"$J" modules KBUILD_EXTRA_SYMBOLS="$LSYMS" ${kc:+KCFLAGS="$kc"} >> "$LOG/soc-late-$k.log" 2>&1
 		set -e

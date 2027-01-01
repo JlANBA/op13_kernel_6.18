@@ -10,6 +10,8 @@ INPUTS=(
 	"src/common|https://android.googlesource.com/kernel/common|9a2b741e393318774a1b39b2dbc293e0415e9219"
 	"ref_8550|https://github.com/JiaqiLi404/android_kernel_618_for_sm8550.git|c3956156ce7c4193c451dfda531fad72d35bfebb"
 	"src/soc|https://github.com/OnePlusOSS/android_kernel_oneplus_sm8850.git|fc30e54174d254ff7f33622a9278e4435f6718d2"
+	"src/soc8975|https://github.com/OnePlusOSS/android_kernel_oneplus_sm8975.git|0e4693b7b87268a642ba1f36e2bc63b93612daf4"
+	"src/mods8975|https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8975.git|b1a6ffbfd3a9feebc904fcbfbfd1226d2cd2b437"
 	"src/mods8850|https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850.git|5ab2a689ff87d7d28c511f1762cf41c1b90d965a"
 	"src/mods8750|https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8750.git|d50b305f7da9e14715a25120a4ac7b1a4b8b97c3"
 	"src/mkbootimg|https://android.googlesource.com/platform/system/tools/mkbootimg|f5c284e8998dd8a085cf027bb518b6c2b84cf744"

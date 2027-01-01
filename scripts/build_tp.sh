@@ -15,18 +15,55 @@ OUTM=$ROOT/out/tpmods
 LOG=$ROOT/out/tp-log
 [ -f "$S/Module.symvers" ] && [ -f "$S/gen/autoconf_vendor.h" ] || { echo "build_tp: build the SoC modules first"; exit 1; }
 
-REPOS_ALL="securemsm-kernel synx-kernel mm-drivers mmrm-driver dsp-kernel display-drivers graphics-kernel"
+REPOS_ALL="securemsm-kernel synx-kernel synx-core mm-drivers mmrm-driver dsp-kernel graphics-kernel"
+# OnePlus 16 (SM8975) native Linux 6.18 techpacks: all 6 active techpacks (+ graphics-kernel below).
+# msm_drm.ko is built solely by scripts/build_display.sh from OnePlus 13's own display-drivers + extension.
+REPOS_8975="securemsm-kernel synx-kernel synx-core mm-drivers mmrm-driver dsp-kernel"
+SRC8975=$ROOT/src/mods8975/vendor/qcom/opensource
+TP_IS_8975=0
 mkdir -p "$TP" "$OUTM" "$LOG"
 for t in $REPOS_ALL; do
-	rsync -a --delete "$SRC/$t/" "$TP/$t/"
+	if [ "${OP13_TP_8975:-1}" = 1 ] && [ -d "$SRC8975/$t" ] && case " $REPOS_8975 " in *" $t "*) true;; *) false;; esac; then
+		TP_IS_8975=1
+		rsync -a --delete "$SRC8975/$t/" "$TP/$t/"
+	elif [ -d "$SRC/$t" ]; then
+		rsync -a --delete "$SRC/$t/" "$TP/$t/"
+	fi
 done
+if [ "$TP_IS_8975" = 1 ]; then
+	echo "build_tp: using OnePlus 16 (SM8975) native 6.18 techpacks: $REPOS_8975"
+	# SM8975 dsp-kernel's legacy Kbuild defaults to frpc-trusted-adsprpc.o; its Bazel
+	# define_modules.bzl builds frpc-adsprpc.ko + cdsp-loader.ko for sun (SM8750).
+	cat > "$TP/dsp-kernel/Kbuild" <<'EOF'
+ccflags-y += -I$(DSP_ROOT)/include -I$(DSP_ROOT)/dsp -DCONFIG_DSP_SUN=1
+frpc-adsprpc-y := dsp/fastrpc.o dsp/fastrpc_rpmsg.o dsp/fastrpc_scheduler.o \
+                  dsp/fastrpc_sysfs.o dsp/fastrpc_timeline.o
+obj-m := frpc-adsprpc.o dsp/cdsp-loader.o
+EOF
+fi
 # Nine trace headers reach a neighbour repo as ../../../../vendor/qcom/opensource/... from the
 # kernel's include/trace (Qualcomm's layout: kernel_platform/common next to vendor/). Here the
 # kernel is src/common, so the techpacks are one level less up: src/vendor/qcom/opensource.
 grep -rlZ '\.\./\.\./\.\./\.\./vendor/qcom/opensource' "$TP" | xargs -0 -r \
 	sed -i 's#\.\./\.\./\.\./\.\./vendor/qcom/opensource#../../../vendor/qcom/opensource#g'
 python3 -I "$ROOT/scripts/tp_fix.py" "$REF" "$TP"
-python3 -I "$ROOT/scripts/tp_op13_fix.py" "$TP"
+if [ "$TP_IS_8975" = 1 ]; then
+	python3 -I - "$TP/dsp-kernel/dsp/fastrpc.c" "$ROOT/scripts/tp_op13_fix.py" <<'PY'
+import sys
+ns = {}
+src = open(sys.argv[2]).read()
+exec(src[:src.index("\ndef ")], ns)
+p = sys.argv[1]
+t = open(p).read()
+for rel, old, new in ns["EDITS"]:
+	if rel == "dsp-kernel/dsp/fastrpc.c" and new not in t and old in t:
+		t = t.replace(old, new, 1)
+		open(p, "w").write(t)
+		print("build_tp: applied op13 fastrpc legacy DT fix to SM8975 dsp-kernel")
+PY
+else
+	python3 -I "$ROOT/scripts/tp_op13_fix.py" "$TP"
+fi
 # Prefer OnePlus 16 (SM8975) native Linux 6.18 graphics-kernel when present: matches the
 # 0891.17.1o Gen8 user-space driver UAPI and requires zero 6.12->6.18 API shims.
 KGSL8975=$ROOT/src/mods8975/vendor/qcom/opensource/graphics-kernel
@@ -44,8 +81,12 @@ fi
 # such helpers, so apply them here to the graphics-kernel this build actually uses
 python3 -I "$ROOT/scripts/vendor_fix.py" --only adreno_gen8_hwsched_hfi "$TP"
 for d in "$TP"/*; do
-	[ "$KGSL_IS_8975" = 1 ] && [ "$(basename "$d")" = "graphics-kernel" ] && continue
-	python3 -I "$REF/k618_fix618.py" "$d" | grep -v 'k618_fix618: 0 files changed' | sed "s|^|$(basename "$d"): |" || true
+	bn=$(basename "$d")
+	[ "$KGSL_IS_8975" = 1 ] && [ "$bn" = "graphics-kernel" ] && continue
+	if [ "$TP_IS_8975" = 1 ]; then
+		case " $REPOS_8975 " in *" $bn "*) continue;; esac
+	fi
+	python3 -I "$REF/k618_fix618.py" "$d" | grep -v 'k618_fix618: 0 files changed' | sed "s|^|$bn: |" || true
 done
 
 # KGSL takes its chipset options from Kleaf (config/sun_perf_gpuconf); for `make M=` they become
@@ -90,36 +131,18 @@ MMINC="%T/synx-kernel/msm/synx %T/synx-kernel/include %T/synx-kernel/include/uap
 # name | directory (M=) | make variables | extra include dirs | extra flags
 REPOS=(
 	"securemsm|securemsm-kernel|SSG_MODULE_ROOT=%D CONFIG_DISABLE_TEST_MODULES=y|%T/securemsm-kernel/include %T/securemsm-kernel/include/linux|"
-	"synx|synx-kernel|SYNX_ROOT=%D|"
+	"synx_core|synx-core|SYNX_IMPL_ROOT=%D SYNX_KERNEL_ROOT=%T/synx-kernel|%T/synx-kernel/include %T/synx-kernel/include/uapi %T/synx-kernel/include/uapi/synx/media %T/synx-kernel/msm/synx|-DCONFIG_SYNX_IMPL=1"
 	"sync_fence|mm-drivers/sync_fence|SYNC_FENCE_ROOT=%P/|"
 	"msm_ext_display|mm-drivers/msm_ext_display|MSM_EXT_DISPLAY_ROOT=%P/|"
 	"hw_fence|mm-drivers/hw_fence|MSM_HW_FENCE_ROOT=%P/|%T/synx-kernel/msm/synx %T/synx-kernel/include %T/synx-kernel/include/uapi %T/synx-kernel/include/uapi/synx/media"
+	"synx|synx-kernel|SYNX_ROOT=%D CONFIG_SYNX_IMPL=y CONFIG_QTI_HW_FENCE=y|%T/mm-drivers/hw_fence/include|-DCONFIG_SYNX_IMPL=1 -DCONFIG_QTI_HW_FENCE=1"
 	"mmrm|mmrm-driver|MMRM_ROOT=%D|"
 	"dsp|dsp-kernel|DSP_ROOT=%D|"
 	"hfi_core|mm-drivers/hfi_core|MSM_HFI_CORE_ROOT=%P/|%M|"
-	"display|display-drivers|DISPLAY_ROOT=%D CONFIG_DRM_MSM=m|%M|%DISP_DEFS%"
 	"graphics|graphics-kernel|KGSL_PATH=%D $GPUVARS CONFIG_ARM_SMMU=y|%M %C/drivers/devfreq|-include %T/graphics-kernel/gki_sun_gpuconf.h -DCONFIG_ARM_SMMU=1"
 	# video: this release has no sun platform sources (driver/platform/sun) -- they are in the
 	# OnePlus 13's own 6.6 tree; left out until they are brought over (not needed to boot)
 )
-
-# Integrate OnePlus 13 native OPLUS_FEATURE_DISPLAY (SM8750) when vendor symvers exist
-FPGA_SYM=$ROOT/out/vendor/op13/obj/op13-mk-vendor_oplus_kernel_device_info_oplus_fpga_fpga_notify/Module.symvers
-TP_SYM=$ROOT/out/vendor/op13/obj/op13-mk-vendor_qcom_opensource_display-drivers_oplus_common_trackpoint/Module.symvers
-DISP_DEFS="-include %T/k618_oplus_stub.h"
-OPLUS_DISP_ON=0
-if [ "${OP13_OPLUS_DISPLAY:-1}" = 1 ] && [ -d "$ROOT/src/mods8750/vendor/qcom/opensource/display-drivers/oplus/SM8750" ] \
-	&& [ -f "$FPGA_SYM" ] && [ -f "$TP_SYM" ]; then
-	OPLUS_DISP_ON=1
-	mkdir -p "$TP/display-drivers/oplus/SM8750" "$TP/display-drivers/oplus/common"
-	rsync -a "$ROOT/src/mods8750/vendor/qcom/opensource/display-drivers/oplus/SM8750/" "$TP/display-drivers/oplus/SM8750/"
-	rsync -a "$ROOT/src/mods8750/vendor/qcom/opensource/display-drivers/oplus/common/" "$TP/display-drivers/oplus/common/"
-	python3 -I "$ROOT/scripts/tp_oplus_display.py" "$TP/display-drivers"
-	python3 -I "$REF/k618_fix618.py" "$TP/display-drivers/oplus" | grep -v 'k618_fix618: 0 files changed' | sed "s|^|oplus-display: |" || true
-	python3 -I "$ROOT/scripts/vendor_fix618.py" "$TP/display-drivers/oplus"
-	DISP_DEFS=""
-	MMINC="$MMINC %T/synx-kernel/msm/synx $ROOT/out/vendor/op13/inc"
-fi
 
 # The vendor configuration as the techpacks see it (env.sh)
 TPCONF=$ROOT/out/tp-autoconf.h
@@ -127,13 +150,6 @@ soc_autoconf "$TPCONF" techpacks
 
 SYMS=$S/Module.symvers
 addsym() { case " $SYMS " in *" $1 "*) ;; *) SYMS="$SYMS $1";; esac; }
-if [ "$OPLUS_DISP_ON" = 1 ]; then
-	addsym "$FPGA_SYM"
-	addsym "$TP_SYM"
-	for sf in "$ROOT"/out/vendor/op13/obj/*fpga*/Module.symvers "$ROOT"/out/oplus/*/Module.symvers "$ROOT"/out/extra/*/Module.symvers; do
-		[ -f "$sf" ] && addsym "$sf"
-	done
-fi
 if [ $# -eq 0 ]; then
 	rm -f "$LOG"/*.symvers "$OUTM"/*.ko
 else

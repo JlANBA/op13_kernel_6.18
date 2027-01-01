@@ -27,9 +27,22 @@ LOG=$ROOT/out/walt-log
 [ -f "$S/Module.symvers" ] || { echo "build_walt: build the SoC modules first"; exit 1; }
 rm -rf "$W" "$OUTM" "$LOG" && mkdir -p "$W/inc/linux" "$OUTM" "$LOG"
 : > "$ROOT/out/waltmods.list"
-cp -r "$S/kernel/sched/walt" "$W/walt"
-python3 -I "$ROOT/scripts/vendor_fix618.py" "$W/walt"
-python3 -I "$ROOT/scripts/walt_fix.py" "$W/walt"
+WALT_SRC=$S/kernel/sched/walt
+WALT_IS_8975=0
+if [ "${OP13_WALT_8975:-1}" = 1 ] && [ -d "$ROOT/src/soc8975/kernel/sched/walt" ]; then
+	WALT_SRC=$ROOT/src/soc8975/kernel/sched/walt
+	WALT_IS_8975=1
+	echo "build_walt: using OnePlus 16 (SM8975) native Linux 6.18 WALT"
+	mkdir -p "$W/inc/linux/sched"
+	[ -f "$ROOT/src/soc8975/include/linux/sched/walt.h" ] && ln -sfn "$ROOT/src/soc8975/include/linux/sched/walt.h" "$W/inc/linux/sched/walt.h"
+fi
+cp -r "$WALT_SRC" "$W/walt"
+if [ "$WALT_IS_8975" = 1 ]; then
+	python3 -I "$ROOT/scripts/walt_fix.py" --soc8975 "$W/walt"
+else
+	python3 -I "$ROOT/scripts/vendor_fix618.py" "$W/walt"
+	python3 -I "$ROOT/scripts/walt_fix.py" "$W/walt"
+fi
 # its trace header names its directory from the kernel's include/trace (../../kernel/sched/walt): here
 sed -i -E "s#(define[[:space:]]+TRACE_INCLUDE_PATH[[:space:]]+)\.[^[:space:]]*#\1$W/walt#" "$W"/walt/*.h
 CONF=$W/soc-autoconf.h
@@ -40,6 +53,7 @@ SYMS="$S/Module.symvers $(find "$ROOT/out/vendor" "$ROOT/out/oplus" "$ROOT/out/e
 # OnePlus' options for WALT (modules.bzl's copts) and its headers by OnePlus' paths
 # (and the CPU close loop's callbacks: the OnePlus 13's WALT has them, its oplus_bsp_close_loop uses them)
 COPTS="-DCONFIG_OPLUS_ADD_CORE_CTRL_MASK -DCONFIG_OPLUS_FEATURE_SCHED_ASSIST -DCONFIG_OPLUS_SCHED_HALT_MASK_PRT -DCONFIG_OPLUS_FEATURE_FRAME_BOOST -DCONFIG_OPLUS_FEATURE_SCHED_EXT -DCONFIG_OPLUS_FEATURE_GEAS -DCONFIG_OPLUS_FEATURE_CPU_CLOSE_LOOP"
+[ "$WALT_IS_8975" = 1 ] && COPTS="$COPTS -DCONFIG_SCHED_WALT_NR_CPUS=8"
 # OnePlus' scheduler headers (sa_fair.h, frame_group.h, ... and the per-task struct they reach) from
 # the tree OnePlus' sched_assist was built from (build_vendor.sh builds the whole group from one): the
 # OnePlus 13's as build_vendor.sh prepared it, else the OnePlus 15's
@@ -54,7 +68,10 @@ echo "build_walt: OnePlus' scheduler headers from $CPU"
 # was built against those with the OnePlus 13's sched_assist loaded (test-62): its call of the
 # OnePlus 13's handler, which took two more arguments, corrupted its stack at the first pick
 oplus_overlay "$W/oinc" "${CPU%/kernel/cpu}"
-INCS="-nostdinc -I$W/oinc -I$S/include -I$W/inc -I$CPU/sched -I$CPU -idirafter $C"
+[ -f "$CPU/sched/sched_assist/sa_common.h" ] && ln -sfn "$CPU/sched/sched_assist/sa_common.h" "$W/inc/linux/sa_common.h"
+[ -f "$CPU/sched/sched_assist/sa_fair.h" ] && ln -sfn "$CPU/sched/sched_assist/sa_fair.h" "$W/inc/linux/sa_fair.h"
+[ -f "$CPU/sched/frame_boost/frame_group.h" ] && ln -sfn "$CPU/sched/frame_boost/frame_group.h" "$W/inc/linux/frame_group.h"
+INCS="-nostdinc -I$W/oinc -I$W/inc -I$S/include -I$CPU/sched -I$CPU -idirafter $C"
 # kmake <dir> <log> <extra symbols>
 kmake() {
 	set +e
@@ -66,7 +83,7 @@ kmake() {
 }
 
 # sched-walt: its objects as its registry entry lists them
-OBJS=$(python3 -I - "$S/kernel/sched/walt/modules.bzl" <<'PY'
+OBJS=$(python3 -I - "$WALT_SRC/modules.bzl" <<'PY'
 import re, sys
 t = open(sys.argv[1]).read()
 m = re.search(r'name = "kernel/sched/walt/sched-walt",.*?srcs = \[(.*?)\]', t, re.S)

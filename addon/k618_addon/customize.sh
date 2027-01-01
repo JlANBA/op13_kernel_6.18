@@ -29,7 +29,7 @@ has_metamodule() {
 
 if is_zh; then
 	ui_print "****************************************"
-	ui_print "  6.18内核附加模块 v4.1"
+	ui_print "  6.18内核附加模块 v4.2"
 	ui_print "  基础调优 + 恒压快充 + 电池解容 + WebUI"
 	ui_print "  鸣谢：palazik、walunt236、nakixii、aapplle"
 	ui_print "****************************************"
@@ -40,7 +40,7 @@ if is_zh; then
 	sed -i "s|^description=.*|description=[等待重启] 为6.18提供基础配置、快充/解容与WebUI面板。鸣谢：palazik、walunt236、nakixii、aapplle。|" "$MODPATH/module.prop"
 else
 	ui_print "****************************************"
-	ui_print "  6.18 Kernel Add-on Module v4.1"
+	ui_print "  6.18 Kernel Add-on Module v4.2"
 	ui_print "  Tuning + CV Charging + Battery Unlock + WebUI"
 	ui_print "  Credits: palazik, walunt236, nakixii, aapplle"
 	ui_print "****************************************"
@@ -74,7 +74,11 @@ if [ -d "$OLD_MOD" ]; then
 			HAS_PREV_CFG=1
 		fi
 	done
-	[ -d "$OLD_MOD/data" ] && cp -af "$OLD_MOD/data" "$MODPATH/data"
+	if [ -d "$OLD_MOD/data" ]; then
+		mkdir -p "$MODPATH/data"
+		cp -af "$OLD_MOD/data/." "$MODPATH/data/"
+		rm -rf "$MODPATH/data/data"
+	fi
 	if [ -f "$OLD_MOD/cvchg/cvchg.conf" ]; then
 		cp -af "$OLD_MOD/cvchg/cvchg.conf" "$MODPATH/cvchg/cvchg.conf"
 		HAS_PREV_CFG=1

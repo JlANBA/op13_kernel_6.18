@@ -474,8 +474,11 @@ def load_file(path, pkg):
 	# (SM8850) only, not sun: the same ADSP-charger design and charger-v2 framework, so sun takes it
 	cfg = env.get("oplus_config")
 	if isinstance(cfg, dict) and "qcom" in cfg:
-		if TARGET not in cfg["qcom"] and "canoe" in cfg["qcom"]:
-			cfg["qcom"][TARGET] = cfg["qcom"]["canoe"]
+		if TARGET not in cfg["qcom"]:
+			for fb in ("canoe", "art"):
+				if fb in cfg["qcom"]:
+					cfg["qcom"][TARGET] = cfg["qcom"][fb]
+					break
 		# and on Qualcomm 6.6 those options are the configuration its modules are built with (its
 		# conditional_srcs and #ifdefs test them): kept for the package being evaluated
 		PKG_CONF[CUR["pkg"]] = dict(cfg["qcom"].get(TARGET, {}).get(VARIANT, {}))
@@ -488,6 +491,8 @@ def do_load(env, pkg, label, names, alias):
 		SHIMS = shim_modules()
 	if label in SHIMS:
 		src = SHIMS[label]
+	elif label.startswith("@rules_devicetree"):
+		src = {}
 	elif label.startswith("//build/kernel/oplus:"):
 		src = load_file(os.path.join(MACROS, label.split(":", 1)[1]), "@macros")
 	elif label.startswith(":") and pkg == "@macros":

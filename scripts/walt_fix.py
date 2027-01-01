@@ -168,21 +168,86 @@ EDITS = [
 
 
 def main(argv):
-    d = argv[1]
+    args = [a for a in argv[1:] if not a.startswith("--")]
+    is_8975 = "--soc8975" in argv[1:]
+    d = args[0]
     n = bad = 0
     for name, old, new in EDITS:
         path = os.path.join(d, name)
+        if not os.path.isfile(path):
+            continue
         text = open(path, encoding="utf-8").read()
         if new and new in text:
             continue
         if not new and old not in text:
             continue		# a removal made already
         if old not in text:
+            if is_8975:
+                continue
             print(f"walt_fix: {name}: text to change not found: {old[:60]!r}")
             bad += 1
             continue
         open(path, "w", encoding="utf-8", newline="").write(text.replace(old, new, 1))
         n += 1
+    if is_8975:
+        # SM8975 native 6.18 WALT: insert close_loop declarations in walt.h and definitions in cpufreq_walt.c
+        wh = os.path.join(d, "walt.h")
+        if os.path.isfile(wh):
+            t = open(wh, encoding="utf-8").read()
+            if "walt_cl_update_util_ops" not in t and "#endif /* _WALT_H */" in t:
+                decl = (
+                    "/* op13: the OnePlus 13's WALT (scripts/walt_fix.py) */\n"
+                    "#if IS_ENABLED(CONFIG_OPLUS_FEATURE_CPU_CLOSE_LOOP)\n"
+                    "extern void walt_cl_update_util_ops(\n"
+                    "\tunsigned long (*)(int cpu, unsigned long orig, bool ed_active),\n"
+                    "\tunsigned long (*)(int cpu, unsigned long orig, bool ed_active));\n"
+                    "extern void walt_trig_cpufreq_update(int cpu);\n"
+                    "#endif\n"
+                    "#endif /* _WALT_H */"
+                )
+                open(wh, "w", encoding="utf-8", newline="").write(t.replace("#endif /* _WALT_H */", decl, 1))
+                n += 1
+        cw = os.path.join(d, "cpufreq_walt.c")
+        if os.path.isfile(cw):
+            t = open(cw, encoding="utf-8").read()
+            if "walt_cl_update_util_ops" not in t and "#define NL_RATIO 75\n" in t:
+                impl = (
+                    "/* op13: the OnePlus 13's WALT (scripts/walt_fix.py) */\n"
+                    "#if IS_ENABLED(CONFIG_OPLUS_FEATURE_CPU_CLOSE_LOOP)\n"
+                    "static unsigned long cl_util_dummy(int cpu, unsigned long orig, bool ed_active) { return orig; }\n"
+                    "static unsigned long cl_boost_util_dummy(int cpu, unsigned long orig, bool ed_active) { return orig; }\n"
+                    "static unsigned long (*walt_cl_util)(int cpu, unsigned long orig, bool ed_active) = cl_util_dummy;\n"
+                    "static unsigned long (*walt_cl_boost_util)(int cpu, unsigned long orig, bool ed_active) = cl_boost_util_dummy;\n"
+                    "void walt_cl_update_util_ops(\n"
+                    "\tunsigned long (*cl_util)(int cpu, unsigned long orig, bool ed_active),\n"
+                    "\tunsigned long (*cl_boost_util)(int cpu, unsigned long orig, bool ed_active))\n"
+                    "{\n\twalt_cl_util = cl_util;\n\twalt_cl_boost_util = cl_boost_util;\n"
+                    "\tpr_info(\"%s updated\\n\", __func__);\n}\n"
+                    "EXPORT_SYMBOL_GPL(walt_cl_update_util_ops);\n"
+                    "void walt_trig_cpufreq_update(int cpu)\n{\n"
+                    "\tif (cpu == -1) {\n\t\tstruct walt_sched_cluster *cluster;\n"
+                    "\t\tfor_each_sched_cluster(cluster) {\n\t\t\tcpumask_t cluster_online_cpus;\n"
+                    "\t\t\tunsigned int num_cpus, i = 1;\n\t\t\tint wflag = WALT_CPUFREQ_BOOST_UPDATE_BIT;\n"
+                    "\t\t\tcpumask_and(&cluster_online_cpus, &cluster->cpus, cpu_online_mask);\n"
+                    "\t\t\tnum_cpus = cpumask_weight(&cluster_online_cpus);\n"
+                    "\t\t\tfor_each_cpu(cpu, &cluster_online_cpus) {\n"
+                    "\t\t\t\tif (i == num_cpus)\n\t\t\t\t\twaltgov_run_callback(cpu_rq(cpu), wflag, NULL);\n"
+                    "\t\t\t\telse\n\t\t\t\t\twaltgov_run_callback(cpu_rq(cpu), wflag | WALT_CPUFREQ_CONTINUE_BIT, NULL);\n"
+                    "\t\t\t\t++i;\n\t\t\t}\n\t\t}\n"
+                    "\t} else {\n\t\twaltgov_run_callback(cpu_rq(cpu), WALT_CPUFREQ_BOOST_UPDATE_BIT, NULL);\n\t}\n}\n"
+                    "EXPORT_SYMBOL_GPL(walt_trig_cpufreq_update);\n"
+                    "#endif\n\n#define NL_RATIO 75\n"
+                )
+                open(cw, "w", encoding="utf-8", newline="").write(t.replace("#define NL_RATIO 75\n", impl, 1))
+                n += 1
+        ml = os.path.join(d, "mvp_locking.c")
+        if os.path.isfile(ml):
+            t = open(ml, encoding="utf-8").read()
+            old = "\tif (!lock || !waiter || !list)\n\t\treturn;\n"
+            new = "\tif (!lock || !waiter || !list || *already_on_list)\n\t\treturn;\n"
+            if old in t:
+                open(ml, "w", encoding="utf-8", newline="").write(t.replace(old, new, 1))
+                n += 1
     print(f"walt_fix: {n} changes in {d}")
     return 1 if bad else 0
 

@@ -222,15 +222,21 @@ VENDOR_FIX = ["drivers/soc/qcom/qfprom-sys.c", "drivers/spi/q2spi-msm-geni.c"]
 
 
 def main(argv):
-    soc, kernel = argv[1], argv[2]
+    args = [a for a in argv[1:] if not a.startswith("--")]
+    is_8975 = "--soc8975" in argv[1:]
+    soc, kernel = args[0], args[1]
     n = 0
     for rel in FROM_KERNEL:
         src, dst = os.path.join(kernel, rel), os.path.join(soc, rel)
+        if is_8975 and not os.path.exists(dst):
+            continue
         if open(src, "rb").read() != open(dst, "rb").read():
             shutil.copyfile(src, dst)
             n += 1
     for rel, old, new in EDITS:
         path = os.path.join(soc, rel)
+        if is_8975 and not os.path.isfile(path):
+            continue
         text = open(path, encoding="utf-8", errors="surrogateescape").read()
         # (made already: the new text is there; for a removal, the old text is gone)
         if new and new in text:
@@ -239,13 +245,111 @@ def main(argv):
             open(path, "w", encoding="utf-8", errors="surrogateescape", newline="").write(text.replace(old, new))
             n += 1
         elif new:
+            if is_8975:
+                continue
             print(f"soc_fix: {rel}: text to change not found", file=sys.stderr)
             return 1
+    if is_8975:
+        import re as _re
+        cs = os.path.join(soc, "common_sources.bzl")
+        if os.path.isfile(cs):
+            t = open(cs, encoding="utf-8", errors="surrogateescape").read()
+            cut = t.find("\nunpack_archive = rule(")
+            if cut != -1:
+                open(cs, "w", encoding="utf-8", errors="surrogateescape", newline="").write(t[:cut] + "\n")
+                n += 1
+        # Strip multi-line load(...) calls in modules.bzl (k618_soc_kbuild.py only strips single-line load())
+        for dp, _, fns in os.walk(soc):
+            for fn in fns:
+                if fn == "modules.bzl" or fn.endswith("_modules.bzl"):
+                    fp = os.path.join(dp, fn)
+                    t = open(fp, encoding="utf-8", errors="surrogateescape").read()
+                    nt = _re.sub(r'(?m)^load\(\n[^)]*\)\n', '', t)
+                    nt = _re.sub(r'(?m)^[ \t]*registry\.register_hook\(.*\)\n', '', nt)
+                    if nt != t:
+                        open(fp, "w", encoding="utf-8", errors="surrogateescape", newline="").write(nt)
+                        n += 1
+        # 6.18.21 -> 6.18.71 API deltas in SM8975 native 6.18 SoC tree:
+        soc8975_regex_edits = [
+            # qcom-cpufreq-hw: boost moved to cpufreq core + set_boost callback
+            ("drivers/cpufreq/qcom-cpufreq-hw.c",
+             r"\tif \(policy_has_boost_freq\(policy\)\) \{\n\t\tret = cpufreq_enable_boost_support\(\);\n"
+             r"\t\tif \(ret\)\n\t\t\tdev_warn\(cpu_dev, \"failed to enable boost: %d\\n\", ret\);\n\t\}\n\n",
+             ""),
+            ("drivers/cpufreq/qcom-cpufreq-hw.c",
+             r"(\t\.boost_enabled\t= true,\n)(?!\t\.set_boost)",
+             r"\1\t.set_boost\t= cpufreq_boost_set_sw,\n"),
+            # 6.18.32 dwc3_ep: dep->regs removed; DWC3_DEPCMDPAR*/DEPCMD take dep->number
+            ("drivers/usb/dwc3/dwc3-msm-core.c",
+             r"dwc3_msm_ep_(writel|readl)\(dep->regs, (DWC3_DEPCMDPAR[0-2]|DWC3_DEPCMD)([,)])",
+             r"dwc3_msm_ep_\1(dep->dwc->regs, \2(dep->number)\3"),
+            ("drivers/usb/dwc3/dwc3-msm-core.c",
+             r"DWC3_DEP_BASE\(dep->number\) \+ DWC3_DEPCMD\)",
+             r"DWC3_DEPCMD(dep->number))"),
+            # lt9611uxc: drm_connector_helper_funcs.mode_valid takes const struct drm_display_mode *
+            ("drivers/gpu/drm/bridge/lt9611uxc.c",
+             r"(lt9611uxc_connector_mode_valid\(\n\tstruct drm_connector \*connector, )struct drm_display_mode \*drm_mode\)",
+             r"\1const struct drm_display_mode *drm_mode)"),
+            # lt9611uxc: 6.18 drm_bridge_funcs.attach takes (bridge, encoder, flags)
+            ("drivers/gpu/drm/bridge/lt9611uxc.c",
+             r"lt9611uxc_bridge_attach\(struct drm_bridge \*bridge, enum drm_bridge_attach_flags flags\)",
+             r"lt9611uxc_bridge_attach(struct drm_bridge *bridge, struct drm_encoder *encoder, enum drm_bridge_attach_flags flags)"),
+            # gh_rm_polling: include soc8975's own rsc_mgr.h (src/common has an older rsc_mgr.h with same guard)
+            ("drivers/virt/gunyah/gh_rm_polling.c",
+             r'(#include "gh_rm_drv_private\.h"\n)(?!#include "gh_rsc_mgr_8975\.h")',
+             r'\1#include "gh_rsc_mgr_8975.h"\n'),
+            # ufs-qcom: restore commented-out upstream #ifdef CONFIG_OPLUS_UFS_DRIVER guards
+            ("drivers/ufs/host/ufs-qcom.c",
+             r"//#ifdef CONFIG_OPLUS_UFS_DRIVER",
+             r"#ifdef CONFIG_OPLUS_UFS_DRIVER"),
+            ("drivers/ufs/host/ufs-qcom.c",
+             r"//#endif",
+             r"#endif"),
+            ("drivers/ufs/host/ufs-qcom.c",
+             r"\tufs_oplus_init_sdev\(sdev\);",
+             r"#ifdef CONFIG_OPLUS_UFS_DRIVER\n\tufs_oplus_init_sdev(sdev);\n#endif"),
+            # msm_memshare: restore commented-out upstream #ifdef OPLUS_FEATURE_MDLOG_BUFFERSIZE guards
+            ("drivers/soc/qcom/memshare/msm_memshare.c",
+             r"//#ifdef OPLUS_FEATURE_MDLOG_BUFFERSIZE",
+             r"#ifdef OPLUS_FEATURE_MDLOG_BUFFERSIZE"),
+            ("drivers/soc/qcom/memshare/msm_memshare.c",
+             r"//#endif",
+             r"#endif"),
+            # qcom_q6v5: mdmreason_set is in an external OPLUS debug module not linked at SoC build time
+            ("drivers/remoteproc/qcom_q6v5.c",
+             r"extern void mdmreason_set\(char \*buf\);",
+             r"static inline void mdmreason_set(char *buf) { (void)buf; }"),
+        ]
+        for rel, pat, rep in soc8975_regex_edits:
+            fp = os.path.join(soc, rel)
+            if os.path.isfile(fp):
+                t = open(fp, encoding="utf-8", errors="surrogateescape").read()
+                nt = _re.sub(pat, rep, t)
+                if nt != t:
+                    open(fp, "w", encoding="utf-8", errors="surrogateescape", newline="").write(nt)
+                    n += 1
+        # Copy soc8975's rsc_mgr.h under a unique name/guard so gh_rm_polling.c doesn't pick up src/common's older one
+        rmh_src = os.path.join(soc, "drivers/virt/gunyah/rsc_mgr.h")
+        rmh_dst = os.path.join(soc, "drivers/virt/gunyah/gh_rsc_mgr_8975.h")
+        if os.path.isfile(rmh_src):
+            t = open(rmh_src, encoding="utf-8", errors="surrogateescape").read()
+            t = t.replace("__GUNYAH_RSC_MGR_PRIV_H", "__GUNYAH_RSC_MGR_8975_H")
+            cut = t.find("\nstruct gunyah_rm_vm_exited_payload")
+            if cut != -1:
+                t = t[:cut] + "\n#endif\n"
+            open(rmh_dst, "w", encoding="utf-8", errors="surrogateescape", newline="").write(t)
+            n += 1
+        # net/wireless/reg.diff targets 6.18.21 reg.c and conflicts on 6.18.71; use kernel's reg.c directly
+        reg_diff = os.path.join(soc, "net/wireless/reg.diff")
+        if os.path.isfile(reg_diff) and os.path.getsize(reg_diff) > 0:
+            open(reg_diff, "w").write("")
+            n += 1
     # the generic 6.18 API rules, on the files that need them only
-    vf = [os.path.join(soc, rel) for rel in VENDOR_FIX if os.path.exists(os.path.join(soc, rel))]
-    if vf:
-        subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        "vendor_fix618.py")] + vf, check=True)
+    if not is_8975:
+        vf = [os.path.join(soc, rel) for rel in VENDOR_FIX if os.path.exists(os.path.join(soc, rel))]
+        if vf:
+            subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "vendor_fix618.py")] + vf, check=True)
     print(f"soc_fix: {n} changes")
     return 0
 

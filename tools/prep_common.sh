@@ -444,7 +444,29 @@ fi
 # not only once the first-stage modules load.
 RO=$C/fs/pstore/ram.c
 if [ "$LOGGER" = 1 ] && ! grep -q 'op13_ramoops' $RO; then
-	perl -0pi -e 's|(#include <linux/module.h>\n)|$1#include <linux/memblock.h>\n|' $RO
+	perl -0pi -e 's|(#include <linux/module.h>\n)|$1#include <linux/memblock.h>\n#include <linux/of.h>\n#include <linux/of_reserved_mem.h>\n|' $RO
+	python3 -I - "$RO" <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+anchor = "\tif (!mem_size)\n\t\treturn;\n"
+auto_dt = (
+    "\t/* op13: auto-discover DT ramoops-region across 12GB/16GB/24GB SKUs when mem_address=0 */\n"
+    "\tif (!mem_address) {\n"
+    "\t\tstruct device_node *np = of_find_node_by_name(NULL, \"ramoops-region\");\n"
+    "\t\tstruct reserved_mem *rmem = np ? of_reserved_mem_lookup(np) : NULL;\n"
+    "\t\tif (rmem && rmem->base && rmem->size) {\n"
+    "\t\t\tmem_address = rmem->base;\n"
+    "\t\t\tmem_size = rmem->size;\n"
+    "\t\t\tpr_info(\"op13_ramoops: auto DT ramoops-region %pa+%pa\\n\", &mem_address, &mem_size);\n"
+    "\t\t}\n"
+    "\t\tof_node_put(np);\n"
+    "\t}\n\n"
+    + anchor
+)
+assert anchor in t, "ramoops_register_dummy anchor not found"
+open(p, "w").write(t.replace(anchor, auto_dt, 1))
+PY
 	cat >> $RO <<'EOF'
 
 /* op13: see tools/prep_common.sh */
@@ -466,7 +488,7 @@ early_param("op13_ramoops", op13_ramoops_reserve);
 EOF
 	grep -q '#include <linux/memblock.h>' $RO && grep -q 'early_param("op13_ramoops"' $RO \
 		|| { echo "ramoops reservation: edit failed"; exit 1; }
-	echo "op13_ramoops= reservation added"
+	echo "op13_ramoops= reservation + auto DT ramoops-region added"
 fi
 
 # (logger, OP13_LOGGER=1 only)

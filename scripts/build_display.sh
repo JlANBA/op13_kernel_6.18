@@ -27,11 +27,14 @@ OUTM=$ROOT/out/tpmods
 rm -rf "$B" "$LOG" && mkdir -p "$B" "$LOG"
 : > "$ROOT/out/display.txt"
 [ -f "$SRC/msm/Kbuild" ] || { echo "build_display: no OnePlus 13 tree from build_vendor.sh ($SRC)"; exit 1; }
-[ -f "$OUTM/msm_drm.ko" ] && [ -f "$ROOT/out/tp-log/display.symvers" ] \
-	|| { echo "build_display: build_tp.sh's msm_drm is missing"; exit 1; }
 # next to the techpacks it includes from by relative paths (../mm-drivers/...), as in build_tp.sh
 D=$B/display-drivers
 cp -r "$SRC" "$D"
+# Remove vendor_kbuild.py's OPMOD dispatcher if build_vendor.sh generated one when op15 display was skipped
+if grep -q 'Kbuild\.\$(OPMOD)' "$D/Kbuild" 2>/dev/null; then
+	rm -f "$D/Kbuild" "$D/Kbuild."*
+	cp "$ROOT/src/mods8750/vendor/qcom/opensource/display-drivers/Kbuild" "$D/Kbuild" 2>/dev/null || true
+fi
 for r in "$TP"/*; do
 	[ "$(basename "$r")" = display-drivers ] || ln -sfn "$r" "$B/$(basename "$r")"
 done
@@ -67,9 +70,10 @@ if [ $rc -ne 0 ] || [ ! -f "$ko" ]; then
 	echo op15 > "$ROOT/out/display.txt"
 	exit 1
 fi
-cp "$OUTM/msm_drm.ko" "$LOG/msm_drm-op15.ko"
-cp "$ROOT/out/tp-log/display.symvers" "$LOG/display-op15.symvers"
+[ -f "$OUTM/msm_drm.ko" ] && cp "$OUTM/msm_drm.ko" "$LOG/msm_drm-op15.ko"
+[ -f "$ROOT/out/tp-log/display.symvers" ] && cp "$ROOT/out/tp-log/display.symvers" "$LOG/display-op15.symvers"
 cp "$ko" "$OUTM/msm_drm.ko"
+rm -f "$ROOT/out/vendormods/msm_drm.ko"
 cp "$D/Module.symvers" "$ROOT/out/tp-log/display.symvers"
 echo op13 > "$ROOT/out/display.txt"
-echo "build_display: msm_drm (OnePlus 13, with OnePlus' extension): built in $(( $(date +%s) - start )) s ($(grep -c ' warning: ' "$LOG/display.log") warnings); the OnePlus 15's set aside"
+echo "build_display: msm_drm (OnePlus 13, with OnePlus' extension): built in $(( $(date +%s) - start )) s ($(grep -c ' warning: ' "$LOG/display.log") warnings)"

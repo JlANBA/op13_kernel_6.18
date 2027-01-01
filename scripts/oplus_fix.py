@@ -792,6 +792,13 @@ EDITS = [
     ("synchronize/mutex.h",
      "return (struct oplus_mutex *)lock->android_oem_data1;",
      "return (struct oplus_mutex *)&lock->android_oem_data1;\t/* op13: a u64 in 6.18 (scripts/oplus_fix.py) */"),
+    # When WALT's mvp_locking.c also hooks android_vh_alter_mutex_list_add and inserts an MVP waiter
+    # first (*already_on_list = true), mods8750's oplus_locking_strategy re-inserted the same waiter
+    # into lock->wait_list without checking *already_on_list, corrupting the list (alignment fault
+    # in _raw_spin_lock_irqsave/try_to_wake_up on task_struct|1). Backport OP16 (mods8975) check.
+    ("synchronize/mutex.c",
+     "\tif (likely(locking_opt_enable(LK_MUTEX_ENABLE)))\n\t\t*already_on_list = mutex_list_add(current, &waiter->list, list, lock);",
+     "\tif (likely(locking_opt_enable(LK_MUTEX_ENABLE)) && !(*already_on_list))\n\t\t*already_on_list = mutex_list_add(current, &waiter->list, list, lock);"),
     # locking_strategy's rwsem.c keeps its own rwsem_owner()/is_rwsem_reader_owned(), which 6.18's
     # linux/rwsem.h now declares (non-static): its copies under their own names
     ("rwsem.c",

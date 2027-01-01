@@ -12,14 +12,23 @@ set -e
 KC=$ROOT/out/soc-kconfig
 LOG=$ROOT/out/soc-build.log
 [ -f "$O/Module.symvers" ] || { echo "build_soc: build the kernel first (scripts/build_gki.sh)"; exit 1; }
-# from the committed tree each time: the 6.12 -> 6.18 fixes are made again
+# from the committed tree each time: the 6.12 -> 6.18 fixes are made again (skipped for native 6.18 soc8975)
 git -C "$S" checkout -q -- .
-python3 -I "$REF/k618_fix618.py" "$S"
-python3 -I "$ROOT/scripts/soc_fix.py" "$S" "$C"
+if [ "${OP13_SOC_8975:-0}" = 1 ] && [ -d "$ROOT/src/soc8975" ]; then
+	python3 -I "$ROOT/scripts/soc_fix.py" --soc8975 "$S" "$C"
+else
+	python3 -I "$REF/k618_fix618.py" "$S"
+	python3 -I "$ROOT/scripts/soc_fix.py" "$S" "$C"
+fi
 cp "$ROOT/configs/op13_overrides.bzl" "$S/configs/"
 # bwmon's GEAS part (configs/op13_overrides.bzl) includes <linux/bwmon_geas.h>, which OnePlus' kernel
 # has and the SoC repo has not: GEAS' own, from the OnePlus 13's tree (the OnePlus 15's is the same)
 ln -sfn "$ROOT/src/mods8750/vendor/oplus/kernel/cpu/geas/system/bwmon_geas.h" "$S/include/linux/bwmon_geas.h"
+if [ "${OP13_SOC_8975:-0}" = 1 ] && [ -d "$ROOT/src/soc8975" ]; then
+	mkdir -p "$S/include/soc/oplus/boot"
+	ln -sfn "$ROOT/src/mods8975/vendor/oplus/kernel/boot/include/boot_mode.h" "$S/include/soc/oplus/boot/boot_mode.h"
+	ln -sfn "$ROOT/src/mods8975/vendor/oplus/kernel/storage/storage_feature_in_module/common/ufs_oplus_dbg/ufs-oplus-dbg.h" "$S/include/soc/oplus/ufs-oplus-dbg.h"
+fi
 CFG=configs/sun_perf.bzl,op13_overrides.bzl
 mkdir -p "$S/gen" "$KC"
 python3 -I "$REF/k618_soc_kbuild.py" copies "$S" "$C"
@@ -69,7 +78,7 @@ for round in $(seq 1 10); do
 		"$ROOT/out/gki-staging" "$DROP" > "$ROOT/out/soc-selected.txt"
 	# shellcheck disable=SC2046
 	python3 -I "$REF/k618_soc_kbuild.py" kbuild "$S" "$KC/.config" "$O/.config" $(cat "$ROOT/out/soc-selected.txt")
-	grep -q '^CONFIG_HWMON=y$' "$O/.config" && sed -i '/^obj-m += hwmon\.o$/d; /^hwmon-y :=/d' "$S/Kbuild" || true
+	python3 -I "$ROOT/scripts/soc_select.py" prune "$S" "$O/.config"
 	find "$S" -name '*.ko' -delete
 	start=$(date +%s)
 	set +e
@@ -98,7 +107,7 @@ if [ $rc -ne 0 ] && [ -s "$ROOT/out/soc-forced-mods.txt" ]; then
 		"$ROOT/out/gki-staging" "$DROP" > "$ROOT/out/soc-selected.txt"
 	# shellcheck disable=SC2046
 	python3 -I "$REF/k618_soc_kbuild.py" kbuild "$S" "$KC/.config" "$O/.config" $(cat "$ROOT/out/soc-selected.txt")
-	grep -q '^CONFIG_HWMON=y$' "$O/.config" && sed -i '/^obj-m += hwmon\.o$/d; /^hwmon-y :=/d' "$S/Kbuild" || true
+	python3 -I "$ROOT/scripts/soc_select.py" prune "$S" "$O/.config"
 	find "$S" -name '*.ko' -delete
 	set +e
 	"${KMAKE[@]}" M="$S" -k -j"$J" modules > "$LOG" 2>&1

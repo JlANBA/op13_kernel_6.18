@@ -4,10 +4,21 @@ MODDIR="${0%/*}"
 # Safety guard: auto-pause all early hooks/guards on non-6.18 kernels (e.g., after OTA back to stock 6.6)
 KVER="$(uname -r 2>/dev/null)"
 case "$KVER" in
-	6.18.*) ;;
+	6.18.*)
+		rm -f "$MODDIR/skip_mount" 2>/dev/null || true
+		;;
 	*)
+		# Prevent 6.18 system/ overlays (e.g., HMBird II libhmbirdm.so) from breaking stock 6.6 SCX
+		touch "$MODDIR/skip_mount" 2>/dev/null || true
+		for _p in \
+			/system_ext/lib64/libhmbirdm.so \
+			/system_ext/etc/sys_hummingbird_scene_config.xml \
+			/odm/etc/hmbird/sys_hummingbird_scene_config.xml \
+			/vendor/etc/hmbird/sys_hummingbird_scene_config.xml; do
+			umount -l "$_p" 2>/dev/null || true
+		done
 		mkdir -p "$MODDIR/data/logs" 2>/dev/null
-		printf '[%s] post-fs-data: auto-paused (non-6.18 kernel: %s)\n' "$(date '+%m-%d %H:%M:%S' 2>/dev/null)" "$KVER" >> "$MODDIR/data/logs/k618.log" 2>/dev/null
+		printf '[%s] post-fs-data: auto-paused + skip_mount set (non-6.18 kernel: %s)\n' "$(date '+%m-%d %H:%M:%S' 2>/dev/null)" "$KVER" >> "$MODDIR/data/logs/k618.log" 2>/dev/null
 		exit 0
 		;;
 esac

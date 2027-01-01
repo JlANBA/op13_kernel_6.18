@@ -128,6 +128,26 @@ def owners(soc, log):
     return 0
 
 
+def prune(soc, kernel):
+    kb, mods = registry(soc)
+    kcfg = kb.read_config(kernel)
+    builtin = {canon(m["out"]) for m in mods.values() if m["config"] and kcfg.get(m["config"]) == "y"}
+    kbuild = os.path.join(soc, "Kbuild")
+    if not builtin or not os.path.isfile(kbuild):
+        return 0
+    out_lines = []
+    removed = 0
+    for line in open(kbuild):
+        m = re.match(r"^(?:obj-m \+= ([A-Za-z0-9_.-]+)\.o|([A-Za-z0-9_.-]+)-y :=)", line)
+        if m and canon(m.group(1) or m.group(2)) in builtin:
+            removed += 1
+            continue
+        out_lines.append(line)
+    if removed:
+        open(kbuild, "w").writelines(out_lines)
+    return 0
+
+
 def main(argv):
     if argv[1] == "select":
         return select(*argv[2:8])
@@ -137,6 +157,8 @@ def main(argv):
         return forced(argv[2], argv[3])
     if argv[1] == "owners":
         return owners(argv[2], argv[3])
+    if argv[1] == "prune":
+        return prune(argv[2], argv[3])
     print(__doc__)
     return 2
 

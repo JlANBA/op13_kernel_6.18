@@ -27,7 +27,12 @@ LOGGER=${OP13_LOGGER:-0}
 # console 0x40000 then pmsg 0x200000, as the DT's qcom,ramoops node lays it out; written write-combined,
 # not cached as the stock kernel maps it, so nothing is left in a cache at a reset), from the built-in
 # ramoops and the reservation tools/prep_common.sh adds -- the stock kernel shows it after the next boot
-RAMOOPS="op13_ramoops=0x240000@0x880000000 ramoops.mem_address=0x880000000 ramoops.mem_size=0x240000 ramoops.console_size=0x40000 ramoops.pmsg_size=0x200000 ramoops.record_size=0 ramoops.ftrace_size=0 ramoops.mem_type=0 ramoops.ecc=0"
+RAMOOPS_ADDR=${OP13_RAMOOPS_ADDR:-auto}
+if [ "$RAMOOPS_ADDR" = "auto" ]; then
+	RAMOOPS="ramoops.mem_size=0x240000 ramoops.console_size=0x40000 ramoops.pmsg_size=0x200000 ramoops.record_size=0 ramoops.ftrace_size=0 ramoops.mem_type=0 ramoops.ecc=0"
+else
+	RAMOOPS="op13_ramoops=0x240000@${RAMOOPS_ADDR} ramoops.mem_address=${RAMOOPS_ADDR} ramoops.mem_size=0x240000 ramoops.console_size=0x40000 ramoops.pmsg_size=0x200000 ramoops.record_size=0 ramoops.ftrace_size=0 ramoops.mem_type=0 ramoops.ecc=0"
+fi
 # No reboot=warm: the phone's
 # firmware refuses an architectural SYSTEM_RESET2 ("Reboot failed -- System halted", test-15), and
 # its plain reset keeps the RAM (the log survived it). loglevel=7: the bootloader passes loglevel=6,
@@ -63,7 +68,13 @@ if [ "${OP13_PERF:-1}" = 1 ]; then BASE="$BASE kasan=off hardened_usercopy=off";
 # default, oplus,dsi-brightness-default-level 0x599 of 0xffe). Without OnePlus' unpublished display
 # extension it stayed at full brightness (test-56)
 FULL="op13_modload_tolerate=1 driver_async_probe=synaptics_tcm_spi,synaptics_tcm_hbp oplus_bsp_synaptics_tcm2.async_probe=1 msm_drm.k618_bl_level=1433 $BASE"
-[ "$LOGGER" = 1 ] && FULL="op13_deadline=60 op13_hold_reboot=1 $FULL panic=0"
+if [ "$LOGGER" = 1 ]; then
+	if [ "${OP13_HOLD_REBOOT:-1}" = 1 ]; then
+		FULL="op13_deadline=60 op13_hold_reboot=1 $FULL panic=0"
+	else
+		FULL="op13_deadline=60 $FULL panic=5"
+	fi
+fi
 CMDLINE=${CMDLINE:-$FULL}
 echo "build_bootimg: logger $([ "$LOGGER" = 1 ] && echo on || echo off)"
 [ -f "$O/Module.symvers" ] || { echo "build_bootimg: build the kernel first"; exit 1; }
@@ -139,8 +150,10 @@ for d in $DROP; do rm -f "$K/$d.ko"; done
 # modules the boot cannot do without: a techpack that failed to link leaves them out without stopping
 # its build (test-26 lost securemsm and msm_drm that way, and with them KeyMint and the display);
 # dwc3-msm and usb_f_gsi: USB, adb
-for m in smcinvoke_dlkm qseecom_dlkm si_core_module mem_object msm_drm msm_kgsl qcom_ice ufshcd-crypto-qti oplus_mdmfeature \
-	dwc3-msm usb_f_gsi; do
+REQ_MODS="smcinvoke_dlkm qseecom_dlkm si_core_module msm_drm msm_kgsl qcom_ice ufshcd-crypto-qti oplus_mdmfeature dwc3-msm usb_f_gsi"
+# On SM8975 (OP16 native 6.18 SoC), mem-object.c is built into si_core_module.ko directly.
+[ "${OP13_SOC_8975:-0}" = 1 ] || REQ_MODS="$REQ_MODS mem_object"
+for m in $REQ_MODS; do
 	[ -f "$K/$m.ko" ] || { echo "build_bootimg: $m.ko is missing (see its build log): no image"; exit 1; }
 done
 vendor_n=$(ls "$K" | wc -l)

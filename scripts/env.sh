@@ -3,6 +3,9 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 C=$ROOT/src/common		# ACK 6.18
 O=$ROOT/out/gki			# its build
 S=$ROOT/src/soc			# Qualcomm/OnePlus SoC modules (sm8850 tree, built for sun)
+if [ "${OP13_SOC_8975:-0}" = 1 ] && [ -d "$ROOT/src/soc8975" ]; then
+	S=$ROOT/src/soc8975	# OnePlus 16 (SM8975) native Linux 6.18 SoC tree (built for sun)
+fi
 REF=$ROOT/ref_8550/kernel-6.18	# the reference port's helpers
 J=${JOBS:-$(nproc)}
 
