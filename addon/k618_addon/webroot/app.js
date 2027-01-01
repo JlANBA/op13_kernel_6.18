@@ -2090,18 +2090,18 @@
       if (!avail) {
         txt = t('gpu_uv_pill_unsupported');
         cls = 'pill muted';
-      } else if (rollbacks > 0) {
-        txt = t('gpu_uv_pill_rollback') + ` (${rollbacks})`;
-        cls = 'pill danger';
-      } else if (step > 0 && active) {
+      } else if (active && step > 0) {
         txt = t('gpu_uv_pill_reduced').replace('{n}', String(step));
         cls = 'pill ok';
+      } else if (!active && rollbacks > 0) {
+        txt = t('gpu_uv_pill_rollback') + ` (${rollbacks})`;
+        cls = 'pill danger';
       }
       pill.className = cls;
       pill.textContent = txt;
     }
     if (banner) {
-      if (avail && rollbacks > 0) {
+      if (avail && !active && rollbacks > 0) {
         banner.textContent = t('gpu_uv_rollback_banner').replace('{n}', String(rollbacks));
         banner.style.display = 'block';
         if (card) card.style.border = '1.5px solid rgba(239,68,68,0.55)';
