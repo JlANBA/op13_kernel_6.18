@@ -317,6 +317,8 @@
       gpu_uv_pill_stock: '原厂电压',
       gpu_uv_pill_reduced: '已降压 -{n} 档',
       gpu_uv_pill_rollback: '已触发回滚',
+      gpu_uv_rollback_banner: '⚠️ 检测到 GPU 降压超出芯片体质（本次开机已触发 {n} 次异常自动回滚，当前已退回原厂电压）！继续使用该档位会导致偶发卡顿或花屏，请下调档位（推荐 -2 或 -3 档）并重新应用。',
+      gpu_uv_rollback_toast: '⚠️ GPU 降压超出体质已自动回滚（{n} 次），请下调降压档位',
       gpu_uv_pill_unsupported: '不支持',
       gpu_uv_step: '降压档位',
       gpu_uv_step_sheet_title: '选择 GPU 降压档位',
@@ -636,6 +638,8 @@
       gpu_uv_pill_stock: 'Stock Voltage',
       gpu_uv_pill_reduced: 'UV Active -{n} Step',
       gpu_uv_pill_rollback: 'Rolled Back',
+      gpu_uv_rollback_banner: '⚠️ GPU undervolt exceeded chip stability ({n} auto-rollback(s) this boot; reverted to stock voltage). Lower the step (e.g. -2 or -3) and re-apply.',
+      gpu_uv_rollback_toast: '⚠️ GPU UV auto-rolled back ({n}x); please lower the step',
       gpu_uv_pill_unsupported: 'Unsupported',
       gpu_uv_step: 'Undervolt Step',
       gpu_uv_step_sheet_title: 'Select GPU Undervolt Step',
@@ -2074,9 +2078,12 @@
     if (!d || !d.ok) return;
     lastGpuUvData = d;
     const avail = Number(d.avail) === 1;
+    const active = Number(d.active) === 1;
     const step = Math.max(0, Math.min(6, Number(d.step) || 0));
     const rollbacks = Number(d.rollbacks) || 0;
     const pill = document.getElementById('gpu-uv-pill');
+    const card = document.getElementById('gpu-uv-card');
+    const banner = document.getElementById('gpu-uv-rollback-banner');
     if (pill) {
       let txt = t('gpu_uv_pill_stock');
       let cls = 'pill';
@@ -2084,14 +2091,28 @@
         txt = t('gpu_uv_pill_unsupported');
         cls = 'pill muted';
       } else if (rollbacks > 0) {
-        txt = t('gpu_uv_pill_rollback');
+        txt = t('gpu_uv_pill_rollback') + ` (${rollbacks})`;
         cls = 'pill danger';
-      } else if (step > 0) {
+      } else if (step > 0 && active) {
         txt = t('gpu_uv_pill_reduced').replace('{n}', String(step));
         cls = 'pill ok';
       }
       pill.className = cls;
       pill.textContent = txt;
+    }
+    if (banner) {
+      if (avail && rollbacks > 0) {
+        banner.textContent = t('gpu_uv_rollback_banner').replace('{n}', String(rollbacks));
+        banner.style.display = 'block';
+        if (card) card.style.border = '1.5px solid rgba(239,68,68,0.55)';
+        if (!window._gpuUvRollbackNotified) {
+          window._gpuUvRollbackNotified = true;
+          toast(t('gpu_uv_rollback_toast').replace('{n}', String(rollbacks)));
+        }
+      } else {
+        banner.style.display = 'none';
+        if (card) card.style.border = '';
+      }
     }
     setGpuUvStepUI(step);
     const boot = document.getElementById('gpu-uv-boot');
