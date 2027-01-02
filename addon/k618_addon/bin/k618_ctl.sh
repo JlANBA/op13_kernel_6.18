@@ -197,6 +197,11 @@ apply_tuning() {
 		wr /proc/sys/vm/swappiness "$KSWAPD_SWAPPINESS"
 		wr /proc/sys/vm/page-cluster 0
 	fi
+	if [ -d /sys/kernel/mm/memcomp ]; then
+		[ -w /sys/kernel/mm/memcomp/recomp_enable ] && wr /sys/kernel/mm/memcomp/recomp_enable "$RECOMP"
+		[ -w /sys/kernel/mm/memcomp/recomp_dict_enable ] && wr /sys/kernel/mm/memcomp/recomp_dict_enable 0
+		[ -w /sys/kernel/mm/memcomp/dedup_enable ] && wr /sys/kernel/mm/memcomp/dedup_enable "$DEDUP"
+	fi
 	wr /proc/sys/vm/watermark_scale_factor "$WATERMARK_SCALE_FACTOR"
 	wr /proc/sys/vm/vfs_cache_pressure "$VFS_CACHE_PRESSURE"
 	wr /proc/sys/vm/dirty_ratio "$DIRTY_RATIO"
@@ -290,7 +295,9 @@ cmd_tuning_get() {
 		cur_ds="$(rd /sys/kernel/mm/memcomp/direct_swappiness)"
 		cur_mp="$(rd /sys/kernel/mm/memcomp/max_comp_pct)"
 		cur_rc="$(rd /sys/kernel/mm/memcomp/recomp)"
+		[ -z "$cur_rc" ] && cur_rc="$(rd /sys/kernel/mm/memcomp/recomp_enable)"
 		cur_dd="$(rd /sys/kernel/mm/memcomp/dedup)"
+		[ -z "$cur_dd" ] && cur_dd="$(rd /sys/kernel/mm/memcomp/dedup_enable)"
 	else
 		cur_ks="$(rd /proc/sys/vm/swappiness)"
 		cur_ds="$DIRECT_SWAPPINESS"; cur_mp="$MAX_COMP_PCT"; cur_rc="$RECOMP"; cur_dd="$DEDUP"
