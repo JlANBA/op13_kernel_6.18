@@ -1,0 +1,33 @@
+From: op13_kernel_7.3 <op13@local>
+Subject: [PATCH] mm/memcomp: default-disable background recomp/dict/dedup (keep sysfs opt-in)
+
+On 16GB/24GB SM8750 devices, LZ4HC level-9 background recompression with
+dictionary + dedup wakes every 30s (including during foreground UI animations)
+and saves <0.05% RAM (~2.8MB out of 5.7GB) while causing noticeable power draw
+and direct-reclaim stalls. Default them to false while keeping all sysfs knobs
+(recomp_enable, recomp_dict_enable, dedup_enable) available for opt-in use.
+---
+ mm/memcomp/dedup.h  | 2 +-
+ mm/memcomp/recomp.h | 4 ++--
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/mm/memcomp/dedup.h b/mm/memcomp/dedup.h
+--- a/mm/memcomp/dedup.h
++++ b/mm/memcomp/dedup.h
+@@ -38,7 +38,7 @@
+ #define MC16_DEDUP_DEFAULT_MAX_PAGES	65536
+ 
+-static bool mc16_dedup_enabled = true;
++static bool mc16_dedup_enabled = false;
+ 
+diff --git a/mm/memcomp/recomp.h b/mm/memcomp/recomp.h
+--- a/mm/memcomp/recomp.h
++++ b/mm/memcomp/recomp.h
+@@ -62,8 +62,8 @@
+ static struct memcomp_recomp memcomp_recomp = {
+ 	.level = LZ4HC_DEFAULT_CLEVEL,
+-	.enabled = true,
+-	.dict_enabled = true,
++	.enabled = false,
++	.dict_enabled = false,
+ };
