@@ -662,7 +662,13 @@ static void hmbirdgov_update_freq(struct update_util_data *cb, u64 time, unsigne
 	struct cpufreq_policy *policy = cpufreq_cpu_get_raw(hg_cpu->cpu);
 	struct rq *rq = cpu_rq(hg_cpu->cpu);
 	int cluster_id = topology_cluster_id(hg_cpu->cpu);
-	unsigned int flag = flags & HMBIRD_CPUFREQ_PERF_FLAG_MASK;
+	unsigned int flag;
+	u32 perf;
+
+	/* Ignore core scheduler cpufreq_update_util calls (e.g. SCHED_CPUFREQ_IOWAIT == 1) */
+	if (!(flags & HMBIRD_CPUFREQ_MAGIC_BIT))
+		return;
+	flag = flags & HMBIRD_CPUFREQ_PERF_FLAG_MASK;
 
 	if (flag == HMBIRD_CPUFREQ_WINDOW_ROLLOVER_FLAG || flag == HMBIRD_TASK_UCLAMP_UPDATE_FLAG) {
 		if (hmbird_gov_heavy_boost_flag[cluster_id]) {
@@ -671,27 +677,30 @@ static void hmbirdgov_update_freq(struct update_util_data *cb, u64 time, unsigne
 				hmbird_heavy_boost_systrace_c(policy->cpu, 0);
 			goto clear;
 		}
-		hmbird_gov_update_cpufreq(policy, rq->scx.cpuperf_target);
+		perf = READ_ONCE(rq->scx.cpuperf_target);
+		hmbird_gov_update_cpufreq(policy, perf);
 	}
 	if (flag == HMBIRD_CPUFREQ_HEAVY_BOOST_FLAG) {
 		if (!(heavy_boost_param.type & HMBIRD_CPUFREQ_HEAVY_BOOST_FLAG))
 			goto clear;
 		get_boost_cpuperf(rq);
 		hmbird_gov_heavy_boost_flag[cluster_id] = true;
-		hmbird_gov_update_cpufreq(policy, rq->scx.cpuperf_target);
+		perf = READ_ONCE(rq->scx.cpuperf_target);
+		hmbird_gov_update_cpufreq(policy, perf);
 		if (unlikely(hmbird_debug & HMBIRD_DEBUG_SYSTRACE))
-			hmbird_heavy_boost_systrace_c(policy->cpu, rq->scx.cpuperf_target);
+			hmbird_heavy_boost_systrace_c(policy->cpu, perf);
 	}
 	if (flag == HMBIRD_CPUFREQ_TOP_TASK_BOOST_FLAG) {
 		if (!(heavy_boost_param.type & HMBIRD_CPUFREQ_TOP_TASK_BOOST_FLAG))
 			goto clear;
 		get_boost_cpuperf(rq);
-		hmbird_gov_update_cpufreq(policy, rq->scx.cpuperf_target);
+		perf = READ_ONCE(rq->scx.cpuperf_target);
+		hmbird_gov_update_cpufreq(policy, perf);
 		if (unlikely(hmbird_debug & HMBIRD_DEBUG_SYSTRACE))
-			hmbird_top_task_boost_systrace_c(policy->cpu, rq->scx.cpuperf_target);
+			hmbird_top_task_boost_systrace_c(policy->cpu, perf);
 	}
 clear:
-	rq->scx.cpuperf_target = 0;
+	WRITE_ONCE(rq->scx.cpuperf_target, 0);
 }
 
 static int hmbird_gov_kthread_create(struct hmbird_gov_policy *hg_policy)

@@ -50,6 +50,7 @@
 #define HMBIRD_SCHED_PROP_SCENE_MASK            (HMBIRD_SCHED_PROP_SCENE_II | HMBIRD_SCHED_PROP_SCENE_CAM)
 
 #define HMBIRD_CPUFREQ_PERF_FLAG_MASK        0xff
+#define HMBIRD_CPUFREQ_MAGIC_BIT             (1U << 16)
 /* freq update from ebpf scheduler. */
 #define HMBIRD_CPUFREQ_WINDOW_ROLLOVER_FLAG  1
 #define HMBIRD_CPUFREQ_HEAVY_BOOST_FLAG      2
