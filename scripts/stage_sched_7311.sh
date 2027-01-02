@@ -82,6 +82,86 @@ if "scx_bpf_cpu_rq" not in t:
     p.write_text(t, encoding="utf-8")
     print("stage_sched_7311: added Linux 7.3 scx_bpf_cpu_rq + 6.18 dsq compat to hmbird_kfunc.c")
 PY
+# Fold HMBird II 3-bug fix (HMBIRD_CPUFREQ_MAGIC_BIT, cross-CPU cpuperf_set, SCX hb_bpf_is_ux)
+# and smooth 120Hz WALT governor restore defaults on game-exit (hmbird -> walt) transition
+python3 -I - "$W/hmbird/hmbird_II/hmbird_II_bpf.h" "$W/hmbird/hmbird_II/hmbird_II_freqgov.c" "$W/hmbird/hmbird_kfunc.c" "$W/walt/cpufreq_walt.c" <<'PY'
+from pathlib import Path
+import sys
+
+p_bpf, p_gov, p_kf, p_walt = [Path(x) for x in sys.argv[1:5]]
+
+# 1. hmbird_II_bpf.h: define HMBIRD_CPUFREQ_MAGIC_BIT
+tb = p_bpf.read_text(encoding="utf-8")
+if "HMBIRD_CPUFREQ_MAGIC_BIT" not in tb:
+    old = "#define HMBIRD_CPUFREQ_PERF_FLAG_MASK        0xff"
+    assert old in tb, "HMBIRD_CPUFREQ_PERF_FLAG_MASK not found"
+    tb = tb.replace(old, old + "\n#define HMBIRD_CPUFREQ_MAGIC_BIT             (1U << 16)", 1)
+    p_bpf.write_text(tb, encoding="utf-8")
+
+# 2. hmbird_II_freqgov.c: isolate SCHED_CPUFREQ_IOWAIT (1) from HMBIRD_CPUFREQ_WINDOW_ROLLOVER_FLAG (1)
+tg = p_gov.read_text(encoding="utf-8")
+if "HMBIRD_CPUFREQ_MAGIC_BIT" not in tg:
+    old = "\tunsigned int flag = flags & HMBIRD_CPUFREQ_PERF_FLAG_MASK;"
+    new = (
+        "\tunsigned int flag;\n\n"
+        "\t/* Ignore core scheduler cpufreq_update_util calls (e.g. SCHED_CPUFREQ_IOWAIT == 1) */\n"
+        "\tif (!(flags & HMBIRD_CPUFREQ_MAGIC_BIT))\n"
+        "\t\treturn;\n"
+        "\tflag = flags & HMBIRD_CPUFREQ_PERF_FLAG_MASK;"
+    )
+    assert old in tg, "hmbirdgov_update_freq flag line not found"
+    tg = tg.replace(old, new, 1)
+    tg = tg.replace("rq->scx.cpuperf_target = 0;", "WRITE_ONCE(rq->scx.cpuperf_target, 0);")
+    p_gov.write_text(tg, encoding="utf-8")
+
+# 3. hmbird_kfunc.c: fix hb_bpf_is_ux under sched_ext & cross-CPU hb_bpf_cpuperf_set with magic bit
+tk = p_kf.read_text(encoding="utf-8")
+if "if (!test_task_is_fair(p))" in tk:
+    tk = tk.replace("if (!test_task_is_fair(p))", "if (p->prio < MAX_RT_PRIO || p->prio >= MAX_PRIO)", 1)
+if "HMBIRD_CPUFREQ_MAGIC_BIT" not in tk:
+    old = (
+        "\trq = cpu_rq(cpu);\n"
+        "\trq->scx.cpuperf_target = perf;\n\n"
+        "\trcu_read_lock_sched_notrace();\n"
+        "\tif (cpu == smp_processor_id() && raw_spin_is_locked(&rq->__lock)) {\n"
+        "\t\tif (rq->clock_update_flags < RQCF_ACT_SKIP)\n"
+        "\t\t\tupdate_rq_clock(rq);\n"
+        "\t\tcpufreq_update_util(rq, flags);\n"
+        "\t}\n"
+        "\trcu_read_unlock_sched_notrace();"
+    )
+    new = (
+        "\trq = cpu_rq(cpu);\n"
+        "\tWRITE_ONCE(rq->scx.cpuperf_target, perf);\n\n"
+        "\trcu_read_lock_sched_notrace();\n"
+        "\tif (cpu == smp_processor_id() && raw_spin_is_locked(&rq->__lock) &&\n"
+        "\t    rq->clock_update_flags < RQCF_ACT_SKIP)\n"
+        "\t\tupdate_rq_clock(rq);\n"
+        "\tcpufreq_update_util(rq, flags | HMBIRD_CPUFREQ_MAGIC_BIT);\n"
+        "\trcu_read_unlock_sched_notrace();"
+    )
+    assert old in tk, "hb_bpf_cpuperf_set block not found"
+    tk = tk.replace(old, new, 1)
+p_kf.write_text(tk, encoding="utf-8")
+
+# 4. cpufreq_walt.c: keep smooth 120Hz defaults on waltgov_init / hmbird->walt game-exit restore
+tw = p_walt.read_text(encoding="utf-8")
+if "/* OP13 120Hz smooth restore */" not in tw:
+    old = "\twaltgov_tunables_restore(policy);"
+    new = (
+        "\twaltgov_tunables_restore(policy);\n"
+        "\t/* OP13 120Hz smooth restore */\n"
+        "\tif (tunables->down_rate_limit_us < 12000)\n"
+        "\t\ttunables->down_rate_limit_us = 12000;\n"
+        "\tif (!tunables->hispeed_load || tunables->hispeed_load > 75)\n"
+        "\t\ttunables->hispeed_load = 75;\n"
+        "\ttunables->pl = 1;"
+    )
+    assert old in tw, "waltgov_tunables_restore call not found"
+    tw = tw.replace(old, new, 1)
+    p_walt.write_text(tw, encoding="utf-8")
+print("stage_sched_7311: applied HMBird II 3-bug fix + 120Hz WALT game-exit restore defaults")
+PY
 test -s walt/Kbuild && test -s hmbird/Kbuild && test -s cpu/sched/sched_assist/Kbuild || exit 1
 ln -s ../../cpu/sched/sched_assist/sa_common.h inc/linux/sa_common.h
 ln -s ../../cpu/cpufreq_bouncing/cpufreq_bouncing.h inc/linux/cpufreq_bouncing.h
