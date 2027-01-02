@@ -489,6 +489,22 @@
           <input type="number" id="tun-mp" min="10" max="90" value="55" />
         </div>
 
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="t_recomp">后台二次重压缩 (LZ4HC)</div>
+            <div class="item-desc" data-i18n="t_recomp_d">定期对冷压缩页做高压缩率重压（仅 7.3 支持）；16GB/24GB 收益极小且会增加后台耗电与动画掉帧，建议保持关闭。</div>
+          </div>
+          <input type="checkbox" class="toggle" id="tun-recomp" />
+        </div>
+
+        <div class="item-row">
+          <div class="item-text">
+            <div class="item-title" data-i18n="t_dedup">压缩页内容去重</div>
+            <div class="item-desc" data-i18n="t_dedup_d">对重复压缩页做哈希合并（仅 7.3 支持）；额外消耗 CPU 与功耗，建议保持关闭。</div>
+          </div>
+          <input type="checkbox" class="toggle" id="tun-dedup" />
+        </div>
+
       </div>
 
       <div class="section-label" data-i18n="sec_vm">流畅度与读写缓冲</div>

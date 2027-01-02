@@ -343,6 +343,10 @@
       gpu_uv_table_title: '当前 14 档 GPU 频点与 ARC 电压表',
       gpu_uv_table_unavailable: '未检测到 chaos_gpu_uv 节点',
       gpu_uv_apply_toast: '已应用 GPU 降压 -{n} 档',
+      t_recomp: '后台二次重压缩 (LZ4HC)',
+      t_recomp_d: '定期对冷压缩页做高压缩率重压（仅 7.3 支持）；16GB/24GB 收益极小且会增加后台耗电与动画掉帧，建议保持关闭。',
+      t_dedup: '压缩页内容去重',
+      t_dedup_d: '对重复压缩页做哈希合并（仅 7.3 支持）；额外消耗 CPU 与功耗，建议保持关闭。',
       gpu_uv_stock_toast: '已保持原厂 GPU 电压',
       gpu_uv_reset_toast: '已恢复原厂 GPU 电压',
       gpu_uv_failed: 'GPU 降压操作失败',
@@ -666,6 +670,10 @@
       gpu_uv_apply_toast: 'Applied GPU UV -{n} step',
       gpu_uv_stock_toast: 'GPU voltage kept at stock',
       gpu_uv_reset_toast: 'GPU voltage restored to stock',
+      t_recomp: 'Background Recompression (LZ4HC)',
+      t_recomp_d: 'Periodically recompresses cold pages with LZ4HC (7.3 only); minimal RAM gain on 16GB/24GB with extra power/jank cost. Keep off.',
+      t_dedup: 'Compressed Page Deduplication',
+      t_dedup_d: 'Deduplicates identical compressed pages via hashing (7.3 only); adds CPU/power overhead. Keep off.',
       gpu_uv_failed: 'GPU UV operation failed',
       confirm_title: 'Confirm Reset?',
       confirm_ok: 'Confirm Reset',
@@ -2175,6 +2183,10 @@
       document.getElementById('tun-ks').value = d.kswapd_swappiness;
       document.getElementById('tun-ds').value = d.direct_swappiness;
       document.getElementById('tun-mp').value = d.max_comp_pct;
+      const trc = document.getElementById('tun-recomp');
+      if (trc) trc.checked = Number(d.recomp) === 1;
+      const tdd = document.getElementById('tun-dedup');
+      if (tdd) tdd.checked = Number(d.dedup) === 1;
       document.getElementById('tun-wm').value = d.watermark_scale_factor;
       document.getElementById('tun-vfs').value = d.vfs_cache_pressure;
       document.getElementById('tun-dr').value = d.dirty_ratio;
@@ -2460,8 +2472,8 @@
         `kswapd_swappiness=${Number(document.getElementById('tun-ks').value) || 80}`,
         `direct_swappiness=${Number(document.getElementById('tun-ds').value) || 40}`,
         `max_comp_pct=${Number(document.getElementById('tun-mp').value) || 55}`,
-        'recomp=0',
-        'dedup=0',
+        `recomp=${document.getElementById('tun-recomp')?.checked ? 1 : 0}`,
+        `dedup=${document.getElementById('tun-dedup')?.checked ? 1 : 0}`,
         `watermark_scale_factor=${Number(document.getElementById('tun-wm').value) || 50}`,
         `vfs_cache_pressure=${Number(document.getElementById('tun-vfs').value) || 60}`,
         `dirty_ratio=${Number(document.getElementById('tun-dr').value) || 20}`,
