@@ -166,10 +166,12 @@ fi;
 split_boot;
 if [ -f "\$SPLITIMG/header" ]; then
 	hdr_changed=0;
+	hdr_has_cmdline=0;
 	hdr_new="";
 	while IFS= read -r hdr_line || [ -n "\$hdr_line" ]; do
 		case "\$hdr_line" in
 			cmdline=*)
+				hdr_has_cmdline=1;
 				set -f;
 				for hdr_tok in \${hdr_line#cmdline=}; do
 					if [ "\$hdr_tok" = "initcall_blacklist=qcom_geni_serial_init" ]; then
@@ -183,16 +185,32 @@ if [ -f "\$SPLITIMG/header" ]; then
 				;;
 		esac;
 	done < "\$SPLITIMG/header";
+	# Ensure all required OnePlus 13 7.3.11 boot cmdline parameters are present
+	# (Image keeps stock GKI CONFIG_CMDLINE for 491/491 split-BTF alignment; stock/6.18 boot headers lack these!)
+	req_cmdline="op13_modload_tolerate=1 driver_async_probe=synaptics_tcm_spi,synaptics_tcm_hbp oplus_bsp_synaptics_tcm2.async_probe=1 msm_drm.k618_bl_level=1433 printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 android_arch_task_struct_size=512 sched_proxy_exec=0 erofs.reserved_pages=64 restrict_cma_redirect=false sysctl.kernel.sched_util_clamp_min_rt_default=0 fw_devlink=on";
+	set -f;
+	for req_tok in \$req_cmdline; do
+		req_key="\${req_tok%%=*}=";
+		case " \$hdr_new " in
+			*" \$req_key"*) ;;
+			*) hdr_new="\${hdr_new:+\$hdr_new }\$req_tok"; hdr_changed=1 ;;
+		esac;
+	done;
+	set +f;
 	if [ "\$hdr_changed" = 1 ]; then
-		(while IFS= read -r hdr_line || [ -n "\$hdr_line" ]; do
-			case "\$hdr_line" in
-				cmdline=*) printf 'cmdline=%s\n' "\$hdr_new" || exit 1 ;;
-				*) printf '%s\n' "\$hdr_line" || exit 1 ;;
-			esac;
-		done) < "\$SPLITIMG/header" > "\$SPLITIMG/header.tmp" &&
+		if [ "\$hdr_has_cmdline" = 1 ]; then
+			(while IFS= read -r hdr_line || [ -n "\$hdr_line" ]; do
+				case "\$hdr_line" in
+					cmdline=*) printf 'cmdline=%s\n' "\$hdr_new" || exit 1 ;;
+					*) printf '%s\n' "\$hdr_line" || exit 1 ;;
+				esac;
+			done) < "\$SPLITIMG/header" > "\$SPLITIMG/header.tmp"
+		else
+			(cat "\$SPLITIMG/header"; printf 'cmdline=%s\n' "\$hdr_new") > "\$SPLITIMG/header.tmp"
+		fi &&
 			mv -f "\$SPLITIMG/header.tmp" "\$SPLITIMG/header" ||
 			{ rm -f "\$SPLITIMG/header.tmp"; abort "Failed to update boot header. Aborting..."; };
-		if is_zh; then ui_print "已移除 boot header 中过时的 initcall_blacklist=qcom_geni_serial_init"; else ui_print "Removed stale initcall_blacklist=qcom_geni_serial_init from boot header"; fi;
+		if is_zh; then ui_print "已写入 7.3.11 必需的 boot 启动参数 (op13_modload_tolerate / fw_devlink 等)"; else ui_print "Injected required 7.3.11 boot cmdline parameters (op13_modload_tolerate / fw_devlink / etc.)"; fi;
 	fi;
 fi;
 flash_boot;
