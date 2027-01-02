@@ -119,29 +119,26 @@ tk = p_kf.read_text(encoding="utf-8")
 if "if (!test_task_is_fair(p))" in tk:
     tk = tk.replace("if (!test_task_is_fair(p))", "if (p->prio < MAX_RT_PRIO || p->prio >= MAX_PRIO)", 1)
 if "HMBIRD_CPUFREQ_MAGIC_BIT" not in tk:
-    old = (
-        "\trq = cpu_rq(cpu);\n"
-        "\trq->scx.cpuperf_target = perf;\n\n"
-        "\trcu_read_lock_sched_notrace();\n"
+    assert "cpufreq_update_util(rq, flags);" in tk, "cpufreq_update_util(rq, flags) not found in hmbird_kfunc.c"
+    tk = tk.replace("rq->scx.cpuperf_target = perf;", "WRITE_ONCE(rq->scx.cpuperf_target, perf);", 1)
+    old_gated = (
         "\tif (cpu == smp_processor_id() && raw_spin_is_locked(&rq->__lock)) {\n"
         "\t\tif (rq->clock_update_flags < RQCF_ACT_SKIP)\n"
         "\t\t\tupdate_rq_clock(rq);\n"
         "\t\tcpufreq_update_util(rq, flags);\n"
-        "\t}\n"
-        "\trcu_read_unlock_sched_notrace();"
+        "\t}"
     )
-    new = (
-        "\trq = cpu_rq(cpu);\n"
-        "\tWRITE_ONCE(rq->scx.cpuperf_target, perf);\n\n"
-        "\trcu_read_lock_sched_notrace();\n"
-        "\tif (cpu == smp_processor_id() && raw_spin_is_locked(&rq->__lock) &&\n"
-        "\t    rq->clock_update_flags < RQCF_ACT_SKIP)\n"
-        "\t\tupdate_rq_clock(rq);\n"
-        "\tcpufreq_update_util(rq, flags | HMBIRD_CPUFREQ_MAGIC_BIT);\n"
-        "\trcu_read_unlock_sched_notrace();"
-    )
-    assert old in tk, "hb_bpf_cpuperf_set block not found"
-    tk = tk.replace(old, new, 1)
+    if old_gated in tk:
+        tk = tk.replace(
+            old_gated,
+            "\tif (cpu == smp_processor_id() && raw_spin_is_locked(&rq->__lock) &&\n"
+            "\t    rq->clock_update_flags < RQCF_ACT_SKIP)\n"
+            "\t\tupdate_rq_clock(rq);\n"
+            "\tcpufreq_update_util(rq, flags | HMBIRD_CPUFREQ_MAGIC_BIT);",
+            1,
+        )
+    else:
+        tk = tk.replace("cpufreq_update_util(rq, flags);", "cpufreq_update_util(rq, flags | HMBIRD_CPUFREQ_MAGIC_BIT);", 1)
 p_kf.write_text(tk, encoding="utf-8")
 
 # 4. cpufreq_walt.c: keep smooth 120Hz defaults on waltgov_init / hmbird->walt game-exit restore
