@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 6.18 Kernel Add-on Module v3.8
+# 6.18/7.3 Kernel Add-on Module v4.2
 # Unified service launcher: VM/memcomp tuning + HMBird II (private edition) + cvchg + uvctl + SVOOC/PLC guard.
 # Credits: palazik, walunt236, nakixii, aapplle.
 
@@ -32,11 +32,11 @@ set_status() {
 	klog "status: $en_tag"
 	[ -f "$PROP" ] || return
 	if is_zh; then
-		sed -i "s/^name=.*/name=6.18内核附加模块/" "$PROP"
-		sed -i "s|^description=.*|description=[${zh_tag}] 为6.18提供基础配置、快充/解容与WebUI面板。鸣谢：palazik、walunt236、nakixii、aapplle。|" "$PROP"
+		sed -i "s|^name=.*|name=6.18/7.3 内核附加模块|" "$PROP"
+		sed -i "s|^description=.*|description=[${zh_tag}] 为6.18/7.3提供基础配置、快充/解容与WebUI面板。鸣谢：palazik、walunt236、UserCrazyLove、firelzrd、nakixii、aapplle。|" "$PROP"
 	else
-		sed -i "s/^name=.*/name=6.18 Kernel Add-on Module/" "$PROP"
-		sed -i "s|^description=.*|description=[${en_tag}] Basic config, charging/battery unlock & WebUI for 6.18. Credits: palazik, walunt236, nakixii, aapplle.|" "$PROP"
+		sed -i "s|^name=.*|name=6.18/7.3 Kernel Add-on Module|" "$PROP"
+		sed -i "s|^description=.*|description=[${en_tag}] Basic config, charging/battery unlock & WebUI for 6.18/7.3. Credits: palazik, walunt236, UserCrazyLove, firelzrd, nakixii, aapplle.|" "$PROP"
 	fi
 }
 

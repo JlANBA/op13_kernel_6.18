@@ -1,5 +1,5 @@
 id=k618_kernel_tuning
-name=6.18内核附加模块
+name=6.18/7.3 内核附加模块
 version=v4.2
 versionCode=420
 author=Shaosu

@@ -10,7 +10,7 @@ cd "$ROOT"
 BOOT_FULL="$ROOT/out/boot/boot-full.img"
 KSU_KO="$ROOT/out/ksu-lkm/android17-6.18_kernelsu.ko"
 KSUD_BIN="$ROOT/tools/ksud-arm64"
-# Default to the open-source 6.18 Kernel Add-on Module (no proprietary HMBird files);
+# Default to the open-source 6.18/7.3 Kernel Add-on Module (no proprietary HMBird files);
 # can be overridden locally via TUNING_ZIP=... for private builds.
 OPEN_ADDON="$ROOT/out/6.18-Kernel-Addon-OpenSource-KSU.zip"
 if [ -z "${TUNING_ZIP:-}" ] && [ -x "$ROOT/scripts/build_addon.sh" ]; then
@@ -54,7 +54,7 @@ build_zip() {
 	if [ -n "$TUNING_ZIP" ] && [ -f "$TUNING_ZIP" ]; then
 		cp "$TUNING_ZIP" "$dir/k618_tuning.zip"
 		tuning_hook='
-### Install bundled 6.18 Kernel Add-on Module (only when KernelSU / module dir exists)
+### Install bundled 6.18/7.3 Kernel Add-on Module (only when KernelSU / module dir exists)
 if [ -f "$AKHOME/k618_tuning.zip" ]; then
 	_BUNDLED_PRIV=0
 	unzip -l "$AKHOME/k618_tuning.zip" 2>/dev/null | grep -q "bin/k618_tuner" && _BUNDLED_PRIV=1
@@ -67,21 +67,21 @@ if [ -f "$AKHOME/k618_tuning.zip" ]; then
 		if is_zh; then ui_print "检测到已安装私用版附加模块，跳过开源版覆盖！"; else ui_print "Personal Add-on detected; skipping OpenSource overwrite!"; fi;
 	elif [ -x /data/adb/ksud ]; then
 		ui_print " ";
-		if is_zh; then ui_print "正在安装内置 6.18 内核附加模块..."; else ui_print "Installing bundled 6.18 Kernel Add-on Module..."; fi;
+		if is_zh; then ui_print "正在安装内置 6.18/7.3 内核附加模块..."; else ui_print "Installing bundled 6.18/7.3 Kernel Add-on Module..."; fi;
 		rm -rf /data/adb/modules/op16_hmbird_plugin 2>/dev/null;
 		rm -f "$AKHOME/.ksu_rc";
 		( /data/adb/ksud module install "$AKHOME/k618_tuning.zip" 2>&1; echo $? > "$AKHOME/.ksu_rc" ) | while IFS= read -r _line; do
 			ui_print "${_line:- }";
 		done;
 		if [ "$(cat "$AKHOME/.ksu_rc" 2>/dev/null)" = "0" ]; then
-			if is_zh; then ui_print "6.18 内核附加模块已通过 ksud 安装！"; else ui_print "6.18 Kernel Add-on Module installed via ksud!"; fi;
+			if is_zh; then ui_print "6.18/7.3 内核附加模块已通过 ksud 安装！"; else ui_print "6.18/7.3 Kernel Add-on Module installed via ksud!"; fi;
 		else
 			if is_zh; then ui_print "警告：ksud 模块安装返回非零状态"; else ui_print "Warning: ksud module install returned non-zero"; fi;
 		fi;
 		rm -f "$AKHOME/.ksu_rc";
 	elif [ -d /data/adb/modules ]; then
 		ui_print " ";
-		if is_zh; then ui_print "正在解压内置 6.18 内核附加模块..."; else ui_print "Extracting bundled 6.18 Kernel Add-on Module..."; fi;
+		if is_zh; then ui_print "正在解压内置 6.18/7.3 内核附加模块..."; else ui_print "Extracting bundled 6.18/7.3 Kernel Add-on Module..."; fi;
 		MODID=$(unzip -p "$AKHOME/k618_tuning.zip" module.prop 2>/dev/null | sed -n "s/^id=//p" | tr -d "\r\n");
 		[ -n "$MODID" ] || MODID=k618_kernel_addon;
 		MODDIR="/data/adb/modules/$MODID";
@@ -89,7 +89,7 @@ if [ -f "$AKHOME/k618_tuning.zip" ]; then
 		unzip -oq "$AKHOME/k618_tuning.zip" -x "META-INF/*" -d "$MODDIR";
 		chmod 644 "$MODDIR/module.prop" "$MODDIR/sepolicy.rule" 2>/dev/null;
 		chmod 755 "$MODDIR/service.sh" "$MODDIR/bin/"* 2>/dev/null;
-		if is_zh; then ui_print "6.18 内核附加模块已解压到 $MODDIR！"; else ui_print "6.18 Kernel Add-on Module extracted to $MODDIR!"; fi;
+		if is_zh; then ui_print "6.18/7.3 内核附加模块已解压到 $MODDIR！"; else ui_print "6.18/7.3 Kernel Add-on Module extracted to $MODDIR!"; fi;
 	fi;
 fi;
 '

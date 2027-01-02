@@ -59,7 +59,7 @@
 
   const I18N = {
     zh: {
-      app_title: '6.18 内核控制台',
+      app_title: '6.18/7.3 内核控制台',
       batt_live: '实时电池与充电',
       soc: '电量',
       power: '实时功率',
@@ -86,7 +86,7 @@
       m_a2_t: '去锁容模式',
       m_a2_d: '恢复出厂 0 循环关机电压门槛，解除高循环后的渐进锁容。',
       m_b_t: '深度解容模式（一加 13 专用）',
-      m_b_d: '按需加载 6.18 解容驱动进行深度解锁，恢复原厂时自动卸载还原。',
+      m_b_d: '按需加载 6.18/7.3 解容驱动进行深度解锁，恢复原厂时自动卸载还原。',
       memcomp_card: 'memcomp 状态',
       memcomp_desc: '把后台不常用的内存实时压缩存放，减少杀后台并省电。',
       mc_orig: '压缩前',
@@ -337,7 +337,7 @@
       gpu_step_5_d: '高阶降压，请谨慎使用并观察稳定性。',
       gpu_step_6_d: '最大降压档位，可能触发自动回滚。',
       gpu_uv_boot: '开机自动应用',
-      gpu_uv_boot_d: '仅当开启并选择 1~6 档时，开机 6.18 分支自动热重载；默认关闭。',
+      gpu_uv_boot_d: '仅当开启并选择 1~6 档时，开机 6.18/7.3 分支自动热重载；默认关闭。',
       gpu_uv_apply: '立即应用',
       gpu_uv_reset: '恢复原厂',
       gpu_uv_table_title: '当前 14 档 GPU 频点与 ARC 电压表',
@@ -380,7 +380,7 @@
       idle: '待机中'
     },
     en: {
-      app_title: '6.18 Kernel Console',
+      app_title: '6.18/7.3 Kernel Console',
       batt_live: 'Battery & Charging',
       soc: 'Battery',
       power: 'Power',
@@ -407,7 +407,7 @@
       m_a2_t: 'Unlock Aging Cutoff',
       m_a2_d: 'Resets progressive cycle-aging cutoff back to factory 0-cycle level.',
       m_b_t: 'Deep Unlock Mode (OP13)',
-      m_b_d: 'Loads 6.18 driver on demand for deep unlock; auto-restores on stock reset.',
+      m_b_d: 'Loads 6.18/7.3 driver on demand for deep unlock; auto-restores on stock reset.',
       memcomp_card: 'memcomp Status',
       memcomp_desc: 'Compresses idle background apps in RAM to keep more apps alive and save power.',
       mc_orig: 'Before',
@@ -658,7 +658,7 @@
       gpu_step_5_d: 'High undervolt; use with care and watch stability.',
       gpu_step_6_d: 'Maximum undervolt; may trigger automatic rollback.',
       gpu_uv_boot: 'Apply on Boot',
-      gpu_uv_boot_d: 'Only when enabled with step 1-6, the 6.18 boot path re-applies it; off by default.',
+      gpu_uv_boot_d: 'Only when enabled with step 1-6, the 6.18/7.3 boot path re-applies it; off by default.',
       gpu_uv_apply: 'Apply Now',
       gpu_uv_reset: 'Restore Stock',
       gpu_uv_table_title: 'Current 14-Step GPU Frequency & ARC Voltage Table',
