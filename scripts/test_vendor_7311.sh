@@ -6,7 +6,7 @@ root=$PWD
 base=${VENDOR_BASE:-$root/../port/vendor}
 soc_work=$(realpath "${1:?supply verified SoC work directory}")
 media_work=$(realpath "${2:?supply verified media work directory}")
-release=$([[ $VARIANT == release ]] && echo 7.3.11-bushi.love || echo 7.3.11-bushi.love-$VARIANT)
+release=$([[ $VARIANT == release ]] && echo 7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k || echo 7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k-$VARIANT)
 
 test -s "$soc_work/verified.tsv"
 test -s "$media_work/verified.tsv"

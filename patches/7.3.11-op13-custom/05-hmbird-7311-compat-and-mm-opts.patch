@@ -1,0 +1,642 @@
+diff --git a/include/linux/sched.h b/include/linux/sched.h
+index 6a1c2ec7e..b0a623d63 100644
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -845,6 +845,32 @@ struct blocked_on_lock {
+ 	enum blocked_on_type type;
+ };
+ 
++#ifdef CONFIG_SCHED_BORE
++#define BORE_BC_TIMESTAMP_SHIFT 16
++
++struct bore_bc {
++	union {
++		struct {
++			u64		timestamp:	48;
++			u64		penalty:	16;
++		};
++		u64			value;
++	};
++};
++
++struct bore_ctx {
++	u64				burst_time;
++	u64				sleep_start;
++	u16				prev_penalty;
++	u16				curr_penalty;
++	u16				penalty;
++	bool			stop_update;
++	bool			futex_waiting;
++	struct bore_bc	subtree;
++	struct bore_bc	group;
++};
++#endif /* CONFIG_SCHED_BORE */
++
+ struct task_struct {
+ #ifdef CONFIG_THREAD_INFO_IN_TASK
+ 	/*
+@@ -874,7 +900,7 @@ struct task_struct {
+ 	struct alloc_tag		*alloc_tag;
+ #endif
+ 
+-	u8				on_cpu;
++	int				on_cpu;	/* op13: 4B signed int for ColorOS 17 HMBird II CO-RE compat */
+ 	u8				on_rq;
+ 	u8				is_blocked;
+ 	u8				__pad;
+@@ -908,6 +934,9 @@ struct task_struct {
+ #ifdef CONFIG_SCHED_CLASS_EXT
+ 	struct sched_ext_entity		scx;
+ #endif
++#ifdef CONFIG_SCHED_BORE
++	struct bore_ctx			bore;
++#endif /* CONFIG_SCHED_BORE */
+ 	const struct sched_class	*sched_class;
+ 
+ #ifdef CONFIG_SCHED_CORE
+diff --git a/kernel/bpf/verifier.c b/kernel/bpf/verifier.c
+index 001ddf99c..fc6cb2e17 100644
+--- a/kernel/bpf/verifier.c
++++ b/kernel/bpf/verifier.c
+@@ -5955,6 +5955,12 @@ BTF_TYPE_SAFE_RCU_OR_NULL(struct request_sock) {
+ 	struct sock *sk;
+ };
+ 
++BTF_TYPE_SAFE_RCU(struct rq) {
++	struct task_struct *donor;
++	struct task_struct *curr;
++	struct task_struct *idle;
++};
++
+ /* full trusted: these fields are trusted even outside of RCU CS and never NULL */
+ BTF_TYPE_SAFE_TRUSTED(struct bpf_iter_meta) {
+ 	struct seq_file *seq;
+@@ -6016,6 +6022,7 @@ static bool type_is_rcu(struct bpf_verifier_env *env,
+ 	BTF_TYPE_EMIT(BTF_TYPE_SAFE_RCU(struct cgroup));
+ 	BTF_TYPE_EMIT(BTF_TYPE_SAFE_RCU(struct css_set));
+ 	BTF_TYPE_EMIT(BTF_TYPE_SAFE_RCU(struct cgroup_subsys_state));
++	BTF_TYPE_EMIT(BTF_TYPE_SAFE_RCU(struct rq));
+ 
+ 	return btf_nested_type_is_trusted(&env->log, reg, field_name, btf_id, "__safe_rcu");
+ }
+@@ -6190,6 +6197,7 @@ static int check_ptr_to_btf_access(struct bpf_verifier_env *env,
+ 			if (type_is_rcu(env, reg, field_name, btf_id)) {
+ 				/* ignore __rcu tag and mark it MEM_RCU */
+ 				flag |= MEM_RCU;
++				flag &= ~PTR_UNTRUSTED;
+ 			} else if (flag & MEM_RCU ||
+ 				   type_is_rcu_or_null(env, reg, field_name, btf_id)) {
+ 				/* __rcu tagged pointers can be NULL */
+@@ -6205,6 +6213,12 @@ static int check_ptr_to_btf_access(struct bpf_verifier_env *env,
+ 				/* walking unknown pointers yields old deprecated PTR_TO_BTF_ID */
+ 				clear_trusted_flags(&flag);
+ 			}
++		} else if (!type_may_be_null(reg->type) &&
++			   type_is_rcu(env, reg, field_name, btf_id) &&
++			   !strcmp(field_name, "idle")) {
++			/* op13: rq->idle (per-CPU swapper) is immortal, trusted outside RCU CS */
++			flag |= PTR_TRUSTED;
++			flag &= ~PTR_UNTRUSTED;
+ 		} else {
+ 			/*
+ 			 * If not in RCU CS or MEM_RCU pointer can be NULL then
+@@ -6217,7 +6231,12 @@ static int check_ptr_to_btf_access(struct bpf_verifier_env *env,
+ 		}
+ 	} else {
+ 		/* Old compat. Deprecated */
+-		clear_trusted_flags(&flag);
++		if (in_rcu_cs(env) && type_is_rcu(env, reg, field_name, btf_id)) {
++			flag |= MEM_RCU;
++			flag &= ~PTR_UNTRUSTED;
++		} else {
++			clear_trusted_flags(&flag);
++		}
+ 	}
+ 
+ 	if (atype == BPF_READ && value_regno >= 0) {
+@@ -8013,20 +8032,22 @@ static bool scalars_exact_for_widen(const struct bpf_reg_state *rold,
+ }
+ 
+ static void maybe_widen_reg(struct bpf_verifier_env *env,
+-			    struct bpf_reg_state *rold, struct bpf_reg_state *rcur)
++			    struct bpf_reg_state *rold, struct bpf_reg_state *rcur,
++			    bool force)
+ {
+ 	if (rold->type != SCALAR_VALUE)
+ 		return;
+ 	if (rold->type != rcur->type)
+ 		return;
+-	if (rold->precise || rcur->precise || scalars_exact_for_widen(rold, rcur))
++	if ((!force && (rold->precise || rcur->precise)) || scalars_exact_for_widen(rold, rcur))
+ 		return;
+ 	__mark_reg_unknown(env, rcur);
+ }
+ 
+ static int widen_imprecise_scalars(struct bpf_verifier_env *env,
+ 				   struct bpf_verifier_state *old,
+-				   struct bpf_verifier_state *cur)
++				   struct bpf_verifier_state *cur,
++				   bool force)
+ {
+ 	struct bpf_func_state *fold, *fcur;
+ 	int i, fr, num_slots;
+@@ -8038,7 +8059,7 @@ static int widen_imprecise_scalars(struct bpf_verifier_env *env,
+ 		for (i = 0; i < MAX_BPF_REG; i++)
+ 			maybe_widen_reg(env,
+ 					&fold->regs[i],
+-					&fcur->regs[i]);
++					&fcur->regs[i], force);
+ 
+ 		num_slots = min(bpf_stack_nr_slots(fold), bpf_stack_nr_slots(fcur));
+ 		for (i = 0; i < num_slots; i++) {
+@@ -8048,7 +8069,7 @@ static int widen_imprecise_scalars(struct bpf_verifier_env *env,
+ 			if (!bpf_is_spilled_reg(old_ss) || !bpf_is_spilled_reg(cur_ss))
+ 				continue;
+ 
+-			maybe_widen_reg(env, &old_ss->spilled_ptr, &cur_ss->spilled_ptr);
++			maybe_widen_reg(env, &old_ss->spilled_ptr, &cur_ss->spilled_ptr, force);
+ 		}
+ 	}
+ 	return 0;
+@@ -8182,7 +8203,8 @@ static int process_iter_next_call(struct bpf_verifier_env *env, int insn_idx,
+ 		queued_iter->iter.state = BPF_ITER_STATE_ACTIVE;
+ 		queued_iter->iter.depth++;
+ 		if (prev_st)
+-			widen_imprecise_scalars(env, prev_st, queued_st);
++			widen_imprecise_scalars(env, prev_st, queued_st,
++						queued_iter->iter.depth >= 8);
+ 
+ 		queued_fr = queued_st->frame[queued_st->curframe];
+ 		mark_ptr_not_null_reg(&queued_fr->regs[BPF_REG_0]);
+@@ -9880,7 +9902,7 @@ static int btf_check_func_arg_match(struct bpf_verifier_env *env, int subprog,
+ 
+ 	ret = btf_prepare_func_args(env, subprog);
+ 	if (ret) {
+-		if (bpf_in_stack_arg_cnt(sub) > 0) {
++		if (bpf_in_stack_arg_cnt(sub) > 0 && bpf_subprog_is_global(env, subprog)) {
+ 			err = check_outgoing_stack_args(env, caller, sub->arg_cnt,
+ 							bpf_subprog_name(env, subprog),
+ 							NULL, NULL);
+@@ -9896,7 +9918,7 @@ static int btf_check_func_arg_match(struct bpf_verifier_env *env, int subprog,
+ 	ret = check_outgoing_stack_args(env, caller, sub->arg_cnt,
+ 					bpf_subprog_name(env, subprog), btf, args);
+ 	if (ret)
+-		return ret;
++		return bpf_subprog_is_global(env, subprog) ? ret : -EINVAL;
+ 
+ 	/* check that BTF function arguments match actual types that the
+ 	 * verifier sees.
+@@ -10668,7 +10690,7 @@ static int prepare_func_exit(struct bpf_verifier_env *env, int *insn_idx)
+ 	 */
+ 	prev_st = in_callback_fn ? find_prev_entry(env, state, *insn_idx) : NULL;
+ 	if (prev_st) {
+-		err = widen_imprecise_scalars(env, prev_st, state);
++		err = widen_imprecise_scalars(env, prev_st, state, false);
+ 		if (err)
+ 			return err;
+ 	}
+@@ -13336,6 +13358,13 @@ static int check_kfunc_args(struct bpf_verifier_env *env, struct bpf_call_arg_me
+ 			/* Only base_type is checked, further checks are done here */
+ 			if (base_type(reg->type) == PTR_TO_BTF_ID ||
+ 			    reg2btf_ids[base_type(reg->type)]) {
++				/* op13: restore 6.18 compat for unmarked module kfuncs (HMBird II) */
++				if (btf_is_module(meta->btf) && !is_kfunc_rcu(meta)) {
++					ret = process_kf_arg_ptr_to_btf_id(env, reg, ref_t, ref_tname, ref_id, meta, i, argno);
++					if (ret < 0)
++						return ret;
++					break;
++				}
+ 				if (!is_trusted_reg(env, reg) ||
+ 				    bpf_type_has_unsafe_modifiers(reg->type)) {
+ 					if (!is_kfunc_rcu(meta)) {
+@@ -17242,7 +17271,7 @@ static int check_cond_jmp_op(struct bpf_verifier_env *env,
+ 
+ 		queued_st->may_goto_depth++;
+ 		if (prev_st)
+-			widen_imprecise_scalars(env, prev_st, queued_st);
++			widen_imprecise_scalars(env, prev_st, queued_st, false);
+ 		*insn_idx += insn->off;
+ 		return 0;
+ 	}
+diff --git a/mm/compaction.c b/mm/compaction.c
+index acc34e4bc..1b1a785bf 100644
+--- a/mm/compaction.c
++++ b/mm/compaction.c
+@@ -81,6 +81,14 @@ static inline bool is_via_compact_memory(int order) { return false; }
+ #define COMPACTION_HPAGE_ORDER	(PMD_SHIFT - PAGE_SHIFT)
+ #endif
+ 
++#if defined(CONFIG_ARM64_CONTPTE) && PAGE_SHIFT == 12
++static int sysctl_compact_target_order = 4;
++#else
++static int sysctl_compact_target_order = COMPACTION_HPAGE_ORDER;
++#endif
++static int compact_target_order_min = 1;
++static int compact_target_order_max = COMPACTION_HPAGE_ORDER;
++
+ static struct page *mark_allocated_noprof(struct page *page, unsigned int order, gfp_t gfp_flags)
+ {
+ 	post_alloc_hook(page, order, __GFP_MOVABLE, ALLOC_DEFAULT);
+@@ -2219,7 +2227,7 @@ static bool kswapd_is_running(pg_data_t *pgdat)
+  */
+ static unsigned int fragmentation_score_zone(struct zone *zone)
+ {
+-	return extfrag_for_order(zone, COMPACTION_HPAGE_ORDER);
++	return extfrag_for_order(zone, READ_ONCE(sysctl_compact_target_order));
+ }
+ 
+ /*
+@@ -3356,6 +3364,15 @@ static const struct ctl_table vm_compaction[] = {
+ 		.extra1		= SYSCTL_ZERO,
+ 		.extra2		= SYSCTL_ONE,
+ 	},
++	{
++		.procname	= "compact_target_order",
++		.data		= &sysctl_compact_target_order,
++		.maxlen		= sizeof(int),
++		.mode		= 0644,
++		.proc_handler	= proc_dointvec_minmax,
++		.extra1		= &compact_target_order_min,
++		.extra2		= &compact_target_order_max,
++	},
+ };
+ 
+ static int __init kcompactd_init(void)
+@@ -3365,6 +3382,8 @@ static int __init kcompactd_init(void)
+ 	for_each_node_state(nid, N_MEMORY)
+ 		kcompactd_run(nid);
+ 	register_sysctl_init("vm", vm_compaction);
++	pr_info("kcompactd: proactive compact_target_order=%d\n",
++		sysctl_compact_target_order);
+ 	return 0;
+ }
+ subsys_initcall(kcompactd_init)
+diff --git a/mm/memory.c b/mm/memory.c
+index 3eed13c5b..68abf32cb 100644
+--- a/mm/memory.c
++++ b/mm/memory.c
+@@ -41,6 +41,7 @@
+ 
+ #include <linux/kernel_stat.h>
+ #include <linux/mm.h>
++#include <linux/ptshare.h>
+ #include <linux/mm_inline.h>
+ #include <linux/sched/mm.h>
+ #include <linux/sched/numa_balancing.h>
+@@ -76,6 +77,7 @@
+ #include <linux/ptrace.h>
+ #include <linux/vmalloc.h>
+ #include <linux/sched/sysctl.h>
++#include <linux/memcomp.h>
+ #include <linux/pgalloc.h>
+ #include <linux/uaccess.h>
+ 
+@@ -179,6 +181,10 @@ static void free_pte_range(struct mmu_gather *tlb, pmd_t *pmd,
+ {
+ 	pgtable_t token = pmd_pgtable(*pmd);
+ 	pmd_clear(pmd);
++
++	if (ptshare_free_pte_range(tlb, token, addr))
++		return;
++
+ 	pte_free_tlb(tlb, token, addr);
+ 	mm_dec_nr_ptes(tlb->mm);
+ }
+@@ -401,13 +407,40 @@ void free_pgtables(struct mmu_gather *tlb, struct unmap_desc *unmap)
+ 			vma_start_write(vma);
+ 		unlink_anon_vmas(vma);
+ 
++		if (unlikely(vma_is_ptshare_client(vma))) {
++			/*
++			 * Clear shared PMDs and flush this client's TLB before
++			 * unlinking from i_mmap so concurrent shadow-MM zaps
++			 * or reclaim cannot miss this client while another
++			 * thread still holds stale entries. Flush any prior
++			 * VMA batch first so tlb_update_vma_flags() sees an
++			 * empty batch and ranges do not merge across gaps.
++			 * Skip flushes on fullmm teardown because no user
++			 * threads remain.
++			 */
++			if (!tlb->fullmm) {
++				tlb_flush_mmu_tlbonly(tlb);
++				tlb_update_vma_flags(tlb, vma);
++			}
++			free_pgd_range(tlb, addr, vma->vm_end,
++				       unmap->pg_start, next ? next->vm_start : unmap->pg_end);
++			if (!tlb->fullmm)
++				tlb_flush_mmu_tlbonly(tlb);
++			unlink_file_vma_batch_init(&vb);
++			unlink_file_vma_batch_add(&vb, vma);
++			unlink_file_vma_batch_final(&vb);
++			vma = next;
++			continue;
++		}
++
+ 		unlink_file_vma_batch_init(&vb);
+ 		unlink_file_vma_batch_add(&vb, vma);
+ 
+ 		/*
+ 		 * Optimization: gather nearby vmas into one call down
+ 		 */
+-		while (next && next->vm_start <= vma->vm_end + PMD_SIZE) {
++		while (next && next->vm_start <= vma->vm_end + PMD_SIZE &&
++		       !vma_is_ptshare_client(next)) {
+ 			vma = next;
+ 			next = mas_find(mas, unmap->tree_end - 1);
+ 			if (unmap->mm_wr_locked)
+@@ -1028,6 +1061,17 @@ copy_nonpresent_pte(struct mm_struct *dst_mm, struct mm_struct *src_mm,
+ 			set_pte_at(src_mm, addr, src_pte, pte);
+ 		}
+ 		rss[MM_SWAPENTS]++;
++	} else if (softleaf_is_memcomp(entry)) {
++		if (!memcomp_entry_get(swp_offset(entry))) {
++			VM_WARN_ON_ONCE(1);
++			return -EBUSY;
++		}
++		mm_prepare_for_swap_entries(dst_mm);
++		rss[MM_SWAPENTS]++;
++		if (pte_swp_exclusive(orig_pte)) {
++			pte = pte_swp_clear_exclusive(orig_pte);
++			set_pte_at(src_mm, addr, src_pte, pte);
++		}
+ 	} else if (softleaf_is_migration(entry)) {
+ 		folio = softleaf_to_folio(entry);
+ 
+@@ -1915,6 +1959,15 @@ static inline int zap_nonpresent_ptes(struct mmu_gather *tlb,
+ 		nr = swap_pte_batch(pte, max_nr, ptent);
+ 		rss[MM_SWAPENTS] -= nr;
+ 		swap_put_entries_direct(entry, nr);
++	} else if (softleaf_is_memcomp(entry)) {
++		if (!should_zap_cows(details))
++			return 1;
++
++		nr = memcomp_pte_batch(pte, max_nr);
++		if (!nr)
++			nr = 1;
++		rss[MM_SWAPENTS] -= nr;
++		memcomp_invalidate_nr(swp_offset(entry), nr);
+ 	} else if (softleaf_is_migration(entry)) {
+ 		struct folio *folio = softleaf_to_folio(entry);
+ 
+@@ -2050,7 +2103,8 @@ static unsigned long zap_pte_range(struct mmu_gather *tlb,
+ 				unsigned long addr, unsigned long end,
+ 				struct zap_details *details)
+ {
+-	bool can_reclaim_pt = pte_table_reclaim_possible(addr, end, details);
++	bool can_reclaim_pt = !vma_is_ptshare_shadow(vma) &&
++			      pte_table_reclaim_possible(addr, end, details);
+ 	bool force_flush = false, force_break = false;
+ 	struct mm_struct *mm = tlb->mm;
+ 	int rss[NR_MM_COUNTERS];
+@@ -2253,6 +2307,9 @@ static void __zap_vma_range(struct mmu_gather *tlb, struct vm_area_struct *vma,
+ 		unsigned long next, addr = start;
+ 		pgd_t *pgd;
+ 
++		/* The shadow VMA is the sole owner of the shared PTEs. */
++		if (unlikely(vma_is_ptshare_client(vma)))
++			return;
+ 		tlb_start_vma(tlb, vma);
+ 		pgd = pgd_offset(vma->vm_mm, addr);
+ 		do {
+@@ -4962,7 +5019,9 @@ vm_fault_t do_swap_page(struct vm_fault *vmf)
+ 
+ 	entry = softleaf_from_pte(vmf->orig_pte);
+ 	if (unlikely(!softleaf_is_swap(entry))) {
+-		if (softleaf_is_migration(entry)) {
++		if (softleaf_is_memcomp(entry)) {
++			ret = memcomp_load(vmf, NULL);
++		} else if (softleaf_is_migration(entry)) {
+ 			migration_entry_wait(vma->vm_mm, vmf->pmd,
+ 					     vmf->address);
+ 		} else if (softleaf_is_device_exclusive(entry)) {
+@@ -5530,6 +5589,28 @@ static vm_fault_t do_anonymous_page(struct vm_fault *vmf)
+ 		goto unlock;
+ 	}
+ 
++	/*
++	 * op13: a write fault that userfaultfd will handle (ART's compacting GC
++	 * takes them all the time) is handed over before a folio is allocated and
++	 * zeroed, only to be freed again below.
++	 */
++	if (unlikely(userfaultfd_missing(vma))) {
++		vmf->pte = pte_offset_map_lock(vma->vm_mm, vmf->pmd,
++					       vmf->address, &vmf->ptl);
++		if (!vmf->pte)
++			return 0;
++		if (vmf_pte_changed(vmf)) {
++			update_mmu_tlb(vma, vmf->address, vmf->pte);
++			pte_unmap_unlock(vmf->pte, vmf->ptl);
++			return 0;
++		}
++		ret = check_stable_address_space(vma->vm_mm);
++		pte_unmap_unlock(vmf->pte, vmf->ptl);
++		if (ret)
++			return ret;
++		return handle_userfault(vmf, VM_UFFD_MISSING);
++	}
++
+ 	/* Allocate our own private page. */
+ 	ret = vmf_anon_prepare(vmf);
+ 	if (ret)
+@@ -6012,6 +6093,10 @@ static vm_fault_t do_fault_around(struct vm_fault *vmf)
+ 	pgoff_t from_pte, to_pte;
+ 	vm_fault_t ret;
+ 
++	/* op13: 128 KB around a code fault, two contiguous-PTE ranges */
++	if ((vmf->vma->vm_flags & VM_EXEC) && nr_pages >= 2 && nr_pages < 32)
++		nr_pages = 32;
++
+ 	/* The PTE offset of the start address, clamped to the VMA. */
+ 	from_pte = max(ALIGN_DOWN(pte_off, nr_pages),
+ 		       pte_off - min(pte_off, vma_off));
+@@ -6578,7 +6663,7 @@ static void fix_spurious_fault(struct vm_fault *vmf,
+  * and our return value.
+  * See filemap_fault() and __folio_lock_or_retry().
+  */
+-static vm_fault_t handle_pte_fault(struct vm_fault *vmf)
++vm_fault_t handle_pte_fault(struct vm_fault *vmf)
+ {
+ 	pte_t entry;
+ 
+@@ -6731,6 +6816,13 @@ static vm_fault_t __handle_mm_fault(struct vm_area_struct *vma,
+ 	if (pud_trans_unstable(vmf.pud))
+ 		goto retry_pud;
+ 
++	if (unlikely(vma_is_ptshare_client(vma))) {
++		ret = ptshare_handle_mm_fault(&vmf);
++		if (fault_drops_lock(ret, flags))
++			release_fault_lock(&vmf);
++		return ret;
++	}
++
+ 	if (pmd_none(*vmf.pmd) &&
+ 	    thp_vma_allowable_order(vma, vm_flags, TVA_PAGEFAULT, PMD_ORDER)) {
+ 		ret = create_huge_pmd(&vmf);
+@@ -7323,7 +7415,7 @@ static int __access_remote_vm(struct mm_struct *mm, unsigned long addr,
+ 		void *maddr;
+ 		struct folio *folio;
+ 		struct vm_area_struct *vma = NULL;
+-		struct page *page = get_user_page_vma_remote(mm, addr,
++		struct page *page = ptshare_get_user_page_vma_remote(mm, addr,
+ 							     gup_flags, &vma);
+ 
+ 		if (IS_ERR(page)) {
+diff --git a/mm/userfaultfd.c b/mm/userfaultfd.c
+index 39bbfe2f5..941f51f34 100644
+--- a/mm/userfaultfd.c
++++ b/mm/userfaultfd.c
+@@ -16,6 +16,7 @@
+ #include <linux/rmap.h>
+ #include <linux/swap.h>
+ #include <linux/leafops.h>
++#include <linux/memcomp.h>
+ #include <linux/userfaultfd_k.h>
+ #include <linux/mmu_notifier.h>
+ #include <linux/hugetlb.h>
+@@ -1410,7 +1411,7 @@ static int move_swap_pte(struct mm_struct *mm, struct vm_area_struct *dst_vma,
+ 	if (src_folio) {
+ 		folio_move_anon_rmap(src_folio, dst_vma);
+ 		src_folio->index = linear_anon_page_index(dst_vma, dst_addr);
+-	} else {
++	} else if (si) {	/* no si: a memcomp token, which has no swap cache */
+ 		/*
+ 		 * Check if the swap entry is cached after acquiring the src_pte
+ 		 * lock. Otherwise, we might miss a newly loaded swap cache folio.
+@@ -1497,6 +1498,9 @@ static long move_pages_ptes(struct mm_struct *mm, pmd_t *dst_pmd, pmd_t *src_pmd
+ 	struct folio *src_folio = NULL;
+ 	struct mmu_notifier_range range;
+ 	long ret = 0;
++	swp_entry_t memcomp_checked_entry = { };
++	bool memcomp_token_checked = false;
++	struct memcomp_ref memcomp_checked_ref = { };
+ 
+ 	mmu_notifier_range_init(&range, MMU_NOTIFY_CLEAR, 0, mm,
+ 				src_addr, src_addr + len);
+@@ -1584,6 +1588,7 @@ static long move_pages_ptes(struct mm_struct *mm, pmd_t *dst_pmd, pmd_t *src_pmd
+ 		 */
+ 		if (!src_folio) {
+ 			struct folio *folio;
++			struct page *page;
+ 			bool locked;
+ 
+ 			/*
+@@ -1597,8 +1602,20 @@ static long move_pages_ptes(struct mm_struct *mm, pmd_t *dst_pmd, pmd_t *src_pmd
+ 				goto out;
+ 			}
+ 
+-			folio = vm_normal_folio(src_vma, src_addr, orig_src_pte);
+-			if (!folio || !PageAnonExclusive(&folio->page)) {
++			/*
++			 * Check the page to be moved, not the first of its
++			 * folio.  try_to_unmap() unshares a large folio page
++			 * by page into swap entries, so while
++			 * reclaim holds it, or after reclaim gave up partway,
++			 * the first page can have lost its exclusive flag
++			 * when this one has not.  While reclaim still holds
++			 * the folio, the trylock below sends a large one back
++			 * with -EAGAIN; once the folio is split they are the
++			 * same.
++			 */
++			page = vm_normal_page(src_vma, src_addr, orig_src_pte);
++			folio = page ? page_folio(page) : NULL;
++			if (!folio || !PageAnonExclusive(page)) {
+ 				spin_unlock(src_ptl);
+ 				ret = -EBUSY;
+ 				goto out;
+@@ -1667,6 +1684,64 @@ static long move_pages_ptes(struct mm_struct *mm, pmd_t *dst_pmd, pmd_t *src_pmd
+ 		struct folio *folio = NULL;
+ 		const softleaf_t entry = softleaf_from_pte(orig_src_pte);
+ 
++		if (softleaf_is_memcomp(entry)) {
++			int resident;
++
++			if (!pte_swp_exclusive(orig_src_pte)) {
++				ret = -EBUSY;
++				goto out;
++			}
++			if (!swp_offset(entry)) {
++				ret = move_swap_pte(mm, dst_vma, dst_addr, src_addr,
++						    dst_pte, src_pte, orig_dst_pte,
++						    orig_src_pte, dst_pmd, dst_pmdval,
++						    dst_ptl, src_ptl, NULL, NULL, entry);
++				goto out;
++			}
++			if (!memcomp_token_checked ||
++			    memcomp_checked_entry.val != entry.val) {
++				if (memcomp_checked_ref.slot)
++					memcomp_entry_resident_put(&memcomp_checked_ref);
++				pte_unmap(src_pte);
++				pte_unmap(dst_pte);
++				dst_pte = NULL;
++				src_pte = NULL;
++				resident = memcomp_entry_resident_get(swp_offset(entry),
++								      &memcomp_checked_ref);
++				if (resident < 0) {
++					ret = resident;
++					goto out;
++				}
++				if (resident) {
++					struct vm_fault vmf = {
++						.vma = src_vma,
++						.address = src_addr,
++						.pgoff = linear_anon_page_index(src_vma, src_addr),
++						.pmd = src_pmd,
++						.orig_pte = orig_src_pte,
++					};
++
++					ret = memcomp_restore_resident(&vmf,
++								       &memcomp_checked_ref);
++					memcomp_token_checked = false;
++					if (!ret)
++						goto retry;
++					goto out;
++				}
++				if (!memcomp_checked_ref.slot) {
++					ret = -EAGAIN;
++					goto out;
++				}
++				memcomp_checked_entry = entry;
++				memcomp_token_checked = true;
++				goto retry;
++			}
++			ret = move_swap_pte(mm, dst_vma, dst_addr, src_addr,
++					    dst_pte, src_pte, orig_dst_pte,
++					    orig_src_pte, dst_pmd, dst_pmdval,
++					    dst_ptl, src_ptl, NULL, NULL, entry);
++			goto out;
++		}
+ 		if (softleaf_is_migration(entry)) {
+ 			pte_unmap(src_pte);
+ 			pte_unmap(dst_pte);
+@@ -1729,6 +1804,8 @@ static long move_pages_ptes(struct mm_struct *mm, pmd_t *dst_pmd, pmd_t *src_pmd
+ 	}
+ 
+ out:
++	if (memcomp_checked_ref.slot)
++		memcomp_entry_resident_put(&memcomp_checked_ref);
+ 	if (src_folio) {
+ 		folio_unlock(src_folio);
+ 		folio_put(src_folio);
+@@ -2185,7 +2262,7 @@ static bool vma_can_userfault(struct vm_area_struct *vma, vm_flags_t vm_flags,
+ {
+ 	const struct vm_uffd_ops *ops = vma_uffd_ops(vma);
+ 
+-	if (vma->vm_flags & (VM_DROPPABLE | VM_SHADOW_STACK))
++	if (vma->vm_flags & (VM_DROPPABLE | VM_SHADOW_STACK | VM_PT_SHARED))
+ 		return false;
+ 
+ 	if (!is_vm_hugetlb_page(vma) && (vma->vm_flags & VM_SPECIAL))
+@@ -3691,6 +3768,13 @@ static __always_inline void wake_userfault(struct userfaultfd_ctx *ctx,
+ 	unsigned seq;
+ 	bool need_wakeup;
+ 
++	/*
++	 * op13: with UFFD_FEATURE_SIGBUS handle_userfault() never queues a waiter,
++	 * and the features are set once: nobody to wake.
++	 */
++	if (ctx->features & UFFD_FEATURE_SIGBUS)
++		return;
++
+ 	/*
+ 	 * To be sure waitqueue_active() is not reordered by the CPU
+ 	 * before the pagetable update, use an explicit SMP memory

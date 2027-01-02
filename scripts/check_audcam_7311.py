@@ -9,7 +9,7 @@ import sys
 work = Path(sys.argv[1]).resolve()
 vendor_work = Path(sys.argv[2]).resolve()
 variant = os.environ.get('VARIANT', 'test2')
-rel = '7.3.11-bushi.love' if variant == 'release' else f'7.3.11-bushi.love-{variant}'
+rel = '7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k' if variant == 'release' else f'7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k-{variant}'
 stage = work / f'stage/lib/modules/{rel}/updates'
 
 

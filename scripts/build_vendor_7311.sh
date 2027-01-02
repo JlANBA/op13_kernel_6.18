@@ -8,7 +8,7 @@ C=$K/src/$([[ $variant == release ]] && echo common-test4-mc || ([[ $variant == 
 O=$K/out/gki-7311-$variant
 export KBUILD_KCONFIG="$O/Kconfig.pjz110"
 
-T=$(realpath "${VENDOR_SRC:-$K/../port/vendor}")
+T=$(realpath "${VENDOR_SRC:-$K/out/vendor-7311-local/vendor}")
 MEDIA_WORK=$(realpath "${MEDIA_WORK:?set MEDIA_WORK to verified test2 media work dir}")
 SOC_WORK=$(realpath "${SOC_WORK:?set SOC_WORK to verified test2 SoC work dir}")
 MEDIA_SRC=$MEDIA_WORK/media
@@ -18,8 +18,7 @@ L=${VENDOR_LOG:-$OUT/logs}
 OBJ=$OUT/obj
 mkdir -p "$L" "$OBJ"
 
-export PATH=/usr/lib/llvm-22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-export RUSTUP_TOOLCHAIN=1.98.1 LIBCLANG_PATH=/usr/lib/llvm-22/lib LC_ALL=C.UTF-8
+source "$(dirname "${BASH_SOURCE[0]}")/toolchain_7311.sh"
 unset KBUILD_MODPOST_WARN KBUILD_MODPOST_NOFINAL KBUILD_EXTRA_SYMBOLS
 
 # Base Module.symvers: SoC + all 15 Media subprojects

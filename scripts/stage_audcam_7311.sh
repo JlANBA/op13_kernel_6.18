@@ -5,8 +5,8 @@ export VARIANT=${VARIANT:-test2}
 work=$(realpath "$1")
 vendor_work=$(realpath "$2")
 out=$PWD/out/gki-7311-$VARIANT
-release=$([[ $VARIANT == release ]] && echo 7.3.11-bushi.love || echo 7.3.11-bushi.love-$VARIANT)
-export PATH=/usr/lib/llvm-22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+release=$([[ $VARIANT == release ]] && echo 7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k || echo 7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k-$VARIANT)
+source "$(dirname "${BASH_SOURCE[0]}")/toolchain_7311.sh"
 
 rm -rf "$work/stage" "$work/soc" "$work/media" "$work/vendor_work"
 cp -a "$vendor_work/stage" "$work/stage"

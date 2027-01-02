@@ -15,7 +15,7 @@ test -s "$CONF" && test -s "$S/Module.symvers" && test -s "$O/Module.symvers" ||
 test -s "$O/vmlinux" && test -s "$O/Kconfig.pjz110" && test -x "$O/scripts/sign-file" &&
     test -s "$O/certs/signing_key.pem" && test -s "$O/certs/signing_key.x509" || exit 2
 REL=$(head -1 "$O/include/config/kernel.release")
-[[ "$REL" == 7.3.11-bushi.love ]] || { echo "sched: wrong release $REL" >&2; exit 1; }
+[[ "$REL" == 7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k ]] || { echo "sched: wrong release $REL" >&2; exit 1; }
 for opt in ARM64 RUST MODULES MODULE_SIG_SHA256 TRACEPOINTS SCHED_CLASS_EXT SCHED_BORE ANDROID_VENDOR_HOOKS ANDROID_VENDOR_OEM_DATA \
         ANDROID_BINDER_IPC_RUST ARCH_WANTS_DYNAMIC_TASK_STRUCT CGROUP_SCHED FAIR_GROUP_SCHED \
         SYSCTL UCLAMP_TASK BPF_SYSCALL DEBUG_INFO_BTF DEBUG_INFO_BTF_MODULES MODULE_SIG MODVERSIONS; do

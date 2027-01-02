@@ -14,7 +14,7 @@ esac
 out=$root/out/gki-7311$suffix
 if [[ $suffix ]]; then export KBUILD_KCONFIG="$out/Kconfig.pjz110"; fi
 base=${SOC_BASE:-$root/../port/soc}
-release=$([[ ${VARIANT:-test1} == release ]] && echo 7.3.11-bushi.love || echo 7.3.11-bushi.love-${VARIANT:-test1})
+release=$([[ ${VARIANT:-test1} == release ]] && echo 7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k || echo 7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k-${VARIANT:-test1})
 test "$(git -C "$base" rev-parse 'd46605817eb914bbda210c507bf4771bd5693d1b^{tree}')" = eb786a0898a378faddaf71913e220fda0610b4ca
 if [[ ${VARIANT:-test1} != test4 && ${VARIANT:-test1} != test4b && ${VARIANT:-test1} != release ]]; then test "$(git -C "$src" rev-parse 'HEAD^{tree}')" = 02acd9f48d89ea3de6ece4e01214f010626d5622; fi
 test "$(head -1 "$out/include/config/kernel.release")" = "$release"
@@ -37,8 +37,7 @@ git -C "$base" archive d46605817eb914bbda210c507bf4771bd5693d1b | tar -x -C "$wo
  cmp drivers/char/hw_random/qcom-rng.c "$src/drivers/char/hw_random/qcom-rng.c"
  test "$(grep -c '^obj-m ' Kbuild)" = 249
 )
-export PATH=/usr/lib/llvm-22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-export RUSTUP_TOOLCHAIN=1.98.1 LIBCLANG_PATH=/usr/lib/llvm-22/lib LC_ALL=C.UTF-8
+source "$(dirname "${BASH_SOURCE[0]}")/toolchain_7311.sh"
 unset KBUILD_MODPOST_WARN KBUILD_EXTRA_SYMBOLS KBUILD_MODPOST_NOFINAL
 python3 -I scripts/verify_gki_7311.py "$gki"
 build_soc() {

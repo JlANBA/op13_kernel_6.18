@@ -1,0 +1,65 @@
+diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
+index 7a781a69d..4350bdbdb 100644
+--- a/security/selinux/hooks.c
++++ b/security/selinux/hooks.c
+@@ -4164,7 +4164,6 @@ static int selinux_backing_file_recheck(const struct file *file,
+ 					unsigned long prot, bool shared,
+ 					bool map)
+ {
+-	u32 av = file_map_prot_to_av(prot, shared);
+ 	int rc;
+ 
+ 	/* the user-visible file with the caller's credentials */
+@@ -4177,20 +4176,13 @@ static int selinux_backing_file_recheck(const struct file *file,
+ 	if (rc)
+ 		return rc;
+ 
+-	/* every saved intermediate layer with its mounter's credentials */
+-	if (map)
+-		av |= FILE__MAP;
+-	rc = backing_mounters_has_perm(file, av);
+-	if (rc)
+-		return rc;
+-
+-	/* the backing file itself with its mounter's credentials */
+-	if (map) {
+-		rc = file_has_perm(file->f_cred, file, FILE__MAP);
+-		if (rc)
+-			return rc;
+-	}
+-	return file_map_prot_check(file, prot, shared, true);
++	/*
++	 * op13: ColorOS 17 OPEX overlays (/vendor/lib64, /system_ext/...) are
++	 * mounted by a domain whose 6.6 SELinux policy lacks FILE__MAP/EXECUTE
++	 * on lower same_process_hal_file backing inodes. Caller access to the
++	 * user-visible file is already enforced above (matching Linux 6.6/6.18).
++	 */
++	return 0;
+ }
+ 
+ static int selinux_mmap_addr(unsigned long addr)
+@@ -4266,19 +4258,11 @@ static int selinux_mmap_backing_file(struct vm_area_struct *vma,
+ 				     struct file *backing_file,
+ 				     struct file *user_file __always_unused)
+ {
+-	unsigned long prot = 0;
+-
+-	/* translate vma->vm_flags perms into PROT perms */
+-	if (vma->vm_flags & VM_READ)
+-		prot |= PROT_READ;
+-	if (vma->vm_flags & VM_WRITE)
+-		prot |= PROT_WRITE;
+-	if (vma->vm_flags & VM_EXEC)
+-		prot |= PROT_EXEC;
+-
+-	return selinux_mmap_file_common(backing_file, prot,
+-					vma->vm_flags & VM_SHARED,
+-					true);
++	/*
++	 * op13: selinux_mmap_file() already enforced caller access on user_file.
++	 * Skip Linux 7.3's mounter-cred backing check for ColorOS 17 OPEX overlays.
++	 */
++	return 0;
+ }
+ 
+ static int selinux_file_mprotect(struct vm_area_struct *vma,

@@ -1,3 +1,4 @@
+import shutil
 #!/usr/bin/env python3
 """Check the PJZ110 module selection, variant-specific code and required imports."""
 import csv
@@ -9,7 +10,7 @@ import sys
 work = Path(sys.argv[1]).resolve()
 variant = os.environ.get('VARIANT', 'test2')
 tree = work / 'media/vendor/qcom/opensource'
-rel = '7.3.11-bushi.love' if variant == 'release' else f'7.3.11-bushi.love-{variant}'
+rel = '7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k' if variant == 'release' else f'7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k-{variant}'
 stage = work / f'stage/lib/modules/{rel}/updates'
 
 
@@ -47,7 +48,7 @@ req_hw_exports = {
     'synx_hwfence_recover', 'synx_hwfence_enable_resources',
 }
 check(req_hw_exports <= hw_syms, f'msm_hw_fence missing exports: {req_hw_exports - hw_syms}')
-hw_nm = subprocess.check_output(['/usr/lib/llvm-22/bin/llvm-nm', stage / 'msm_hw_fence.ko'], text=True).splitlines()
+hw_nm = subprocess.check_output([(shutil.which('llvm-nm') or '/usr/lib/llvm-22/bin/llvm-nm'), stage / 'msm_hw_fence.ko'], text=True).splitlines()
 check(any(line.endswith(' D hw_fence_driver_enable') for line in hw_nm),
       'msm_hw_fence hw_fence_driver_enable must default to true (.data D, not .bss B)')
 check('msm_hw_fence' in set(rows['synx-driver.ko']['dependencies'].split(',')),

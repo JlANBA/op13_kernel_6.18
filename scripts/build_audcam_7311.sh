@@ -8,7 +8,7 @@ C=$K/src/$([[ $variant == release ]] && echo common-test4-mc || ([[ $variant == 
 O=$K/out/gki-7311-$variant
 export KBUILD_KCONFIG="$O/Kconfig.pjz110"
 
-T=$(realpath "${AUDCAM_SRC:-$K/../port/audcam}")
+T=$(realpath "${AUDCAM_SRC:-$K/out/audcam-7311-local/audcam}")
 VENDOR_WORK=$(realpath "${VENDOR_WORK:?set VENDOR_WORK to verified test3 vendor work dir}")
 MEDIA_SRC=$(realpath "$VENDOR_WORK/media")
 SOC_WORK=$(realpath "${SOC_WORK:?set SOC_WORK to verified test2 SoC work dir}")
@@ -18,8 +18,7 @@ L=${AUDCAM_LOG:-$OUT/logs}
 OBJ=$OUT/obj
 mkdir -p "$L" "$OBJ"
 
-export PATH=/usr/lib/llvm-22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-export RUSTUP_TOOLCHAIN=1.98.1 LIBCLANG_PATH=/usr/lib/llvm-22/lib LC_ALL=C.UTF-8
+source "$(dirname "${BASH_SOURCE[0]}")/toolchain_7311.sh"
 unset KBUILD_MODPOST_WARN KBUILD_MODPOST_NOFINAL KBUILD_EXTRA_SYMBOLS
 
 # Base Module.symvers: SoC + Media + test3 Vendor (56)

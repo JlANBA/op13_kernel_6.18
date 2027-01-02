@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = os.environ.get("OP13_POWER_TARGET", "ksu2")
-REL = "7.3.11-bushi.love" if TARGET == "release" else "7.3.11-bushi.love-test4b"
+REL = "7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k" if TARGET == "release" else "7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k-test4b"
 LABEL = "7.3.11" if TARGET == "release" else "test4b"
 OUT = ROOT / ("out/power-7311-release" if TARGET == "release" else "out/power-7311")
 ZIP = OUT / "power" / f"bushi_power-v1.1.1-{REL}.zip"

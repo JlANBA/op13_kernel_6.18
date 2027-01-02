@@ -13,15 +13,14 @@ case ${VARIANT:-test1} in
 esac
 O=$K/out/gki-7311$suffix
 if [[ $suffix ]]; then export KBUILD_KCONFIG="$O/Kconfig.pjz110"; fi
-T=$(realpath "${MEDIA_SRC:-$K/../port/media}")
+T=$(realpath "${MEDIA_SRC:-$K/out/media-7311-local/media}")
 V=$T/vendor/qcom/opensource
 S=$(realpath "${SOC_WORK:?select verified SoC work}/soc")
 L=${MEDIA_LOG:-$T/logs}
 mkdir -p "$L"
 : > "$L/dirs"
 test -s "$S/Module.symvers"
-export PATH=/usr/lib/llvm-22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-export RUSTUP_TOOLCHAIN=1.98.1 LIBCLANG_PATH=/usr/lib/llvm-22/lib LC_ALL=C.UTF-8
+source "$(dirname "${BASH_SOURCE[0]}")/toolchain_7311.sh"
 unset KBUILD_MODPOST_WARN KBUILD_MODPOST_NOFINAL KBUILD_EXTRA_SYMBOLS
 inc="-nostdinc -I$T -I$V -I$S/include -I$S/include/uapi"
 for i in synx-kernel/{msm/synx,include,include/uapi,include/uapi/synx/media} \
@@ -29,15 +28,15 @@ for i in synx-kernel/{msm/synx,include,include/uapi,include/uapi/synx/media} \
     securemsm-kernel/{hdcp,include,include/linux} securemsm-kernel dsp-kernel/include; do
     inc+=" -I$V/$i"
 done
-declare -A dirs=([synx]=synx-kernel [graphics]=graphics-kernel [secure]=securemsm-kernel
+declare -A dirs=([synx]=synx-kernel [synx_core]=synx-core [graphics]=graphics-kernel [secure]=securemsm-kernel
     [sync]=mm-drivers/sync_fence [ext]=mm-drivers/msm_ext_display [hw]=mm-drivers/hw_fence
     [mmrm]=mmrm-driver [dsp]=dsp-kernel [hfi]=mm-drivers/hfi_core [board]=board [display]=display-drivers)
 dirs[fw]=kernelFwUpdate
 dirs[olc]=olc
 dirs[custom]=oplus_touchscreen_v2
 dirs[touch]=synaptics_hbp
-# Build hw_fence before synx so synx-driver resolves real synx_hwfence_* inter-op symbols.
-order=(hw synx graphics secure sync ext mmrm dsp hfi board display fw olc custom touch)
+# Build secure, synx_core, hw_fence before synx so synx-driver resolves real synx_impl & synx_hwfence_* symbols.
+order=(secure synx_core sync ext hw synx mmrm dsp hfi graphics board display fw olc custom touch)
 sym=$S/Module.symvers
 failed=0
 for n in "${order[@]}"; do
@@ -54,13 +53,22 @@ for n in "${order[@]}"; do
     extra="$inc"
     flags="-Wno-error -include $T/tp-autoconf.h"
     case $n in
+        synx_core)
+            if [[ ! -d "$d" ]]; then continue; fi
+            opts=(SYNX_IMPL_ROOT="$d" SYNX_KERNEL_ROOT="$V/synx-kernel")
+            flags+=" -DCONFIG_SYNX_IMPL=1";;
         synx)
             opts=(SYNX_ROOT="$d" CONFIG_QTI_HW_FENCE=y)
-            flags+=" -DTARGET_SYNX_ENABLE=1 -DCONFIG_QTI_HW_FENCE=1";;
+            flags+=" -DTARGET_SYNX_ENABLE=1 -DCONFIG_QTI_HW_FENCE=1"
+            if [[ -d "$V/synx-core" ]]; then
+                opts+=(CONFIG_SYNX_IMPL=y)
+                flags+=" -DCONFIG_SYNX_IMPL=1"
+            fi;;
         graphics)
             opts=(KGSL_PATH="$d" CONFIG_QCOM_KGSL=m CONFIG_QCOM_KGSL_IDLE_TIMEOUT=80
                 CONFIG_QCOM_KGSL_SORT_POOL=y CONFIG_QCOM_KGSL_CONTEXT_DEBUG=y
-                CONFIG_QCOM_KGSL_IOCOHERENCY_DEFAULT=y CONFIG_QCOM_KGSL_SYNX=y CONFIG_ARM_SMMU=y)
+                CONFIG_QCOM_KGSL_IOCOHERENCY_DEFAULT=y CONFIG_QCOM_KGSL_SYNX=y
+                CONFIG_QCOM_KGSL_POOL=y CONFIG_ARM_SMMU=y)
             extra+=" -I$C/drivers/devfreq"
             flags+=" -include $d/gki_sun_gpuconf.h -DCONFIG_ARM_SMMU=1 -DCONFIG_QTI_HW_FENCE=1";;
         secure) opts=(SSG_MODULE_ROOT="$d" CONFIG_DISABLE_TEST_MODULES=y CONFIG_HW_RANDOM_MSM_LEGACY=n);;

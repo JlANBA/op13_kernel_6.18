@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 ROOT=$PWD
 C=$ROOT/src/common-test4-mc
 O=$ROOT/out/gki-7311-release
-REL=7.3.11-bushi.love
+REL=7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k
 NAME=oplus_sys_hans
 
 fail_hans() {

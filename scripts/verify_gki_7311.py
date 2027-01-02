@@ -11,7 +11,7 @@ variant = os.environ.get('VARIANT', 'test1')
 if variant not in ('test1', 'test2', 'test4', 'test4b', 'release'):
     raise SystemExit('Unknown kernel variant')
 out = Path(__file__).resolve().parents[1] / (f'out/gki-7311-{variant}' if variant != 'test1' else 'out/gki-7311')
-release = '7.3.11-bushi.love' if variant == 'release' else '7.3.11-bushi.love-' + variant
+release = '7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k' if variant == 'release' else '7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k-' + variant
 stage = Path(sys.argv[1]) / 'lib/modules' / release / 'kernel'
 
 

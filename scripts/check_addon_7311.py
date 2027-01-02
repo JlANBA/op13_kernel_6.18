@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-REL = os.environ.get("OP13_RELEASE", "7.3.11-bushi.love")
+REL = os.environ.get("OP13_RELEASE", "7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k")
 OUT = ROOT / "out/power-7311-release"
 ZIP = OUT / "addon" / f"bushi_addon-v1.0.0-{REL}.zip"
 CERT = ROOT / "out/gki-7311-release/certs/signing_key.x509"
@@ -96,7 +96,7 @@ set_perm_recursive() {{ test -d "$1" && find "$1" -type d -exec chmod "$4" {{}} 
                 f"expected {expect_err!r}, got rc={result.returncode}, out={result.stdout!r}, err={result.stderr!r}"
             )
 
-    # 1. Fresh install on 7.3.11-bushi.love
+    # 1. Fresh install on 7.3.11-android18-0-geeb97cbfb69f-ab20261231-4k
     install()
     tuning = (dest / "bushi_tuning.conf").read_text()
     assert "PTSHARE_AUTO=1" in tuning and "WALT_OPT=1" in tuning and "DEEP_SLEEP_SYNC=1" in tuning
