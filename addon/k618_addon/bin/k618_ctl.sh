@@ -216,21 +216,22 @@ apply_tuning() {
 	for _q in /sys/block/sd*/queue; do
 		[ -d "$_q" ] && wr "$_q/read_ahead_kb" 128
 	done
-	# Daily WALT governor: 8-Elite low-power 120Hz (zero-delay up + burst-ready + fast-drop)
+	# Daily WALT governor: 8-Elite smooth 120Hz (zero-gate hispeed + frame-aware down_rate + light Prime touch cushion)
 	if [ "${WALT_OPT:-1}" -eq 1 ]; then
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 80
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 75
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1555200
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_cond_freq 748800
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_cond_freq 0
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 1
 		wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 0
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 4000
-		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1363200
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 80
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 12000
+		wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1555200
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 75
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 2246400
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_cond_freq 0
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 1
 		wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 0
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 4000
-		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1401600
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 12000
+		wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1689600
 		wr /proc/sys/walt/sched_conservative_pl 0
 		wr /proc/sys/walt/sched_downmigrate 70
 		wr /proc/sys/walt/sched_upmigrate 80
@@ -238,17 +239,18 @@ apply_tuning() {
 		wr /dev/cpuctl/top-app/cpu.uclamp.min 0
 		wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
 		wr /dev/cpuctl/foreground/cpu.uclamp.max max
-		wr /dev/cpuctl/background/cpu.uclamp.max 35
-		wr /dev/cpuctl/system-background/cpu.uclamp.max 60
-		# Keep slide_boost enabled + 2-core Silver-only touch boost (zero Prime wakeups)
+		wr /dev/cpuctl/background/cpu.uclamp.max 60
+		wr /dev/cpuctl/system-background/cpu.uclamp.max 85
+		# Keep slide_boost enabled + smooth touch boost (Silver 1.55GHz + light Prime 1.40GHz burst cushion)
 		wr /proc/sys/fbg/slide_boost_enabled 1
-		wr /proc/sys/walt/input_boost/input_boost_ms 80
-		wr /proc/sys/walt/input_boost/input_boost_freq "1363200 1363200 0 0 0 0 0 0"
+		wr /proc/sys/walt/input_boost/input_boost_ms 120
+		wr /proc/sys/walt/input_boost/input_boost_freq "1555200 1555200 1555200 0 0 0 1401600 0"
 	else
 		for _p in 0 6; do
 			_w="/sys/devices/system/cpu/cpufreq/policy$_p/walt"
 			[ -d "$_w" ] || continue
 			wr "$_w/hispeed_load" 80
+			wr "$_w/hispeed_cond_freq" 0
 			wr "$_w/pl" 1
 			wr "$_w/up_rate_limit_us" 0
 			wr "$_w/down_rate_limit_us" 0
@@ -581,37 +583,38 @@ cmd_svooc_daemon() {
 				_hf0="$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq)"
 				_dn0="$(rd /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us)"
 				_upm="$(rd /proc/sys/walt/sched_upmigrate)"
-				if [ "$_pl6" != "1" ] || [ "$_hf0" != "1555200" ] || [ "$_dn0" != "4000" ] || [ "$_upm" != "80" ]; then
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 80
+				if [ "$_pl6" != "1" ] || [ "$_hf0" != "1555200" ] || [ "$_dn0" != "12000" ] || [ "$_upm" != "80" ]; then
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_load 75
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_freq 1555200
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_cond_freq 748800
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/hispeed_cond_freq 0
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/pl 1
 					wr /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 0
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 4000
-					wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1363200
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 80
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/down_rate_limit_us 12000
+					wr /sys/devices/system/cpu/cpufreq/policy0/walt/rtg_boost_freq 1555200
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_load 75
 					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_freq 2246400
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/hispeed_cond_freq 0
 					wr /sys/devices/system/cpu/cpufreq/policy6/walt/pl 1
 					wr /sys/devices/system/cpu/cpufreq/policy6/walt/up_rate_limit_us 0
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 4000
-					wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1401600
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/down_rate_limit_us 12000
+					wr /sys/devices/system/cpu/cpufreq/policy6/walt/rtg_boost_freq 1689600
 					wr /proc/sys/walt/sched_conservative_pl 0
 					wr /proc/sys/walt/sched_downmigrate 70
 					wr /proc/sys/walt/sched_upmigrate 80
-					wr /proc/sys/walt/input_boost/input_boost_ms 80
-					wr /proc/sys/walt/input_boost/input_boost_freq "1363200 1363200 0 0 0 0 0 0"
+					wr /proc/sys/walt/input_boost/input_boost_ms 120
+					wr /proc/sys/walt/input_boost/input_boost_freq "1555200 1555200 1555200 0 0 0 1401600 0"
 				fi
 				_fg_max="$(rd /dev/cpuctl/foreground/cpu.uclamp.max)"
 				_bg_max="$(rd /dev/cpuctl/background/cpu.uclamp.max)"
 				_sbg_max="$(rd /dev/cpuctl/system-background/cpu.uclamp.max)"
 				_ta_min="$(rd /dev/cpuctl/top-app/cpu.uclamp.min)"
-				if [ "$_fg_max" != "max" ] || [ "$_bg_max" != "35.00" ] || [ "$_sbg_max" != "60.00" ] || [ "$_ta_min" != "0.00" ]; then
+				if [ "$_fg_max" != "max" ] || [ "$_bg_max" != "60.00" ] || [ "$_sbg_max" != "85.00" ] || [ "$_ta_min" != "0.00" ]; then
 					wr /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 1
 					wr /dev/cpuctl/top-app/cpu.uclamp.min 0
 					wr /dev/cpuctl/display/cpu.uclamp.latency_sensitive 1
 					wr /dev/cpuctl/foreground/cpu.uclamp.max max
-					wr /dev/cpuctl/background/cpu.uclamp.max 35
-					wr /dev/cpuctl/system-background/cpu.uclamp.max 60
+					wr /dev/cpuctl/background/cpu.uclamp.max 60
+					wr /dev/cpuctl/system-background/cpu.uclamp.max 85
 				fi
 			fi
 		fi
@@ -944,7 +947,7 @@ cmd_wakeup_set() {
 		fi
 		if [ "$running" != "1" ]; then
 			case "$(uname -r 2>/dev/null)" in
-				6.18.*) wakeup_start_daemon_sync ;;
+				6.18.*|7.3.*) wakeup_start_daemon_sync ;;
 			esac
 		fi
 	fi
@@ -959,7 +962,7 @@ cmd_wakeup_reset() {
 	rm -f "$WAKEUP_EXEMPT_LIST" "$WAKEUP_EXEMPT_LEGACY" 2>/dev/null || true
 	rm -f "$WAKEUP_PAUSE" "$WAKEUP_PAUSE_NEW" "$WAKEUP_PAUSE_ALT" 2>/dev/null || true
 	case "$(uname -r 2>/dev/null)" in
-		6.18.*) wakeup_start_daemon_sync ;;
+		6.18.*|7.3.*) wakeup_start_daemon_sync ;;
 	esac
 	cmd_wakeup_get
 }
@@ -1199,7 +1202,10 @@ cmd_overview() {
 	if [ -x "$MODDIR/bin/k618_tuner" ]; then
 		hb_mode="private"
 		if [ -d /proc/sys/hmbird_II ] && pgrep -x k618_tuner >/dev/null 2>&1 && pgrep -f /system_ext/bin/oplusHmbirdBpfManager >/dev/null 2>&1; then
-			hb_ok=1
+			if [ ! -f "$MODDIR/system/system_ext/lib64/libhmbirdm.so" ] || \
+			   cmp -s "$MODDIR/system/system_ext/lib64/libhmbirdm.so" /system_ext/lib64/libhmbirdm.so 2>/dev/null; then
+				hb_ok=1
+			fi
 		fi
 	fi
 

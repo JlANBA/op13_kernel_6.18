@@ -56,7 +56,16 @@ build_zip() {
 		tuning_hook='
 ### Install bundled 6.18 Kernel Add-on Module (only when KernelSU / module dir exists)
 if [ -f "$AKHOME/k618_tuning.zip" ]; then
-	if [ -x /data/adb/ksud ]; then
+	_BUNDLED_PRIV=0
+	unzip -l "$AKHOME/k618_tuning.zip" 2>/dev/null | grep -q "bin/k618_tuner" && _BUNDLED_PRIV=1
+	_INSTALLED_PRIV=0
+	if [ -f /data/adb/modules/k618_kernel_tuning/bin/k618_tuner ] || [ -f /data/adb/modules_update/k618_kernel_tuning/bin/k618_tuner ]; then
+		_INSTALLED_PRIV=1
+	fi
+	if [ "$_BUNDLED_PRIV" -eq 0 ] && [ "$_INSTALLED_PRIV" -eq 1 ]; then
+		ui_print " ";
+		if is_zh; then ui_print "检测到已安装私用版附加模块，跳过开源版覆盖！"; else ui_print "Personal Add-on detected; skipping OpenSource overwrite!"; fi;
+	elif [ -x /data/adb/ksud ]; then
 		ui_print " ";
 		if is_zh; then ui_print "正在安装内置 6.18 内核附加模块..."; else ui_print "Installing bundled 6.18 Kernel Add-on Module..."; fi;
 		rm -rf /data/adb/modules/op16_hmbird_plugin 2>/dev/null;

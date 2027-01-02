@@ -48,6 +48,7 @@ grep -rlZ '\.\./\.\./\.\./\.\./vendor/qcom/opensource' "$TP" | xargs -0 -r \
 	sed -i 's#\.\./\.\./\.\./\.\./vendor/qcom/opensource#../../../vendor/qcom/opensource#g'
 python3 -I "$ROOT/scripts/tp_fix.py" "$REF" "$TP"
 if [ "$TP_IS_8975" = 1 ]; then
+	python3 -I "$ROOT/scripts/tp_synx8975_fix.py" "$TP/synx-core"
 	python3 -I - "$TP/dsp-kernel/dsp/fastrpc.c" "$ROOT/scripts/tp_op13_fix.py" <<'PY'
 import sys
 ns = {}
@@ -58,8 +59,27 @@ t = open(p).read()
 for rel, old, new in ns["EDITS"]:
 	if rel == "dsp-kernel/dsp/fastrpc.c" and new not in t and old in t:
 		t = t.replace(old, new, 1)
-		open(p, "w").write(t)
 		print("build_tp: applied op13 fastrpc legacy DT fix to SM8975 dsp-kernel")
+# SM8750 CDSP QuRT rejects long fl->name (e.g. 58-byte camera provider) with 0x8000054f
+# during FASTRPC_IOCTL_INIT_CREATE; keep short current->comm and SM8750 5MB init memlen.
+for old, new, lbl in [
+	("\tinbuf.namelen = strlen(fl->name) + 1;\n",
+	 "\tinbuf.namelen = strlen(current->comm) + 1;\n",
+	 "inbuf.namelen"),
+	("\targs[1].ptr = (u64)(uintptr_t)fl->name;\n",
+	 "\targs[1].ptr = (u64)(uintptr_t)current->comm;\n",
+	 "args[1].ptr"),
+	("\tmemlen = INIT_MEMLEN_MAX;\n",
+	 "\tmemlen = ALIGN(max(INIT_FILELEN_MAX, (int)init.filelen * 4),\n\t\t       1024 * 1024);\n",
+	 "memlen"),
+	("\tif(!fl)\n\t\treturn 0;\n\n\terr = fastrpc_send_kernel_dispatch(fl, FASTRPC_PRIO_GROUP_CONFIG,",
+	 "\tif (!fl || !cctx->sys_unsigned_tg_enable)\n\t\treturn 0;\n\n\terr = fastrpc_send_kernel_dispatch(fl, FASTRPC_PRIO_GROUP_CONFIG,",
+	 "skip unsupported PRIO_GROUP_CONFIG when disabled"),
+]:
+	if old in t:
+		t = t.replace(old, new, 1)
+		print(f"build_tp: applied SM8750 CDSP init compat ({lbl}) to SM8975 dsp-kernel")
+open(p, "w").write(t)
 PY
 else
 	python3 -I "$ROOT/scripts/tp_op13_fix.py" "$TP"

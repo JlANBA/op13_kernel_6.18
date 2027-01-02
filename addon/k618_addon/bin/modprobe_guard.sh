@@ -6,7 +6,7 @@
 export K618_MP_GUARD=1
 
 case "$(uname -r 2>/dev/null)" in
-	6.18.*)
+	6.18.*|7.3.*)
 		for arg in "$@"; do
 			case "$arg" in
 				rmnet_shs|rmnet_perf|rmnet_offload|qca_cld3*|oplus_data_record*)

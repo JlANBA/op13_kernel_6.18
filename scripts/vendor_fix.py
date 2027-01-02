@@ -88,6 +88,26 @@ FIXES = [
         "enum cnss_driver_status status)",
     ),
 
+    # Wi-Fi: bound ML partner link loops to array size for FORTIFY_SOURCE (from palazik/dev 27855602ad)
+    (
+        "vendor/qcom/opensource/wlan/qcacld-3.0/core/mac/src/pe/lim/lim_api.c",
+        "\t\t    struct mlo_partner_info *partner_info)\n{\n\tuint8_t i;\n\n"
+        "\tfor (i = 0; i < partner_info->num_partner_links; i++) {\n"
+        "\t\tif (partner_info->partner_link_info[i].link_id == req_link_id &&\n",
+        "\t\t    struct mlo_partner_info *partner_info)\n{\n\tuint8_t i;\n\n"
+        "\tfor (i = 0; i < partner_info->num_partner_links &&\t/* op13: within the array (scripts/vendor_fix.py) */\n"
+        "\t\t    i < QDF_ARRAY_SIZE(partner_info->partner_link_info); i++) {\n"
+        "\t\tif (partner_info->partner_link_info[i].link_id == req_link_id &&\n",
+        "op13: within the array (",
+    ),
+    (
+        "vendor/qcom/opensource/wlan/qcacld-3.0/core/mac/src/pe/lim/lim_api.c",
+        "\tfor (i = 0; i < ml_partner_info.num_partner_links; i++) {\n",
+        "\tfor (i = 0; i < ml_partner_info.num_partner_links &&\t/* op13: within the array, too */\n"
+        "\t\t    i < QDF_ARRAY_SIZE(ml_partner_info.partner_link_info); i++) {\n",
+        "op13: within the array, too",
+    ),
+
     # display: sde_crtc's enable called drm_crtc_set_max_vblank_count(crtc, INT_MAX) every time the
     # CRTC came on. DRM wants that while vblank is off (inmodeset); some screen-on paths do not turn it
     # off first, and it warned (drm_vblank.c, a full stack and module list) on screen on. The value is

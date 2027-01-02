@@ -163,6 +163,11 @@ EDITS = [
      "\t\tif (IS_ERR(drvdata->pclk))\n"
      "\t\t\treturn -ENODEV;\n"
      "\t}\n"),
+    # Keep a suspended funnel suspended across s2idle (from palazik/dev e675a546e7 / walunt236 38fcad6)
+    ("drivers/hwtracing/coresight/coresight-funnel.c",
+     "\tSET_RUNTIME_PM_OPS(funnel_runtime_suspend, funnel_runtime_resume, NULL)\n",
+     "\tSET_RUNTIME_PM_OPS(funnel_runtime_suspend, funnel_runtime_resume, NULL)\n"
+     "\tSET_NOIRQ_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)\t/* op13 */\n"),
     ("drivers/hwtracing/coresight/coresight-replicator.c",
      "\tdrvdata->pclk = coresight_get_enable_apb_pclk(dev);\n"
      "\tif (IS_ERR(drvdata->pclk))\n"

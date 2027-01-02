@@ -45,13 +45,13 @@ chmod 0755 "$CTL" 2>/dev/null
 # Safety guard: check kernel version BEFORE launching any daemon (auto-pause on OTA / kernel switch)
 KVER="$(uname -r 2>/dev/null)"
 case "$KVER" in
-	6.18.*) ;;
+	6.18.*|7.3.*) ;;
 	*)
 		while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ]; do
 			sleep 2
 		done
-		klog "boot: auto-paused (non-6.18 kernel: $KVER); all services skipped for safe boot"
-		set_status "已自动暂停：当前非6.18内核 ($KVER)，刷回6.18后自动恢复" "Auto-paused: non-6.18 kernel ($KVER), auto-resumes on 6.18"
+		klog "boot: auto-paused (non-6.18/7.3 kernel: $KVER); all services skipped for safe boot"
+		set_status "已自动暂停：当前非6.18/7.3内核 ($KVER)，刷回后自动恢复" "Auto-paused: non-6.18/7.3 kernel ($KVER), auto-resumes on 6.18/7.3"
 		exit 0
 		;;
 esac
@@ -75,11 +75,21 @@ LBR="$(cat /proc/last_boot_reason 2>/dev/null | tr '\r\n' ' ' | sed 's/[[:space:
 RAM_MB="$(awk '/^MemTotal:/ {printf "%d", int($2/1024); exit}' /proc/meminfo 2>/dev/null || echo 0)"
 klog "boot: kver=$KVER ram=${RAM_MB}MB memcomp=$(cat /sys/kernel/mm/memcomp/compressor 2>/dev/null || echo off) bore=$(cat /proc/sys/kernel/sched_bore 2>/dev/null || echo n/a) private=$HAS_PRIVATE last_boot=${LBR:-unknown}"
 case "$KVER" in
-	6.18.*)
+	6.18.*|7.3.*)
 		# 1. Apply VM & memcomp tuning (saved user config or recommended defaults)
 		"$CTL" apply_tuning >/dev/null 2>&1 || true
 		"$CTL" gpu_uv_apply >/dev/null 2>&1 || true
 		"$CTL" thermal_apply >/dev/null 2>&1 || true
+		# ColorOS 17 oplusHmbirdBpfManager.rc only matches ro.kernel.version=6.12/6.18;
+		# start it explicitly on 7.3.* when HMBird II kernel support is loaded.
+		case "$KVER" in
+			7.3.*)
+				if [ -d /proc/sys/hmbird_II ] && [ "$(getprop init.svc.oplusHmbirdBpfManager 2>/dev/null)" != "running" ]; then
+					setprop ctl.start oplusHmbirdBpfManager 2>/dev/null || true
+					klog "boot: triggered ctl.start oplusHmbirdBpfManager for $KVER"
+				fi
+				;;
+		esac
 		# Re-apply after 25s so late-boot ColorOS urcc init never overwrites daily WALT/uclamp sweet-spot
 		# (ongoing drift is guarded continuously by svooc_daemon)
 		(sleep 25; "$CTL" apply_tuning >/dev/null 2>&1 || true) &
@@ -131,9 +141,14 @@ case "$KVER" in
 		# 5. Re-apply VM tuning after late init settles + verify HMBird II if private edition
 		if [ "$HAS_PRIVATE" -eq 1 ]; then
 			if kill -0 "$TUNER_PID" 2>/dev/null; then
+				HB_MOUNTED=0
+				if [ ! -f "$MODDIR/system/system_ext/lib64/libhmbirdm.so" ] || \
+				   cmp -s "$MODDIR/system/system_ext/lib64/libhmbirdm.so" /system_ext/lib64/libhmbirdm.so 2>/dev/null; then
+					HB_MOUNTED=1
+				fi
 				HB_OK=0
 				_i=0
-				while [ "$_i" -lt 40 ]; do
+				while [ "$HB_MOUNTED" -eq 1 ] && [ "$_i" -lt 40 ]; do
 					_i=$((_i + 1))
 					HB_OUT="$(/system/bin/service check vendor.oplus.hardware.hummingbird.IOplusHmbirdService/default 2>/dev/null)"
 					if (echo "$HB_OUT" | grep -q "found" && ! echo "$HB_OUT" | grep -q "not found") || \
@@ -157,10 +172,12 @@ case "$KVER" in
 					sleep 3
 				done
 				"$CTL" apply_tuning >/dev/null 2>&1 || true
-				if [ "$HB_OK" -eq 1 ]; then
+				if [ "$HB_MOUNTED" -eq 0 ]; then
+					set_status "部分正常：基础优化与WebUI已生效，HMBird未挂载(被skip_mount或元模块跳过)" "Partial: tuning & WebUI active, HMBird not mounted (skipped by skip_mount/metamodule)"
+				elif [ "$HB_OK" -eq 1 ]; then
 					set_status "运行正常" "Running"
 				else
-					set_status "部分正常：基础优化与WebUI已生效，HMBird未加载(请检查元模块)" "Partial: tuning & WebUI active, HMBird not loaded (check metamodule)"
+					set_status "部分正常：基础优化与WebUI已生效，HMBird服务未就绪" "Partial: tuning & WebUI active, HMBird service not ready"
 				fi
 			else
 				set_status "运行异常：守护进程未启动" "Error: tuner daemon not running"
@@ -172,6 +189,6 @@ case "$KVER" in
 		fi
 		;;
 	*)
-		set_status "未生效：当前非6.18内核 ($KVER)" "Inactive: not on 6.18 kernel ($KVER)"
+		set_status "未生效：当前非6.18/7.3内核 ($KVER)" "Inactive: not on 6.18/7.3 kernel ($KVER)"
 		;;
 esac

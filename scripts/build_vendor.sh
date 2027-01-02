@@ -544,6 +544,7 @@ vendor/qcom/opensource/datarmnet-ext/perf/rmnet_perf_tcp.c|!tcp_hashinfo
 vendor/oplus/kernel/mm/mm_osvelte/lowmem-dbg.c|kill_pid(task_tgid(bad_process), SIGABRT, 1);
 vendor/oplus/kernel/charger/v2/charger_ic/oplus_hal_adsp.c|op13_fw_usb_type(resp_msg->value) : resp_msg->value;	/* op13 */
 vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/inc/wlan_hdd_main.h|avoid mutex_lock(NULL) on 6.7+
+vendor/qcom/opensource/wlan/qcacld-3.0/core/mac/src/pe/lim/lim_api.c|op13: within the array, too
 vendor/oplus/kernel/dfr/common/shutdown_detect/shutdown_detect.c|!bdev->bd_inode
 vendor/oplus/kernel/cpu/midas/v1_gki/midas_ioctl.c|task = p->group_leader;	/* op13
 vendor/oplus/kernel/charger/v2/ufcs/ufcs_policy_engine.c|wait_event_idle(class->sm_wq

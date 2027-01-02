@@ -3,4 +3,4 @@ name=6.18内核附加模块
 version=v4.2
 versionCode=420
 author=Shaosu
-description=为6.18提供基础配置、恒压快充、电池解容与WebUI控制面板。鸣谢：palazik、walunt236、nakixii、aapplle。
+description=为OnePlus 13 6.18/7.3内核提供基础配置、恒压快充、电池解容与WebUI控制面板。鸣谢：palazik、walunt236、UserCrazyLove、firelzrd、nakixii、aapplle。

@@ -2,7 +2,7 @@
 # 6.18 Kernel Add-on: no-op guard for /odm/bin/insmod_oplus_data_record.sh on 6.18
 # (avoids failed insmod of stock 6.6.x /vendor/lib/modules/oplus_data_record.ko).
 case "$(uname -r 2>/dev/null)" in
-	6.18.*)
+	6.18.*|7.3.*)
 		exit 0
 		;;
 esac
